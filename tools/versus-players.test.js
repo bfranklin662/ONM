@@ -53,7 +53,7 @@ test("lobby splits compact player cards, and offline opponents can be selected b
  assert.equal(node("versusYourFastestLeg").textContent,"18 darts");
  assert.equal(node("versusYourHighestOut").textContent,134);
  const board = node("versusLeaderboardRows").innerHTML;
- assert.match(board, /Ben[\s\S]*Nick/);
+ assert.match(board, /Nick[\s\S]*Ben/);
  assert.doesNotMatch(board, /Zoe/);
  assert.match(board, /Wins[\s\S]*Streak[\s\S]*Average[\s\S]*Challenges/);
  assert.match(board, />2 🔥<\/td>/);
@@ -638,7 +638,7 @@ test("monthly challenges use the UK month and reward both players once per oppon
   assert.equal(result.progress.has("e"), false);
 });
 
-test("Versus challenges rotate one slot per tier after a full day and award at most nine monthly completions", () => {
+test("Versus challenges rotate one slot per tier after a full day without a monthly cap", () => {
   const { challengesFor } = require("../scripts/versus-challenges");
   const start = Date.parse("2026-12-01T12:00:00Z");
   const first = {
@@ -661,12 +661,12 @@ test("Versus challenges rotate one slot per tier after a full day and award at m
   assert.equal(waiting.active, null);
   assert.equal(challengesFor("a", matches, invites, waiting.availableAt - 1).tiers.find(tier => tier.difficulty === waiting.difficulty).active, null);
   const done = challengesFor("a", matches, invites, start + 30 * 86400000);
-  assert.equal(done.completed, 9);
-  assert.equal(done.totalCompleted, 9);
-  assert.ok(done.tiers.every(tier => !tier.active && !tier.availableAt));
+  assert.ok(done.completed > 9);
+  assert.equal(done.totalCompleted, done.completed);
+  assert.equal(done.byMonth["2026-12"], done.completed);
   const january = challengesFor("a", matches, invites, Date.parse("2027-01-01T00:00:00Z"));
   assert.equal(january.completed, 0);
-  assert.equal(january.totalCompleted, 9);
+  assert.equal(january.totalCompleted, done.totalCompleted);
 });
 
 test("post-match bests use earlier completed Versus matches and ignore ties and forfeits", () => {

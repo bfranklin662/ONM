@@ -328,3 +328,9 @@ body:has(#leaderboardView:not(.hidden)) {
   .versusRankingPlayer .versusAvatar { width:19px;height:19px; }
   .versusRankingTable .versusChallengeTicks { padding:2px 5px; }
 }
+
+.versusChallengeCards progress { appearance:none;border:0;border-radius:999px;background:#59625e;color:#fff;accent-color:#fff; }
+.versusChallengeCards progress::-webkit-progress-bar { background:#59625e;border-radius:999px; }
+.versusChallengeCards progress::-webkit-progress-value { background:#fff;border-radius:999px; }
+.versusChallengeCards progress::-moz-progress-bar { background:#fff;border-radius:999px; }
+#versusRankingPeriod { color:#e9f5ec;background:#11291f;border:1px solid #416d53;border-radius:8px;padding:7px 10px; }

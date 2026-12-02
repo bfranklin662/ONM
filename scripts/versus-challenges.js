@@ -1,6 +1,7 @@
 (function (root) {
   "use strict";
 
+  const dailyStart = Date.parse("2026-12-02T00:00:00Z");
   const cooldown = 24 * 60 * 60 * 1000;
   const monthFormat = new Intl.DateTimeFormat("en-CA", {
     year: "numeric", month: "2-digit", timeZone: "Europe/London"
@@ -62,13 +63,14 @@
     return events.sort((a, b) => a.time - b.time);
   }
 
-  function tierState(difficulty, challenges, events, now) {
+  function tierState(difficulty, challenges, events, now, repeat = false, startAt = 0) {
     let index = 0;
-    let availableAt = 0;
+    let availableAt = startAt;
+    const completions = [];
     let value = 0;
     const opponents = new Set();
     for (const event of events) {
-      const challenge = challenges[index];
+      const challenge = challenges[repeat ? index % challenges.length : index];
       if (!challenge) break;
       if (event.time < availableAt) continue;
       const [, , metric, target] = challenge;
@@ -82,14 +84,16 @@
       }
       if (value >= target) {
         index++;
+        completions.push(event.time);
         availableAt = event.time + cooldown;
         value = 0;
         opponents.clear();
       }
     }
-    const active = now >= availableAt ? challenges[index] : null;
+    const active = now >= availableAt ? challenges[repeat ? index % challenges.length : index] : null;
     return {
-      difficulty, completed: index, availableAt: index < challenges.length && !active ? availableAt : 0,
+      difficulty, completed: index, completions,
+      availableAt: (repeat || index < challenges.length) && !active ? availableAt : 0,
       active: active ? { label: active[1], target: active[3], value } : null
     };
   }
@@ -97,24 +101,49 @@
   function challengesFor(playerKey, matches = [], invites = [], now = Date.now()) {
     const currentMonth = monthKey(now);
     const grouped = new Map([[currentMonth, []]]);
+    const daily = [];
     for (const event of eventsFor(playerKey, matches, invites, now)) {
       const month = monthKey(event.time);
       if (month < "2026-11") continue;
+      if (event.time >= dailyStart) {
+        daily.push(event);
+        continue;
+      }
       if (!grouped.has(month)) grouped.set(month, []);
       grouped.get(month).push(event);
     }
-    let totalCompleted = 0;
+
+    const byMonth = {};
+    const lastCompletion = new Map();
     let tiers = [];
-    for (const [month, events] of grouped) {
-      const states = Object.entries(pools).map(([difficulty, pool]) => {
-        const seed = playerKey + "/" + month + "/" + difficulty;
-        const selected = [...pool].sort((a, b) => hash(a[0] + "/" + seed) - hash(b[0] + "/" + seed)).slice(0, 3);
-        return tierState(difficulty, selected, events, now);
-      });
-      totalCompleted += states.reduce((total, state) => total + state.completed, 0);
+    function rotation(difficulty, pool, period) {
+      const seed = playerKey + "/" + period + "/" + difficulty;
+      return [...pool].sort((a, b) => hash(a[0] + "/" + seed) - hash(b[0] + "/" + seed));
+    }
+    function count(states) {
+      for (const state of states) {
+        for (const time of state.completions) {
+          const month = monthKey(time);
+          byMonth[month] = (byMonth[month] || 0) + 1;
+          lastCompletion.set(state.difficulty, time);
+        }
+      }
+    }
+    for (const [month, events] of [...grouped].sort(([a], [b]) => a.localeCompare(b))) {
+      const states = Object.entries(pools).map(([difficulty, pool]) =>
+        tierState(difficulty, rotation(difficulty, pool, month).slice(0, 3), events, now));
+      count(states);
       if (month === currentMonth) tiers = states;
     }
-    return { totalCompleted, tiers, completed: tiers.reduce((total, tier) => total + tier.completed, 0) };
+    if (now >= dailyStart) {
+      tiers = Object.entries(pools).map(([difficulty, pool]) => tierState(
+        difficulty, rotation(difficulty, pool, "daily"), daily, now, true,
+        Math.max(dailyStart, (lastCompletion.get(difficulty) || 0) + cooldown)
+      ));
+      count(tiers);
+    }
+    return { tiers, byMonth, completed: byMonth[currentMonth] || 0,
+      totalCompleted: Object.values(byMonth).reduce((total, value) => total + value, 0) };
   }
 
   if (typeof module !== "undefined" && module.exports) module.exports = { challengesFor, monthKey };

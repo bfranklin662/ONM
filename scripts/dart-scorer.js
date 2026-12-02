@@ -292,7 +292,7 @@ let molVictoryShownForMatchId = null;
 let currentLeagueProfile = null;
 let currentVersusMatches = [];
 let versusRankingInvites = null;
-let versusSummaryPeriod = "monthly";
+let versusSummaryPeriod = "total";
 let versusMatchHistoryAvailable = false;
 
 let gameOnAnnouncedForMatchId = null;
@@ -8297,36 +8297,52 @@ document.querySelectorAll("[data-versus-summary-period]").forEach(button => {
 
 function renderVersusRankings(players, myKey) {
   const challengeEngine = window.ONMVersusChallenges;
-  const monthly = document.getElementById("versusMonthlyBoard");
-  const allTime = document.getElementById("versusLeaderboardRows");
-  if (!challengeEngine || !monthly || !allTime) return;
+  const board = document.getElementById("versusLeaderboardRows");
+  if (!challengeEngine || !board) return;
   if (!myKey || !versusRankingInvites) {
-    monthly.textContent = allTime.textContent = myKey ? "Loading challenge rankings…" : "Log in to view the leaderboard.";
+    board.textContent = myKey ? "Loading challenge rankings…" : "Log in to view the leaderboard.";
     return;
   }
 
   const now = Date.now();
-  const { players: getStats } = window.ONMVersusPlayers;
-  const monthlyMatches = getMonthlyVersusMatches(now);
-  const monthlyStats = new Map(getStats(players, monthlyMatches).map(player => [player.playerKey, player]));
+  const { players: getStats, matchTime } = window.ONMVersusPlayers;
   const scores = new Map(players.map(player => [player.playerKey,
     challengeEngine.challengesFor(player.playerKey, currentVersusMatches, versusRankingInvites, now)]));
-  function table(monthlyPeriod) {
+  const picker = document.getElementById("versusRankingPeriod");
+  const months = new Set([challengeEngine.monthKey(now)]);
+  for (const match of currentVersusMatches) {
+    const time = matchTime(match);
+    if (match.matchMode === "online" && time !== null && time <= now) months.add(challengeEngine.monthKey(time));
+  }
+  for (const score of scores.values()) Object.keys(score.byMonth || {}).forEach(month => months.add(month));
+  const period = months.has(picker?.value) ? picker.value : "all";
+  if (picker) {
+    const label = new Intl.DateTimeFormat("en-GB", { month: "long", year: "numeric", timeZone: "UTC" });
+    picker.innerHTML = '<option value="all">All time</option>' + [...months].sort().reverse().map(month =>
+      `<option value="${month}">${label.format(new Date(month + "-01T12:00:00Z"))}</option>`).join("");
+    picker.value = period;
+  }
+  const filtered = period === "all" ? null : currentVersusMatches.filter(match => {
+    const time = matchTime(match);
+    return time !== null && time <= now && challengeEngine.monthKey(time) === period;
+  });
+  const monthlyStats = filtered && new Map(getStats(players, filtered).map(player => [player.playerKey, player]));
+  function table() {
     const entries = players.map(profile => {
-      const stats = monthlyPeriod ? monthlyStats.get(profile.playerKey) : profile;
+      const stats = monthlyStats ? monthlyStats.get(profile.playerKey) : profile;
       const score = scores.get(profile.playerKey);
-      const completed = monthlyPeriod ? score.completed : score.totalCompleted;
+      const completed = monthlyStats ? score.byMonth?.[period] || 0 : score.totalCompleted;
       return { profile, stats, completed };
     }).filter(({ stats }) => stats?.played)
-      .sort((a, b) => b.completed - a.completed || b.stats.wins - a.stats.wins ||
-        Number(b.stats.average || 0) - Number(a.stats.average || 0) ||
+      .sort((a, b) => Number(b.stats.average || 0) - Number(a.stats.average || 0) ||
+        b.stats.wins - a.stats.wins || b.completed - a.completed ||
         a.profile.playerName.localeCompare(b.profile.playerName));
     const prompt = entries.some(({ profile }) => profile.playerKey === myKey)
       ? "" : '<p class="versusEmpty">Play a game to enter the leaderboard.</p>';
     if (!entries.length) return prompt;
     return `${prompt}<div class="versusRankingScroll"><table class="versusMonthlyTable versusRankingTable">
       <thead><tr><th scope="col">Rank</th><th scope="col">Player</th>
-        <th scope="col">Wins</th><th scope="col">Streak</th><th scope="col">Average</th><th scope="col" aria-sort="descending">Challenges</th></tr></thead>
+        <th scope="col">Wins</th><th scope="col">Streak</th><th scope="col" aria-sort="descending">Average</th><th scope="col">Challenges</th></tr></thead>
       <tbody>${entries.map(({ profile, stats, completed }, index) => {
         const photo = getPlayerPhotoField(profile);
         const src = /^(https?:\/\/|\/?(?:images|graphics)\/)/i.test(photo) ? photo : "graphics/logoWoText.png";
@@ -8341,18 +8357,11 @@ function renderVersusRankings(players, myKey) {
       }).join("")}</tbody>
     </table></div>`;
   }
-  monthly.innerHTML = table(true);
-  allTime.innerHTML = table(false);
+  board.innerHTML = table();
 }
 
-document.querySelectorAll("[data-versus-period]").forEach(button => {
-  button.addEventListener("click", () => {
-    const monthly = button.dataset.versusPeriod === "monthly";
-    document.getElementById("versusMonthlyBoard").hidden = !monthly;
-    document.getElementById("versusLeaderboardRows").hidden = monthly;
-    document.querySelectorAll("[data-versus-period]").forEach(tab =>
-      tab.setAttribute("aria-pressed", String(tab === button)));
-  });
+document.getElementById("versusRankingPeriod")?.addEventListener?.("change", () => {
+  renderVersusRankings(window.currentLeaderboardPlayers || [], getCurrentPlayerKey());
 });
 
 function renderLeaderboard(players = []) {
@@ -8772,7 +8781,7 @@ function renderVersusChallenges() {
   const { tiers, completed } = window.ONMVersusChallenges.challengesFor(playerKey, challengeMatches, outgoingVersusInvites);
   panel.innerHTML = `
     <div class="versusChallengeLine versusChallengeSectionHeading">
-      <h3>Challenges</h3><strong class="versusChallengeTicks versusCompactTick">${completed}/9</strong>
+      <h3>Challenges</h3><strong class="versusChallengeTicks versusCompactTick">${completed} this month</strong>
     </div>
     <div class="versusChallengeCards">${tiers.map(tier => {
       const difficulty = tier.difficulty.toLowerCase();
@@ -8786,7 +8795,7 @@ function renderVersusChallenges() {
           <div class="versusChallengeLine"><span>Next challenge in</span><span class="versusCooldownTime" role="timer" aria-label="Time until next challenge"></span></div>
           <progress max="86400" aria-label="Time elapsed until next challenge"></progress>
         </div>
-        <div class="versusChallengeLine"><small>${tier.completed}/3 ${difficulty} challenges complete</small>${difficultyLabel}</div>`
+        <div class="versusChallengeLine"><small>${tier.completed} ${difficulty} challenges complete</small>${difficultyLabel}</div>`
         : `<h4>All ${difficulty} challenges complete</h4><div class="versusChallengeLine versusFinishedDifficulty">${difficultyLabel}</div>`}`;
       return `<article class="versusChallengeTask">${content}</article>`;
     }).join("")}</div>`;
