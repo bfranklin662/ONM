@@ -14,3 +14,30 @@ test("fixture cards open directly and personal status is in their footer",()=>{
  assert.match(script,/fixtureEventFooter/);assert.match(script,/stage.addEventListener\("keydown"/);
  assert.match(css,/max-height:340px/);assert.match(css,/\.fixtureDetails\{background:#102d20/);
 });
+
+test("fixture calendar stays on the current month when future fixtures finish loading", () => {
+ const script = read("scripts/fixtures.js");
+ const start = script.indexOf("function mountCalendar(");
+ const end = script.indexOf("function setupFixtureViews(", start);
+ const nodes = new Map();
+ const element = key => {
+   if (!nodes.has(key)) nodes.set(key, {
+     events: {}, addEventListener(name, callback) { this.events[name] = callback; },
+     setAttribute() {}
+   });
+   return nodes.get(key);
+ };
+ const context = {
+   el: element, document: { addEventListener() {} }, todayNoon: () => new Date(2026, 11, 2, 12),
+   initialIndex: () => 0, nextFixtureIndex: () => 0,
+   toISODate: date => date.toISOString().slice(0, 10), calendarDateState: () => "",
+   renderCalendarEvent: () => "", updateFixturePhotoMarks() {}
+ };
+ require("node:vm").runInNewContext(script.slice(start, end), context);
+ const calendar = context.mountCalendar([], true);
+ calendar.setFixtures([{ dateObj: new Date(2027, 0, 10, 12), dateISO: "2027-01-10" }]);
+ assert.equal(element("#fixtureCalendarMonth").textContent, "December 2026");
+ assert.equal(element("#fixtureMonthNext").disabled, false);
+ element("#fixtureNextMatch").events.click();
+ assert.equal(element("#fixtureCalendarMonth").textContent, "January 2027");
+});
