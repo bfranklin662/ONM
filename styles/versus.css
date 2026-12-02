@@ -311,3 +311,20 @@ body:has(#leaderboardView:not(.hidden)) {
 @media (prefers-reduced-motion:reduce) {
   .versusChallengeToast { transition:none; }
 }
+
+.versusRankingTable { table-layout:fixed;white-space:nowrap; }
+.versusRankingTable th:nth-child(1) { width:9%; }
+.versusRankingTable th:nth-child(3) { width:9%; }
+.versusRankingTable th:nth-child(4) { width:12%; }
+.versusRankingTable th:nth-child(5) { width:15%; }
+.versusRankingTable th:nth-child(6) { width:20%; }
+.versusRankingPlayer { display:flex;min-width:0; }
+.versusRankingPlayer > :not(.versusRankingName) { flex:none; }
+.versusRankingName { min-width:0;overflow:hidden;text-overflow:ellipsis; }
+@media (max-width:520px) {
+  .versusRankingTable { font-size:clamp(.6rem,2.65vw,.78rem); }
+  .versusRankingTable th,.versusRankingTable td { padding-inline:2px; }
+  .versusRankingPlayer { gap:3px; }
+  .versusRankingPlayer .versusAvatar { width:19px;height:19px; }
+  .versusRankingTable .versusChallengeTicks { padding:2px 5px; }
+}

@@ -8317,12 +8317,14 @@ function renderVersusRankings(players, myKey) {
       const score = scores.get(profile.playerKey);
       const completed = monthlyPeriod ? score.completed : score.totalCompleted;
       return { profile, stats, completed };
-    }).filter(({ stats, completed }) => stats?.played || completed)
+    }).filter(({ stats }) => stats?.played)
       .sort((a, b) => b.completed - a.completed || b.stats.wins - a.stats.wins ||
         Number(b.stats.average || 0) - Number(a.stats.average || 0) ||
         a.profile.playerName.localeCompare(b.profile.playerName));
-    if (!entries.length) return '<p class="versusEmpty">No results for this period yet.</p>';
-    return `<div class="versusRankingScroll"><table class="versusMonthlyTable versusRankingTable">
+    const prompt = entries.some(({ profile }) => profile.playerKey === myKey)
+      ? "" : '<p class="versusEmpty">Play a game to enter the leaderboard.</p>';
+    if (!entries.length) return prompt;
+    return `${prompt}<div class="versusRankingScroll"><table class="versusMonthlyTable versusRankingTable">
       <thead><tr><th scope="col">Rank</th><th scope="col">Player</th>
         <th scope="col">Wins</th><th scope="col">Streak</th><th scope="col">Average</th><th scope="col" aria-sort="descending">Challenges</th></tr></thead>
       <tbody>${entries.map(({ profile, stats, completed }, index) => {
@@ -8331,7 +8333,7 @@ function renderVersusRankings(players, myKey) {
         const flag = profile.nationality ? leaderboardFlag(profile.nationality) : "";
         return `<tr><td>${index + 1}</td>
           <th scope="row"><span class="versusRankingPlayer"><img class="versusAvatar" src="${escapeHtml(src)}" alt="" loading="lazy">
-            ${escapeHtml(profile.playerName)}
+            <span class="versusRankingName" title="${escapeHtml(profile.playerName)}">${escapeHtml(profile.playerName)}</span>
             ${flag ? `<span role="img" aria-label="${escapeHtml(profile.nationality)}">${escapeHtml(flag)}</span>` : ""}</span></th>
           <td>${stats.wins ?? "—"}</td><td>${escapeHtml(formatStreak(stats.winStreak))}</td>
           <td>${escapeHtml(stats.average ?? "—")}</td>
