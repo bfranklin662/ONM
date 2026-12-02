@@ -6558,6 +6558,36 @@ function getIncomingDartInviteDetails(invite) {
   };
 }
 
+let versusChallengeToastTimer;
+
+function notifyVersusChallengeProgress(playerKey, beforeMatches, afterMatches, beforeInvites, afterInvites) {
+  const engine = window.ONMVersusChallenges;
+  if (!engine || !playerKey || !versusMatchHistoryAvailable || !beforeInvites || !afterInvites) return;
+  const now = onlineMatchNow();
+  const before = engine.challengesFor(playerKey, beforeMatches, beforeInvites, now).totalCompleted;
+  const after = engine.challengesFor(playerKey, afterMatches, afterInvites, now).totalCompleted;
+  const earned = after - before;
+  if (earned <= 0) return;
+  const toast = document.getElementById("versusChallengeToast");
+  if (!toast) return;
+  toast.classList.add("is-visible");
+  toast.textContent = earned === 1 ? "✓ Challenge complete" : `✓ ${earned} challenges complete`;
+  clearTimeout(versusChallengeToastTimer);
+  versusChallengeToastTimer = setTimeout(() => {
+    toast.classList.remove("is-visible");
+    toast.textContent = "";
+  }, 3200);
+}
+
+function recordVersusChallengeMatch(match, playerKey) {
+  if (match.forfeitByKey || !versusMatchHistoryAvailable || !window.ONMVersusChallenges) return;
+  const result = buildDartMatchPayloadFromOnlineMatch(match, match.winnerKey);
+  const before = currentVersusMatches;
+  if (before.some(saved => saved.matchId === result.matchId)) return;
+  currentVersusMatches = [...before, result];
+  notifyVersusChallengeProgress(playerKey, before, currentVersusMatches, versusRankingInvites, versusRankingInvites);
+}
+
 function listenForDartInvites() {
   const user = window.ONMSession?.getUser?.() || loggedInUser;
   if (!user || !window.ONMLiveDarts) return;
@@ -6566,7 +6596,10 @@ function listenForDartInvites() {
   const { db, ref, onValue, update, inviteTimeLeft } = window.ONMLiveDarts;
 
   onValue(ref(db, "dartInvites"), snapshot => {
+    const previousInvites = versusRankingInvites;
     versusRankingInvites = Object.values(snapshot.val() || {});
+    notifyVersusChallengeProgress(getCurrentPlayerKey(), currentVersusMatches, currentVersusMatches,
+      previousInvites, versusRankingInvites);
     if (window.currentLeaderboardPlayers) {
       const playerKey = getCurrentPlayerKey();
       renderVersusSummaryStats(currentLeagueProfile, playerKey);
@@ -6881,7 +6914,11 @@ function listenToOnlineMatch(matchId) {
       }
       return;
     }
+    const previousMatch = window.currentOnlineMatch;
     window.currentOnlineMatch = match;
+    if (match.status === "complete" && previousMatch?.matchId === match.matchId && previousMatch.status === "playing") {
+      recordVersusChallengeMatch(match, myKey);
+    }
 
     if (["left", "cancelled", "closed"].includes(match.status)) {
       stopOnlineMatchClock();

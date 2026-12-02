@@ -690,3 +690,28 @@ test("Versus monthly stats include matches carrying their completion or Firestor
  assert.deepEqual(E.players([], monthly), E.players([], history));
  assert.equal(E.players([], monthly)[0].wins, 2);
 });
+
+test("challenge toast celebrates new completions and ignores baseline or repeated updates", () => {
+  const start = script.indexOf("let versusChallengeToastTimer;");
+  const end = script.indexOf("function recordVersusChallengeMatch", start);
+  const classes = new Set();
+  const toast = { classList: { add: value => classes.add(value), remove: value => classes.delete(value) } };
+  let dismiss;
+  const ctx = {
+    window: { ONMVersusChallenges: { challengesFor: (_key, matches, invites) => ({
+      totalCompleted: matches.length + invites.length
+    }) } },
+    versusMatchHistoryAvailable: true, onlineMatchNow: () => 0,
+    document: { getElementById: () => toast }, clearTimeout() {},
+    setTimeout: (callback, delay) => { dismiss = callback; assert.equal(delay, 3200); }
+  };
+  vm.runInNewContext(script.slice(start, end), ctx);
+  ctx.notifyVersusChallengeProgress("a", [], [], null, [{}]);
+  ctx.notifyVersusChallengeProgress("a", [{}], [{}], [], []);
+  assert.equal(classes.size, 0);
+  ctx.notifyVersusChallengeProgress("a", [], [{}], [], []);
+  assert.equal(toast.textContent, "✓ Challenge complete");
+  assert.ok(classes.has("is-visible"));
+  dismiss();
+  assert.equal(classes.size, 0);
+});

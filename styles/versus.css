@@ -288,3 +288,26 @@ body:has(#leaderboardView:not(.hidden)) {
 .versusChallengeSectionHeading { margin-top:14px; }
 .versusChallengeSectionHeading h3 { margin:0;font-size:1rem; }
 .versusFinishedDifficulty { justify-content:flex-end; }
+
+.versusChallengeToast {
+  position:fixed;
+  inset-block-start:max(8px,env(safe-area-inset-top));
+  inset-inline-end:12px;
+  z-index:10010;
+  max-width:calc(100vw - 24px);
+  padding:6px 10px;
+  border-radius:8px;
+  border:1px solid #629679;
+  background:#173a29;
+  color:#e3fae9;
+  font-size:.78rem;
+  font-weight:750;
+  pointer-events:none;
+  opacity:0;
+  transform:translateY(-8px);
+  transition:opacity .18s ease,transform .18s ease;
+}
+.versusChallengeToast.is-visible { opacity:1;transform:translateY(0); }
+@media (prefers-reduced-motion:reduce) {
+  .versusChallengeToast { transition:none; }
+}
