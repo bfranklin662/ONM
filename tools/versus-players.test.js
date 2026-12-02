@@ -140,7 +140,7 @@ test("the highest checkout and current streak use completed Versus results in ma
 test("selected opponents open settings and the confirmed invite uses the selected format", () => {
  const page = fs.readFileSync(require.resolve("../dart-scorer.html"), "utf8");
  assert.match(page, /id="versusPanelTitle">Challenge an online player/);
- assert.doesNotMatch(page, /id="openLastGameStatsBtn"[^>]*>Play/);
+ assert.doesNotMatch(page, /id="openLastGameStatsBtn"/);
  assert.match(script, /openCompetitiveInviteFlow\(player.playerKey\)/);
  assert.match(script, /selectedKey \? "Match settings"/);
  assert.match(script, /if \(!await isPlayerOnline\(opponentKey\)\)/);
@@ -417,7 +417,7 @@ test("saved and legacy result cards supply dates and valid checkout counts", () 
     getMatchFormatLabel: (_type, count) => `BO${count}`
   };
   const start = script.indexOf("function buildVersusHistoryResult");
-  vm.runInNewContext(script.slice(start, script.indexOf("function openLastLeagueStats", start)), ctx);
+  vm.runInNewContext(script.slice(start, script.indexOf("function openLeagueHistory", start)), ctx);
   const dateTime = "2026-11-27T16:30:00.000Z";
   const saved = ctx.buildVersusHistoryResult({
     matchMode: "online", dateTime, playerOneId: "nick", playerOneWon: true, forfeitByKey: "test",
@@ -667,6 +667,30 @@ test("Versus challenges rotate one slot per tier after a full day without a mont
   const january = challengesFor("a", matches, invites, Date.parse("2027-01-01T00:00:00Z"));
   assert.equal(january.completed, 0);
   assert.equal(january.totalCompleted, done.totalCompleted);
+});
+
+test("active Versus tasks survive reordered records and a month rollover", () => {
+  const { challengesFor } = require("../scripts/versus-challenges");
+  const start = Date.parse("2026-12-31T12:00:00Z");
+  const day = 86400000;
+  const key = Array.from({ length: 100 }, (_, index) => "streak-" + index).find(playerKey =>
+    challengesFor(playerKey, [], [], start).tiers[1].active.label === "Win 2 online matches in a row");
+  assert.ok(key);
+  const match = (matchId, won, completedAt = start) => ({
+    matchId, completedAt, matchMode: "online", playerOneId: key, playerTwoId: "opponent",
+    playerOneWon: won, playerTwoWon: !won
+  });
+  const matches = [match("a", true), match("b", false), match("c", true)];
+  const before = challengesFor(key, matches, [], start + 1);
+  const reloaded = challengesFor(key, [matches[1], matches[0], matches[2]], [], start + day);
+  assert.deepEqual(reloaded.tiers[1], before.tiers[1]);
+  assert.equal(reloaded.tiers[1].active.value, 1);
+  matches.push(match("d", true, start + day));
+  const waiting = challengesFor(key, matches, [], start + day);
+  assert.equal(waiting.tiers[1].active, null);
+  assert.equal(waiting.tiers[1].availableAt, start + 2 * day);
+  const next = challengesFor(key, matches, [], start + 2 * day);
+  assert.notEqual(next.tiers[1].active.label, before.tiers[1].active.label);
 });
 
 test("post-match bests use earlier completed Versus matches and ignore ties and forfeits", () => {

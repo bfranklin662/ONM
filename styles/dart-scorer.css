@@ -3397,48 +3397,52 @@ body.scorer-fullscreen .startDeciderScreen {
 .leagueHistoryItem {
   display: grid;
   grid-template-columns: minmax(0, 1fr) auto;
-  gap: 12px;
+  gap: 10px;
   align-items: center;
-  width: 100%;
-  border: 1px solid rgba(255, 255, 255, .1);
-  border-left: 3px solid rgba(255, 215, 64, .6);
-  border-radius: 14px;
-  background: rgba(255, 255, 255, .045);
-  color: #fff;
-  padding: 11px 12px;
-  text-align: left;
-  cursor: pointer;
+  border: 1px solid #416d53;
+  border-radius: 12px;
+  background: #132e22;
+  color: #eef9f1;
+  padding: 10px 12px;
 }
 
-.leagueHistoryItem strong {
-  display: block;
-  margin-top: 3px;
-  font-size: 1rem;
-  font-style: italic;
-  text-transform: uppercase;
+.leagueHistoryOpponent {
+  overflow-wrap: anywhere;
 }
 
-.leagueHistoryItem strong.win {
-  color: #85ff57;
+.leagueHistoryResult {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px;
+  margin: 4px 0;
 }
 
-.leagueHistoryItem strong.loss {
-  color: #ff4f68;
+.leagueHistoryScore {
+  font-weight: 800;
+  font-variant-numeric: tabular-nums;
 }
 
-.leagueHistoryItem span {
-  display: block;
-  margin-top: 2px;
-  color: #ffd740;
-  font-size: .8rem;
-  font-weight: 950;
+.leagueHistoryOutcome {
+  border-radius: 999px;
+  padding: 2px 8px;
+  font-size: .72rem;
+  font-weight: 700;
+}
+
+.leagueHistoryOutcome.win {
+  background: #244e36;
+  color: #bcf2cb;
+}
+
+.leagueHistoryOutcome.loss {
+  background: #503a36;
+  color: #ffd1c8;
 }
 
 .leagueHistoryItem small {
-  color: rgba(255, 255, 255, .46);
-  font-size: .68rem;
-  font-weight: 900;
-  white-space: nowrap;
+  color: #bdd6c6;
+  font-size: .75rem;
 }
 
 .leagueLastGameCard {

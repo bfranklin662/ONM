@@ -8409,8 +8409,6 @@ function renderLeaderboard(players = []) {
     renderVersusSummaryStats(me, myKey);
   }
   const hasHistory = Boolean(currentUser && getVersusMatchHistory().length);
-  const lastMatchButton = document.getElementById("openLastGameStatsBtn");
-  if (lastMatchButton) lastMatchButton.hidden = !hasHistory;
   document.getElementById("openGameHistoryBtn")?.classList.toggle("hidden", !hasHistory);
   function playerAvatar(player) {
     const image = getPlayerPhotoField(player);
@@ -8723,12 +8721,6 @@ function buildVersusHistoryResult(match) {
   };
 }
 
-function openLastLeagueStats() {
-  const [latest] = getVersusMatchHistory();
-  if (latest) openMolVictoryScreen(buildVersusHistoryResult(latest));
-  else openLeagueInfoModal("Last game stats", '<div class="leaderboardEmpty">No last-game stats available yet.</div>');
-}
-
 function openLeagueHistory() {
   const history = getVersusMatchHistory();
   if (!history.length) {
@@ -8745,9 +8737,9 @@ function openLeagueHistory() {
         const opponent = result.players.find(player => player.key !== myKey);
         return `<div class="leagueHistoryItem">
           <div>
-            <div class="leagueMatchKicker">vs ${escapeHtml(opponent?.name || "Opponent")} (${escapeHtml(result.title)})</div>
-            <strong class="${me?.isWinner ? "win" : "loss"}">${me?.legs ?? 0}-${opponent?.legs ?? 0} ${result.forfeitByKey ? (me?.isWinner ? "Win by forfeit" : "Loss by forfeit") : me?.isWinner ? "Win" : "Loss"}</strong>
-            <small>${escapeHtml(formatLeagueMatchDate(result.dateTime))}</small>
+            <strong class="leagueHistoryOpponent">${escapeHtml(opponent?.name || "Opponent")}</strong>
+            <div class="leagueHistoryResult"><span class="leagueHistoryScore">${me?.legs ?? 0}–${opponent?.legs ?? 0}</span><span class="leagueHistoryOutcome ${me?.isWinner ? "win" : "loss"}">${result.forfeitByKey ? (me?.isWinner ? "Win by forfeit" : "Loss by forfeit") : me?.isWinner ? "Win" : "Loss"}</span></div>
+            <small>${escapeHtml(result.title)} · ${escapeHtml(formatLeagueMatchDate(result.dateTime))}</small>
           </div>
           <button type="button" class="btn btnGhost leagueHistoryStatsBtn" data-history-index="${index}" aria-label="Stats vs ${escapeHtml(opponent?.name || "Opponent")}">Stats</button>
         </div>`;
@@ -8777,7 +8769,7 @@ let challengeLoadVersion = 0;
 
 function updateChallengeCountdowns(panel) {
   for (const timer of panel.querySelectorAll("[data-challenge-unlock]")) {
-    const remaining = Math.ceil((Number(timer.dataset.challengeUnlock) - Date.now()) / 1000);
+    const remaining = Math.ceil((Number(timer.dataset.challengeUnlock) - onlineMatchNow()) / 1000);
     if (remaining <= 0) {
       renderVersusChallenges();
       return;
@@ -8795,7 +8787,7 @@ function renderVersusChallenges() {
   const panel = document.getElementById("versusChallengesPanel");
   const playerKey = getCurrentPlayerKey();
   if (!panel || panel.hidden || !challengeDataReady || !playerKey) return;
-  const { tiers, completed } = window.ONMVersusChallenges.challengesFor(playerKey, challengeMatches, outgoingVersusInvites);
+  const { tiers, completed } = window.ONMVersusChallenges.challengesFor(playerKey, challengeMatches, outgoingVersusInvites, onlineMatchNow());
   panel.innerHTML = `
     <div class="versusChallengeLine versusChallengeSectionHeading">
       <h3>Challenges</h3>${completed ? `<strong class="versusChallengeTicks versusCompactTick">${completed} this month</strong>` : ""}
@@ -8832,7 +8824,7 @@ async function loadVersusChallenges() {
   try {
     const { db, ref, get, query, orderByChild, equalTo } = window.ONMLiveDarts;
     const [matches, invites] = await Promise.all([
-      window.ONMFirebase.ready.then(({ db: firestore, firestoreSdk: sdk }) => sdk.getDocs(sdk.collection(firestore, "dartMatches"))),
+      window.ONMFirebase.ready.then(({ db: firestore, firestoreSdk: sdk }) => sdk.getDocsFromServer(sdk.collection(firestore, "dartMatches"))),
       get(query(ref(db, "dartInvites"), orderByChild("fromPlayerKey"), equalTo(playerKey)))
     ]);
     if (version !== challengeLoadVersion || getCurrentPlayerKey() !== playerKey) return;
@@ -8942,7 +8934,6 @@ async function loadLeaderboard() {
 }
 
 
-document.getElementById("openLastGameStatsBtn")?.addEventListener("click", openLastLeagueStats);
 
 document.getElementById("openGameHistoryBtn")?.addEventListener("click", () => {
   const user = window.ONMSession?.getUser?.() || loggedInUser;

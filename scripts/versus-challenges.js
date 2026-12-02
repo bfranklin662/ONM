@@ -38,21 +38,27 @@
     return (number ^ (number >>> 16)) >>> 0;
   }
 
+  function matchTime(match) {
+    for (const value of [match.dateTime, match.completedAt, match.createdAt]) {
+      const timestamp = value?.toMillis?.() ?? value;
+      const time = typeof timestamp === "number" ? timestamp : Date.parse(timestamp || "");
+      if (Number.isFinite(time) && time > 0) return time;
+    }
+    return NaN;
+  }
+
   function eventsFor(playerKey, matches, invites, now) {
-    const matchesSeen = new Set();
     const events = [];
     for (const match of matches) {
       if (match.matchMode !== "online" || match.mode === "bot" || match.botMode || match.casual || match.forfeitByKey) continue;
       const first = match.playerOneId === playerKey;
       if (!first && match.playerTwoId !== playerKey) continue;
-      const time = Date.parse(match.dateTime || "") || Number(match.createdAt?.toMillis?.() ?? match.createdAt);
+      const time = matchTime(match);
       const won = String(match.playerOneWon).toLowerCase() === "true";
       const otherWon = String(match.playerTwoWon).toLowerCase() === "true";
       if (!Number.isFinite(time) || time > now || won === otherWon || match.playerOneId === match.playerTwoId) continue;
-      if (match.matchId && matchesSeen.has(match.matchId)) continue;
-      if (match.matchId) matchesSeen.add(match.matchId);
       const prefix = first ? "playerOne" : "playerTwo";
-      events.push({ time, won: first ? won : otherWon, checkout: Number(match[prefix + "HighestOut"]) || 0,
+      events.push({ time, matchId: match.matchId, won: first ? won : otherWon, checkout: Number(match[prefix + "HighestOut"]) || 0,
         score: Number(match[prefix + "HighScore"]) || 0, bull: Number(match[prefix + "BullOuts"]) || 0 });
     }
     for (const invite of invites) {
@@ -60,7 +66,19 @@
       if (invite.fromPlayerKey === playerKey && invite.toPlayerKey && invite.toPlayerKey !== playerKey &&
           Number.isFinite(time) && time > 0 && time <= now) events.push({ time, opponent: invite.toPlayerKey });
     }
-    return events.sort((a, b) => a.time - b.time);
+    // A reload can return the same records in a different order.
+    events.sort((a, b) => a.time - b.time
+      || String(a.matchId || "").localeCompare(String(b.matchId || ""))
+      || String(a.opponent || "").localeCompare(String(b.opponent || ""))
+      || Number(a.won) - Number(b.won)
+      || a.checkout - b.checkout || a.score - b.score || a.bull - b.bull);
+    const matchesSeen = new Set();
+    return events.filter(event => {
+      if (!event.matchId) return true;
+      if (matchesSeen.has(event.matchId)) return false;
+      matchesSeen.add(event.matchId);
+      return true;
+    });
   }
 
   function tierState(difficulty, challenges, events, now, repeat = false, startAt = 0) {
