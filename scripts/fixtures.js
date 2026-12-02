@@ -1092,12 +1092,12 @@
 
   function mountCalendar(initialFixtures, loading = false) {
     let fixtures = initialFixtures;
-    let initialMonthChosen = !loading;
     const monthNumber = date => date.getFullYear() * 12 + date.getMonth();
-    const firstMonth = () => fixtures.length ? monthNumber(fixtures[0].dateObj) : monthNumber(todayNoon());
-    const lastMonth = () => fixtures.length ? monthNumber(fixtures[fixtures.length - 1].dateObj) : firstMonth();
-    const nextMonth = () => fixtures.length ? monthNumber(fixtures[initialIndex(fixtures)].dateObj) : firstMonth();
-    let month = nextMonth();
+    const currentMonth = monthNumber(todayNoon());
+    const firstMonth = () => Math.min(currentMonth, monthNumber(fixtures[0]?.dateObj || todayNoon()));
+    const lastMonth = () => Math.max(currentMonth, monthNumber(fixtures[fixtures.length - 1]?.dateObj || todayNoon()));
+    const nextMatchMonth = () => monthNumber(fixtures[initialIndex(fixtures)]?.dateObj || todayNoon());
+    let month = currentMonth;
     const grid = el("#fixtureCalendarGrid");
     const previous = el("#fixtureMonthPrev");
     const next = el("#fixtureMonthNext");
@@ -1162,7 +1162,7 @@
 
     previous.addEventListener("click", () => { if (month > firstMonth()) { month--; render(); } });
     next.addEventListener("click", () => { if (month < lastMonth()) { month++; render(); } });
-    el("#fixtureNextMatch").addEventListener("click", () => { month = nextMonth(); render(); });
+    el("#fixtureNextMatch").addEventListener("click", () => { month = nextMatchMonth(); render(); });
     document.addEventListener("onm-result-photos-changed", event => {
       updateFixturePhotoMarks(grid, fixtures, event.detail?.resultId);
     });
@@ -1217,10 +1217,6 @@
     return { refresh: render, setFixtures(updated) {
       fixtures = updated;
       loading = false;
-      if (!initialMonthChosen && fixtures.length) {
-        month = nextMonth();
-        initialMonthChosen = true;
-      }
       render();
     } };
   }
