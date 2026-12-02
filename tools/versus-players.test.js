@@ -14,7 +14,7 @@ test('local, bot and invalid-dart games do not contaminate friendly averages',()
  const rows=E.players([{playerKey:'a',gamesPlayed:2,playerName:'Alex'}],[]);assert.equal(rows[0].average,null);
 });
 const script=fs.readFileSync(require.resolve('../scripts/dart-scorer.js'),'utf8');
-test("lobby splits compact player cards, and offline opponents can be selected but cannot be invited", async () => {
+test("lobby allows Monster Bot opponents to be invited, and offline opponents can be selected but cannot be invited", async () => {
  const part = script.slice(script.indexOf("function formatStreak("), script.indexOf("async function loadExpandedPlayerStats("));
  const nodes = new Map();
  const invited = [];
@@ -36,7 +36,7 @@ test("lobby splits compact player cards, and offline opponents can be selected b
   getPlayerPhotoField:player=>player?.photo || "",getPlayerNationality:()=> "British",getLoggedInFullName:()=>"Nick",currentLeagueProfile:null, getVersusMatchHistory:()=>[], selectedVersusPlayerKey:"", selectedVersusPlayerWasOnline:false, isPlayerOnline:async()=>online, openCompetitiveInviteFlow:key=>invited.push(key), showOnlineNotice:message=>notices.push(message)};
  vm.runInNewContext(part,ctx);
  ctx.renderLeaderboard([
-  {playerKey:"other",playerName:"Alex",average:"52.50",status:"online",nationality:"England",photo:"images/alex.jpg"},
+  {playerKey:"other",playerName:"Alex",average:"52.50",status:"monster-bot",nationality:"England",photo:"images/alex.jpg"},
   {playerKey:"me",playerName:"Nick",status:"online",average:"53.25",played:4,wins:3,fastestLeg:18,oneEightys:2,bullOuts:1,highestOut:134,winStreak:2},
   {playerKey:"away",playerName:"Zoe",status:"offline"},
   {playerKey:"a-off",playerName:"Ada",status:"offline"},

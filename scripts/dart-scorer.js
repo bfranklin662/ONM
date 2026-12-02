@@ -2014,7 +2014,7 @@ async function isPlayerOnline(playerKey) {
   const { db, ref, get } = window.ONMLiveDarts;
   const snapshot = await get(ref(db, `presence/${playerKey}`));
 
-  return snapshot.exists() && window.ONMVersusPlayers.statusOf(snapshot.val()) === "online";
+  return snapshot.exists() && canInviteVersusStatus(window.ONMVersusPlayers.statusOf(snapshot.val()));
 }
 
 async function getVersusPresence() {
@@ -2222,17 +2222,9 @@ async function openOpponentModal(playerKey = "") {
 
       const status = window.ONMVersusPlayers.statusOf(presence[getPlayerKey(player)]);
 
-      const buttonText =
-        status === "playing" ? "Playing" :
-          status === "online" ? "Challenge" :
-            "Offline";
-
-      const buttonClass =
-        status === "playing" ? "playing" :
-          status === "online" ? "online" :
-            "offline";
-
-      const canInvite = status === "online";
+      const canInvite = canInviteVersusStatus(status);
+      const buttonText = canInvite ? "Challenge" : status === "playing" ? "Playing" : "Offline";
+      const buttonClass = canInvite ? "online" : status === "playing" ? "playing" : "offline";
 
       const inviteButton = `<button type="button"
         class="molInviteStatusBtn ${buttonClass}" data-player="${escapeHtml(getPlayerKey(player))}"
@@ -2258,7 +2250,7 @@ async function openOpponentModal(playerKey = "") {
           <div class="molInvitePlayerInfo">
             <strong>${escapeHtml(fullName)}</strong>
             <span class="molPresenceText ${buttonClass}">
-              ${status === "playing" ? "Currently playing" : status === "online" ? "Online now" : "Offline"}
+              ${status === "playing" ? "Currently playing" : status === "monster-bot" ? "Monster Bot" : canInvite ? "Online now" : "Offline"}
             </span>
           </div>
 
@@ -2267,8 +2259,8 @@ async function openOpponentModal(playerKey = "") {
       ` };
     });
 
-    const onlineRows = playerRows.filter(row => row.status === "online").map(row => row.html);
-    const unavailableRows = playerRows.filter(row => row.status !== "online").map(row => row.html);
+    const onlineRows = playerRows.filter(row => canInviteVersusStatus(row.status)).map(row => row.html);
+    const unavailableRows = playerRows.filter(row => !canInviteVersusStatus(row.status)).map(row => row.html);
     const unavailableMessage = selectedKey ? "Challenge unavailable. This player is no longer online." : "No online players right now.";
 
     document.getElementById("molInvitePlayersList").innerHTML = selectedKey
@@ -6362,7 +6354,16 @@ function toggleScorerFullscreen() {
 els.fullscreenBtn?.addEventListener("click", toggleScorerFullscreen);
 
 async function initDartScorerAuth() {
-  if (BOT_MODE || TOURNAMENT_MODE) return;
+  if (TOURNAMENT_MODE) return;
+  if (BOT_MODE) {
+    try {
+      loggedInUser = await window.ONMSession?.init?.();
+      if (loggedInUser) listenForDartInvites();
+    } catch (err) {
+      console.warn("Could not start the Versus invite listener in Monster Bot:", err);
+    }
+    return;
+  }
   console.log("[DART DEBUG] initDartScorerAuth started");
   console.log("[DART DEBUG] PAGE_MODE:", PAGE_MODE);
   console.log("[DART DEBUG] ONMLiveDarts available:", !!window.ONMLiveDarts);
@@ -6439,6 +6440,13 @@ async function initDartScorerAuth() {
   }
 
   if (PAGE_MODE === "league") {
+    const acceptedMatch = params.get("acceptedMatch");
+    if (acceptedMatch && (await getSavedOnlineSessionMatch())?.session.matchId === acceptedMatch) {
+      const url = new URL(window.location.href);
+      url.searchParams.delete("acceptedMatch");
+      window.history.replaceState(null, "", url);
+      if (await restoreOnlineSession()) return;
+    }
     watchForVersusRejoin(myKey);
     await loadLoggedInPlayer(user);
     return;
@@ -6506,7 +6514,7 @@ function prepareInviteSound() {
   });
 }
 
-if (PAGE_MODE === "league") {
+if (PAGE_MODE === "league" || BOT_MODE) {
   document.addEventListener("click", prepareInviteSound, { capture: true });
   document.addEventListener("keydown", prepareInviteSound, { capture: true });
 }
@@ -6652,6 +6660,11 @@ async function acceptDartInvite(invite) {
   onlineMatchId = matchId;
   onlineRole = "guest";
   saveOnlineSession();
+
+  if (BOT_MODE) {
+    window.top.location.assign(new URL(`dart-scorer.html?mode=versus&acceptedMatch=${encodeURIComponent(matchId)}`, window.location.href));
+    return;
+  }
 
   MATCH_MODE = "online";
   STATS_MODE = invite.statsMode || "casual";
@@ -8249,6 +8262,10 @@ function formatStreak(streak) {
   return value > 0 ? `${value} 🔥` : "";
 }
 
+function canInviteVersusStatus(status) {
+  return status === "online" || status === "monster-bot";
+}
+
 function getMonthlyVersusMatches(now) {
   const { monthKey } = window.ONMVersusChallenges;
   const { matchTime } = window.ONMVersusPlayers;
@@ -8453,7 +8470,7 @@ function renderLeaderboard(players = []) {
   const syncInvite = () => {
     const player = selectedPlayer();
     dock.hidden = !player;
-    invite.disabled = player?.status !== "online";
+    invite.disabled = !canInviteVersusStatus(player?.status);
     if (!invite.disabled) selectedVersusPlayerWasOnline = true;
     const becameUnavailable = player && selectedVersusPlayerWasOnline && invite.disabled;
     invite.textContent = becameUnavailable ? "Challenge unavailable" :
@@ -8494,7 +8511,7 @@ function renderLeaderboard(players = []) {
     button.addEventListener("click", event => {
       if (scrolled && event?.detail !== 0) return;
       selectedVersusPlayerKey = button.dataset.versusPlayer === selectedVersusPlayerKey ? "" : button.dataset.versusPlayer;
-      selectedVersusPlayerWasOnline = selectedPlayer()?.status === "online";
+      selectedVersusPlayerWasOnline = canInviteVersusStatus(selectedPlayer()?.status);
       playerButtons.forEach(cardButton => {
         cardButton.setAttribute("aria-pressed", String(cardButton.dataset.versusPlayer === selectedVersusPlayerKey));
       });
