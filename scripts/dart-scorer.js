@@ -8353,7 +8353,7 @@ function renderVersusRankings(players, myKey) {
             ${flag ? `<span role="img" aria-label="${escapeHtml(profile.nationality)}">${escapeHtml(flag)}</span>` : ""}</span></th>
           <td>${stats.wins ?? "—"}</td><td>${escapeHtml(formatStreak(stats.winStreak))}</td>
           <td>${escapeHtml(stats.average ?? "—")}</td>
-          <td><strong class="versusChallengeTicks">${completed}</strong></td></tr>`;
+          <td><strong>${completed}</strong></td></tr>`;
       }).join("")}</tbody>
     </table></div>`;
   }
@@ -8433,7 +8433,7 @@ function renderLeaderboard(players = []) {
 
   const playerGrid = (group, empty) =>
     `<div class="versusGrid">${group.length ? group.map(card).join("") : `<p class="versusEmpty">${empty}</p>`}</div>`;
-  const offlineWasOpen = rowsEl.querySelector?.(".versusOfflineSection")?.open ?? true;
+  const offlineWasOpen = rowsEl.querySelector?.(".versusOfflineSection")?.open ?? false;
   rowsEl.innerHTML = unknown
     ? '<div class="versusEmpty">Player availability couldn’t be loaded. Please try Refresh.</div>'
     : `<section class="versusSection"><h3>Online <span class="versusSectionCount">${connected.length}</span></h3>${playerGrid(connected, "No players online.")}</section>
@@ -8781,7 +8781,7 @@ function renderVersusChallenges() {
   const { tiers, completed } = window.ONMVersusChallenges.challengesFor(playerKey, challengeMatches, outgoingVersusInvites);
   panel.innerHTML = `
     <div class="versusChallengeLine versusChallengeSectionHeading">
-      <h3>Challenges</h3><strong class="versusChallengeTicks versusCompactTick">${completed} this month</strong>
+      <h3>Challenges</h3>${completed ? `<strong class="versusChallengeTicks versusCompactTick">${completed} this month</strong>` : ""}
     </div>
     <div class="versusChallengeCards">${tiers.map(tier => {
       const difficulty = tier.difficulty.toLowerCase();

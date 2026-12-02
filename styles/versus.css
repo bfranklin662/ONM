@@ -37,7 +37,7 @@ button.versusPlayer { cursor:pointer;touch-action:pan-y; }
   background:#121f2e;
 }
 .versusSummaryHeader { display:flex;align-items:flex-start;justify-content:space-between;gap:8px;flex-wrap:wrap;margin-bottom:10px; }
-.versusSummary h2 { margin:0;font-size:20px; }
+.versusSummaryHeader h2 { margin:0;font-size:20px; }
 .versusYourStats { display:flex;align-items:center;gap:12px; }
 .versusYourStats.hidden { display:none; }
 .versusYourStats > img { width:52px;height:52px;border-radius:50%;object-fit:cover;flex:none;background:#0b1420; }
@@ -47,8 +47,8 @@ button.versusPlayer { cursor:pointer;touch-action:pan-y; }
 .versusYourTotals div { display:flex;gap:4px;align-items:baseline; }
 .versusYourTotals dt { color:#c0cdd7; }
 .versusYourTotals dd { margin:0;color:#67e0bd;font-weight:800; }
-.versusSummary .leagueLastActions { display:flex;gap:5px;margin-left:auto; }
-.versusSummary .leagueHistoryBtn { padding:5px 8px;min-height:30px;font-size:.7rem;white-space:nowrap;box-shadow:none;background:#214432;border:1px solid #50765e; }
+.versusSummaryHeader .leagueLastActions { display:flex;gap:5px;margin-left:auto; }
+.versusSummaryHeader .leagueHistoryBtn { padding:5px 8px;min-height:30px;font-size:.7rem;white-space:nowrap;box-shadow:none;background:#214432;border:1px solid #50765e; }
 @media (max-width:600px) {
   .versusYourStats { gap:9px; }
   .versusYourStats > img { width:44px;height:44px; }
@@ -93,8 +93,8 @@ body:has(#leaderboardView:not(.hidden)) {
 .versusSettingsActions { margin-top:4px; }
 .versusSettingsActions .molInviteStatusBtn { width:100%;min-height:50px;font-size:17px; }
 .versusInviteError { margin:0;color:#ffabab; }
-.versusSummary .leagueLastActions:has([hidden]):not(:has(button:not([hidden]):not(.hidden))) { display:none; }
-.versusSummary [hidden] { display:none!important; }
+.versusSummaryHeader .leagueLastActions:has([hidden]):not(:has(button:not([hidden]):not(.hidden))) { display:none; }
+.versusSummary [hidden], .versusSummaryHeader [hidden] { display:none!important; }
 
 .versusBoardCard > summary {
   display:flex;align-items:center;gap:10px;padding:12px;cursor:pointer;list-style:none;border-radius:12px;
@@ -243,8 +243,8 @@ body:has(#leaderboardView:not(.hidden)) {
 .versusRankingTable td:first-child img { display:block; }
 
 .versusToolbar[hidden] { display:none; }
-.versusSummary .leagueHistoryBtn { display:grid;place-items:center;width:32px;height:32px;padding:0; }
-.versusSummary .leagueHistoryBtn svg { width:17px;height:17px;fill:none;stroke:currentColor;stroke-width:1.8;stroke-linecap:round;stroke-linejoin:round; }
+.versusSummaryHeader .leagueHistoryBtn { display:grid;place-items:center;width:32px;height:32px;padding:0; }
+.versusSummaryHeader .leagueHistoryBtn svg { width:17px;height:17px;fill:none;stroke:currentColor;stroke-width:1.8;stroke-linecap:round;stroke-linejoin:round; }
 .versusSummaryPeriods { display:flex;gap:4px;margin-top:8px; }
 .versusSummaryPeriods button { color:#aac8b6;background:transparent;border:1px solid #416d53;border-radius:7px;padding:4px 9px;font-size:.75rem;cursor:pointer; }
 .versusSummaryPeriods button[aria-pressed="true"] { color:#eef9f1;background:#28543d;border-color:#7baa8d; }
@@ -334,3 +334,5 @@ body:has(#leaderboardView:not(.hidden)) {
 .versusChallengeCards progress::-webkit-progress-value { background:#fff;border-radius:999px; }
 .versusChallengeCards progress::-moz-progress-bar { background:#fff;border-radius:999px; }
 #versusRankingPeriod { color:#e9f5ec;background:#11291f;border:1px solid #416d53;border-radius:8px;padding:7px 10px; }
+
+.versusSummary + .versusMenu { margin-top:12px; }
