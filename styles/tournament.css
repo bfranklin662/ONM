@@ -650,7 +650,8 @@ html.tournamentPage {
   display: grid; place-items: center; flex: 0 0 36px; min-height: 40px; padding: 0;
   border-color: #98625d; background: #442a29; color: #ffaaa2; font-size: 1.25rem; line-height: 1;
 }
-.tournamentRosterIdentity { flex: 1; justify-items: stretch; }
+.tournamentRosterIdentity { flex: 1; justify-items: stretch; gap: 2px; line-height: 1.15; }
+.tournamentRosterIdentity .tournamentRosterStatus { justify-self: start; }
 .tournamentRosterNameLine, .tournamentRosterNicknameLine {
   display: flex; align-items: center; gap: 6px; min-width: 0;
 }
