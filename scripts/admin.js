@@ -1115,7 +1115,11 @@
     const params = new URLSearchParams(window.location.search);
     const type = params.get("edit");
     if (type === "player") {
-      const player = state.players.find(item => item.playerKey === params.get("id"));
+      const playerId = params.get("id");
+      const name = clean(params.get("name")).toLowerCase();
+      const matches = state.players.filter(item => playerId ? item.playerKey === playerId :
+        name && clean(item.publicName).toLowerCase() === name);
+      const player = matches.length === 1 ? matches[0] : null;
       document.querySelector('[data-admin-tab="players"]')?.click();
       if (player) openPlayerEditor(player);
       else showToast("This player could not be found.", true);

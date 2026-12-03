@@ -654,14 +654,21 @@ html.tournamentPage {
 .tournamentRosterNameLine, .tournamentRosterNicknameLine {
   display: flex; align-items: center; gap: 6px; min-width: 0;
 }
-.tournamentRosterEdit { margin-inline-start: auto; min-height: 30px; padding: 3px 8px; white-space: nowrap; }
+.tournamentRosterEdit {
+  display: grid; place-items: center; flex: 0 0 34px; min-height: 34px;
+  padding: 0; margin-inline-start: auto;
+}
+.tournamentRosterEdit svg {
+  width: 17px; height: 17px; fill: none; stroke: currentColor;
+  stroke-width: 1.5; stroke-linejoin: round;
+}
 .tournamentRosterGroup {
   margin-inline-start: auto; flex: none; border-radius: 999px; padding: 3px 8px;
   background: #254d3b; color: #dbf0e3; font-size: .72rem; font-weight: 750;
 }
 .tournamentMoreFixtures summary, .tournamentShowLess {
   display: block; width: 100%; text-align: center; padding: 8px;
-  color: #b9dcc8; background: transparent; border: 0; cursor: pointer;
+  color: #b9dcc8; background: transparent; border: 0; cursor: pointer; font: inherit;
 }
 .tournamentMoreFixtures summary::after { content: "⌄"; margin-inline-start: 6px; }
 .tournamentMoreFixtures[open] summary { display: none; }

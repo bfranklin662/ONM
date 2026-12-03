@@ -504,7 +504,7 @@ function loadRosterProfiles() {
     const names = new Map();
     const publicNames = new Set([...Object.keys(profiles.value ?? {}), ...Object.keys(local.value ?? {})]);
     rosterIdentities = new Map(Object.entries({ ...local.value, ...profiles.value }).map(([name, profile]) =>
-      [rosterNameKey(name), { nickname: profile.nickname || "" }]));
+      [rosterNameKey(name), { nickname: profile.nickname || "", playerKey: profile.playerKey }]));
     rosterAliases = new Map([...publicNames].map(name => [rosterNameKey(name), name]));
     for (const player of directory.value?.players ?? []) {
       if (!player.fullName || !player.publicName) continue;
@@ -515,7 +515,7 @@ function loadRosterProfiles() {
       rosterAliases.set(rosterNameKey(player.fullName), player.publicName);
       rosterAliases.set(rosterNameKey(player.publicName), player.publicName);
       const key = rosterNameKey(player.publicName);
-      rosterIdentities.set(key, { ...rosterIdentities.get(key), fullName: player.fullName });
+      rosterIdentities.set(key, { ...rosterIdentities.get(key), fullName: player.fullName, playerKey: player.playerKey || rosterIdentities.get(key)?.playerKey });
     }
     rosterNames = [...names.values()].sort((a, b) => a.localeCompare(b));
     const focused = document.activeElement;
@@ -633,15 +633,23 @@ function renderPlayerList(tournament) {
     ${entries.length ? `<ul class="tournamentPlayerList">${entries.map(([uid, name]) => {
       const status = Object.hasOwn(tournament.withdrawn ?? {}, uid) ? { label: "Withdrawn", tone: "out" } : statuses.get(uid);
       const first = fullRosterName(tournament, uid, name).split(/\s+/)[0];
-      const nickname = rosterIdentities.get(rosterNameKey(name))?.nickname;
+      const identity = rosterIdentities.get(rosterNameKey(name));
+      const nickname = identity?.nickname;
       const group = groups.get(uid);
       const hasProfile = uid.startsWith("profile:") || rosterAliases.has(rosterNameKey(name));
       const profileUrl = `player-profile.html?name=${encodeURIComponent(name)}`;
-      const canEditProfile = hasProfile && (canManage(user) || ownEntry === uid);
+      let editUrl = "";
+      if (hasProfile && canManage(user)) {
+        const target = identity?.playerKey ? { id: identity.playerKey } : { name };
+        editUrl = `admin.html?${new URLSearchParams({ edit: "player", ...target })}`;
+      } else if (hasProfile && ownEntry === uid) {
+        editUrl = "account.html";
+      }
       return `<li>${avatar(uid, name)}<div class="tournamentRosterIdentity">
         <div class="tournamentRosterNameLine">
           <strong>${hasProfile ? `<a href="${profileUrl}">${escape(first)}</a>` : escape(first)}</strong>
-          ${canEditProfile ? `<a class="tournamentEntryButton tournamentRosterEdit" href="${profileUrl}">${ownEntry === uid ? "Edit yourself" : "Edit player"}</a>` : ""}
+          ${editUrl ? `<a class="tournamentEntryButton tournamentRosterEdit" href="${escape(editUrl)}" aria-label="Edit ${escape(first)}">
+            ${rulesButton.querySelector("svg").outerHTML}</a>` : ""}
         </div>
         ${status ? `<span class="tournamentRosterStatus" data-tone="${status.tone}">${escape(status.label)}</span>` : ""}
         ${nickname || group ? `<div class="tournamentRosterNicknameLine">
@@ -1144,7 +1152,7 @@ function renderDraw(tournament, view) {
       ${myUpcoming.length ? `<h2>My upcoming matches</h2>
         <ol class="tournamentPersonalFixtures">${myUpcoming.slice(0, 3).map(personalFixture).join("")}</ol>
         ${myUpcoming.length > 3 ? `<details class="tournamentMoreFixtures" data-section="personal-upcoming">
-          <summary>More upcoming matches</summary>
+          <summary>Show more</summary>
           <ol class="tournamentPersonalFixtures" start="4">${myUpcoming.slice(3).map(fixture => personalFixture(fixture, -1)).join("")}</ol>
           <button type="button" class="tournamentShowLess">Show less <span aria-hidden="true">⌃</span></button>
         </details>` : ""}`
