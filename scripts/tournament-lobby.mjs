@@ -1,5 +1,5 @@
-import { bracketSize, groupDraw, shuffle, qualificationCounts, canMarkInPerson, groupsCanBeRedrawn, countdownLabel, entryCapacity, fixtureSchedule, groupPoints, laterRoundLegs, matchSettings, maxBoards, maxDummyEntrants, playModes, simulateTournamentResults, structures, tournamentStartTime, tournamentView } from "./tournament-engine.mjs?v=20261203-group-preview";
-import { canDeleteTournament, canEditInPersonRoster, canManage, firstKnockoutRoundFinished, editableLegFields, entryName, rosterNameKey, scorerUrl, tournamentActivityTimeout, tournamentError, tournamentStore, tournamentUrl } from "./tournament-store.mjs?v=20261203-group-preview";
+import { bracketSize, groupDraw, shuffle, qualificationCounts, canMarkInPerson, groupsCanBeRedrawn, countdownLabel, entryCapacity, fixtureSchedule, groupPoints, laterRoundLegs, matchSettings, maxBoards, maxDummyEntrants, playModes, simulateTournamentResults, structures, tournamentStartTime, tournamentView } from "./tournament-engine.mjs?v=20261203-league-bonus";
+import { canDeleteTournament, canEditInPersonRoster, canManage, firstKnockoutRoundFinished, editableLegFields, entryName, rosterNameKey, scorerUrl, tournamentActivityTimeout, tournamentError, tournamentStore, tournamentUrl } from "./tournament-store.mjs?v=20261203-league-bonus";
 
 const $ = id => document.getElementById(id);
 const params = new URLSearchParams(location.search);
@@ -12,7 +12,6 @@ if (id) {
   back.setAttribute("aria-label", "Back to lobby");
   back.title = "Back to lobby";
 }
-const deleteButton = $("tournamentDelete");
 const rulesButton = $("tournamentEditRules");
 const infoButton = $("tournamentInfo");
 const playerCount = $("tournamentPlayerCount");
@@ -136,6 +135,8 @@ function updateFields() {
   toggleField("bracketField", knockout && !inPerson);
   toggleField("capacityField", !knockout && !inPerson);
   toggleField("groupField", !knockout && !singleGroup);
+  toggleField("bonus180Field", singleGroup);
+  toggleField("bonusBullField", singleGroup);
   toggleField("qualifierField", combined && !singleGroup);
   toggleField("plateField", combined && !singleGroup);
   toggleField("customField", fields.startScore.value === "custom");
@@ -745,13 +746,17 @@ infoButton.addEventListener("click", () => {
 });
 
 rulesButton.addEventListener("click", () => {
-  if (!canManage(user) || !current || current.status === "complete") return;
+  if (!canManage(user) || !current) return;
   openRosterId = null;
   dialog.classList.add("tournamentNoticeDialog");
   const { settings } = current;
+  const canSetBonus = [current.results, current.activeMatches, current.matchSessions, current.withdrawn]
+    .every(map => !Object.keys(map ?? {}).length);
+  const deleteAction = canDeleteTournament(current, user)
+    ? '<button type="button" class="tournamentEntryButton tournamentDelete" data-delete-tournament>Delete tournament</button>' : "";
   const labels = ["Group-stage legs", "Quarter-final legs", "Semi-final legs", "Final legs"];
   $("tournamentDialogTitle").textContent = "Tournament settings";
-  $("tournamentDialogBody").innerHTML = `<p class="tournamentNoticeInstructions">Format changes apply to future matches. Matches already in the scorer keep their format. Changing boards reassigns fixtures.</p>
+  $("tournamentDialogBody").innerHTML = current.status === "complete" ? deleteAction : `<p class="tournamentNoticeInstructions">Format changes apply to future matches. Matches already in the scorer keep their format. Changing boards reassigns fixtures.</p>
     <form id="tournamentRuleForm">
       <div class="tournamentFields tournamentRuleFields">
         ${settings.playMode !== "online" ? `<label>Number of boards
@@ -769,6 +774,9 @@ rulesButton.addEventListener("click", () => {
             value="${settings.platePlaces ?? ""}" placeholder="Everyone else"></label>`
           : groupsCanBeRedrawn(current) ? `<label>Maximum players per group
             <input name="groupSize" type="number" min="3" max="8" value="${settings.groupSize}" required></label>` : ""}
+        ${canSetBonus && (current.status === "open" || settings.singleGroup) ? `
+          <label data-rule-field="bonus" class="tournamentCheck"><input type="checkbox" name="bonus180" ${settings.bonus180 ? "checked" : ""}> +1 per 180</label>
+          <label data-rule-field="bonus" class="tournamentCheck"><input type="checkbox" name="bonusBull" ${settings.bonusBull ? "checked" : ""}> +1 per bullseye checkout</label>` : ""}
         <label>Match format<select name="gameType">
           <option value="bestOf"${settings.gameType === "bestOf" ? " selected" : ""}>Best of</option>
           <option value="firstTo"${settings.gameType === "firstTo" ? " selected" : ""}>First to</option>
@@ -786,17 +794,17 @@ rulesButton.addEventListener("click", () => {
         }).join("")}
       </div>
       <p id="tournamentRuleMessage" class="tournamentMessage" role="status"></p>
-      <div class="tournamentNoticeActions"><button class="tournamentEntryButton tournamentEntryJoin" type="submit">Save rules</button></div>
+      <div class="tournamentNoticeActions"><button class="tournamentEntryButton tournamentEntryJoin" type="submit">Save rules</button>${deleteAction}</div>
     </form>`;
   dialog.showModal();
-  updateStructureRuleFields($("tournamentRuleForm"));
+  if ($("tournamentRuleForm")) updateStructureRuleFields($("tournamentRuleForm"));
 });
 
 function updateStructureRuleFields(form) {
   const choice = form.elements.structureChoice?.value;
   if (!choice) return;
   for (const field of form.querySelectorAll("[data-rule-field]")) {
-    const visible = field.dataset.ruleField === "group" ? ["groups", "combined"].includes(choice) : choice === "combined";
+    const visible = field.dataset.ruleField === "group" ? ["groups", "combined"].includes(choice) : field.dataset.ruleField === "bonus" ? ["league", "leagueFinal"].includes(choice) : choice === "combined";
     field.hidden = field.querySelector("input").disabled = !visible;
   }
 }
@@ -810,6 +818,10 @@ dialog.addEventListener("submit", async event => {
   if (busy || !canManage(user)) return;
   const changes = Object.fromEntries([...new FormData(event.target)].filter(([key]) => key !== "structureChoice").map(([key, value]) =>
     [key, ["gameType", "firstThrow"].includes(key) ? value : value === "" ? null : Number(value)]));
+  for (const key of ["bonus180", "bonusBull"]) {
+    const checkbox = event.target.elements[key];
+    if (checkbox && !checkbox.disabled) changes[key] = checkbox.checked;
+  }
   const choice = event.target.elements.structureChoice?.value;
   if (choice) {
     changes.singleGroup = choice === "league" || choice === "leagueFinal";
@@ -1023,6 +1035,19 @@ function renderDraw(tournament, view) {
       </div>` : ""}
       <p class="tournamentHint">Scroll sideways to follow the draw.</p>
       ${bracketDiagram(rounds, entrantTotal, match => matchCard(match, true), player)}`;
+  } else if (tab === "groups" && tournament.settings.singleGroup) {
+    const { bonus180, bonusBull } = tournament.settings;
+    const rows = view.groups[0].rows;
+    panel = `<article class="tournamentGroup tournamentLeagueTable">
+      <h3>Leaderboard</h3>
+      ${table("Round-robin leaderboard", ["Player", "P", "W", "D", "L", "±",
+        ...(bonus180 ? ["180 +"] : []), ...(bonusBull ? ["Bull +"] : []), "Pts"],
+        rows.map(row => [name(row.id), row.played, row.wins, row.draws, row.played - row.wins - row.draws,
+          row.legsFor - row.legsAgainst, ...(bonus180 ? [row.bonus180 ?? 0] : []),
+          ...(bonusBull ? [row.bonusBull ?? 0] : []), groupPoints(row)]), true,
+        rows.map(row => (qualified.has(row.id) || projected.has(row.id)) ? "tournamentMainRow" : isYou(row.id) ? "tournamentYou" : ""))}
+      <p class="tournamentHint">Win 3 · Draw 1 · Loss 0${bonus180 ? " · +1 per 180" : ""}${bonusBull ? " · +1 per bullseye checkout" : ""}</p>
+    </article>`;
   } else if (tab === "groups") {
     const advancing = qualified.size ? qualified : projected;
     const plateAdvancing = new Set(qualified.size ? view.plateQualified : view.projectedPlateQualified);
@@ -1107,7 +1132,7 @@ function renderDraw(tournament, view) {
     <div class="tournamentTabs" role="tablist" aria-label="Tournament views">
       ${tabs.map(key => `<button id="tournament-tab-${key}" type="button" role="tab" data-tab="${key}"
         aria-selected="${tab === key}" aria-controls="tournamentView" tabindex="${tab === key ? 0 : -1}">
-        <svg viewBox="0 0 24 24" aria-hidden="true">${tabIcons[key]}</svg><span>${tabLabels[key]}</span></button>`).join("")}
+        <svg viewBox="0 0 24 24" aria-hidden="true">${tabIcons[key]}</svg><span>${key === "groups" && tournament.settings.singleGroup ? "Leaderboard" : tabLabels[key]}</span></button>`).join("")}
     </div>
     <section id="tournamentView" class="tournamentPanel" role="tabpanel" aria-labelledby="tournament-tab-${tab}" tabindex="0">${panel}</section>`;
 }
@@ -1120,8 +1145,7 @@ function render() {
   winnerPanel.hidden = true;
   $("tournamentPlayerTotals").hidden = true;
   const manage = canManage(user);
-  deleteButton.hidden = !id || !canDeleteTournament(current, user);
-  rulesButton.hidden = !id || !manage || !current || current.status === "complete";
+  rulesButton.hidden = !id || !manage || !current || (current.status === "complete" && !canDeleteTournament(current, user));
   infoButton.hidden = playerCount.hidden = !id || !current || (testMode && !manage);
   $("tournamentLiveBadge").hidden = infoButton.hidden || current?.status !== "live";
   $("tournamentSetup").hidden = Boolean(id) || !manage;
@@ -1224,7 +1248,9 @@ async function action(button, work) {
   }
 }
 
-deleteButton.addEventListener("click", () => {
+dialog.addEventListener("click", event => {
+  const deleteButton = event.target.closest("[data-delete-tournament]");
+  if (!deleteButton) return;
   if (!id || !canDeleteTournament(current, user)) return;
   if (!window.confirm(`Delete “${current.title}” permanently? Entries and results will be removed.`)) return;
   const account = user;
@@ -1248,7 +1274,7 @@ form.addEventListener("submit", async event => {
     ...(fields.playMode.value === "online" ? { startDelayMinutes: fields.startDelayMinutes.valueAsNumber } : {}),
     ...(fields.playMode.value === "inPerson" ? { boardCount: fields.boardCount.valueAsNumber } : {}),
     structure,
-    ...(singleGroup ? { singleGroup: true } : {}),
+    ...(singleGroup ? { singleGroup: true, bonus180: fields.bonus180.checked, bonusBull: fields.bonusBull.checked } : {}),
     capacity: fields.playMode.value === "inPerson" ? null : Number(structure === "knockout" ? fields.bracket.value : fields.capacity.value),
     ...(structure === "combined" ? { plate: !singleGroup && fields.plate.checked } : {}),
     ...(structure === "combined" && !singleGroup && fields.plate.checked && fields.plateMode.value === "fixed"

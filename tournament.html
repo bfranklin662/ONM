@@ -37,7 +37,7 @@
   <meta property="og:image:width" content="1200">
   <meta property="og:image:height" content="630">
   <meta property="og:image:alt" content="Oche Ness Monsters club logo on a dark green background">
-  <link rel="stylesheet" href="styles/tournament.css?v=20261203-group-avatars">
+  <link rel="stylesheet" href="styles/tournament.css?v=20261203-league-bonus">
 </head>
 
 <body>
@@ -171,6 +171,8 @@
             <label id="platePlacesField" hidden>Plate places
               <input type="number" name="platePlaces" min="2" max="512" value="4" required>
             </label>
+            <label id="bonus180Field" class="tournamentCheck" hidden><input type="checkbox" name="bonus180"> +1 per 180</label>
+            <label id="bonusBullField" class="tournamentCheck" hidden><input type="checkbox" name="bonusBull"> +1 per bullseye checkout</label>
             <p id="bracketHint" class="wide tournamentHint" hidden></p>
             <label>Match format
               <select name="gameType"><option value="bestOf">Best of</option><option value="firstTo">First to</option></select>
@@ -214,9 +216,6 @@
       </form>
     </section>
     <div id="tournamentContent"></div>
-    <footer class="tournamentManagement">
-      <button id="tournamentDelete" class="tournamentEntryButton tournamentDelete" type="button" hidden>Delete tournament</button>
-    </footer>
   </main>
 
   <dialog id="tournamentDialog" class="tournamentDialog" closedby="any" aria-labelledby="tournamentDialogTitle">
@@ -245,7 +244,7 @@
   <script src="scripts/session.js?v=20261028-avatar-fill"></script>
   <script src="scripts/profile.js?v=20261117-trophy"></script>
   <script type="module" defer src="scripts/firebase-live.js"></script>
-  <script type="module" src="scripts/tournament-lobby.mjs?v=20261203-canonical-player-names"></script>
+  <script type="module" src="scripts/tournament-lobby.mjs?v=20261203-league-bonus"></script>
 
   <script>
     function toggleSidebar() {

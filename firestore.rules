@@ -248,7 +248,11 @@ service cloud.firestore {
                (keys.hasOnly(["settings", "draw"]) && request.resource.data.draw.order == resource.data.draw.order))) :
             keys.hasOnly(["settings"])) &&
           fields
-            .hasOnly(["boardCount", "gameType", "legsCount", "groupLegs", "quarterFinalLegs", "semiFinalLegs", "finalLegs", "firstThrow", "groupSize", "qualifiers", "plate", "platePlaces", "structure", "singleGroup"]) &&
+            .hasOnly(["boardCount", "gameType", "legsCount", "groupLegs", "quarterFinalLegs", "semiFinalLegs", "finalLegs", "firstThrow", "groupSize", "qualifiers", "plate", "platePlaces", "structure", "singleGroup", "bonus180", "bonusBull"]) &&
+          (!fields.hasAny(["bonus180", "bonusBull"]) || (
+            settings.get("bonus180", false) is bool && settings.get("bonusBull", false) is bool &&
+            resource.data.results.size() == 0 && resource.data.get("matchSessions", {}).size() == 0 &&
+            resource.data.get("activeMatches", {}).size() == 0 && resource.data.get("withdrawn", {}).size() == 0)) &&
           (resource.data.status == "open" || !fields.hasAny(["firstThrow", "qualifiers", "plate", "platePlaces", "structure", "singleGroup"])) &&
           settings.structure in ["groups", "combined", "knockout"] &&
           (settings.structure == "knockout" || settings.get("singleGroup", false) ||

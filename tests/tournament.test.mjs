@@ -483,3 +483,19 @@ test("starting from a group preview preserves the assignments and rejects a stal
   assert.deepEqual(draw, groupDraw(order, data.settings.groupSize));
   assert.throws(() => makeDraw(data, Math.random, order.slice(1)), /roster changed/);
 });
+
+test("round-robin bonus points count enabled achievements and affect standings", () => {
+  const data = tournament({ playMode: "inPerson", capacity: null, singleGroup: true, structure: "groups",
+    groupSize: null, bonus180: true, bonusBull: true }, 4);
+  const match = tournamentView(data).matches[0];
+  data.results[match.id] = makeResult(data.settings, 0, [
+    { ...stats(2), oneEightys: 1, bullOuts: 0 },
+    { ...stats(1), oneEightys: 3, bullOuts: 2 }
+  ], match.id);
+  const rows = tournamentView(data).groups[0].rows;
+  assert.equal(rows[0].id, match.b);
+  assert.equal(groupPoints(rows[0]), 5);
+  assert.equal(groupPoints(rows.find(row => row.id === match.a)), 4);
+  const noBonuses = tournamentView({ ...data, settings: { ...data.settings, bonus180: false, bonusBull: false } });
+  assert.equal(groupPoints(noBonuses.groups[0].rows[0]), 3);
+});

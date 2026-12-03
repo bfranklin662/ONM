@@ -222,7 +222,7 @@ function openingSlotLabel(entry) {
   return `G${entry.group} · Place ${entry.place}`;
 }
 
-export const groupPoints = row => 3 * row.wins + row.draws;
+export const groupPoints = row => 3 * row.wins + row.draws + (row.bonus180 ?? 0) + (row.bonusBull ?? 0);
 const legDifference = row => row.legsFor - row.legsAgainst;
 const scoringAverage = row => row.dartsThrown ? 3 * row.totalScored / row.dartsThrown : 0;
 const legacyPoints = row => 2 * row.wins + row.draws;
@@ -275,6 +275,10 @@ export function tournamentView(tournament) {
       row.legsFor += stats.legs;
       row.legsAgainst += result[index === 0 ? "right" : "left"].legs;
       if (result.forfeit) return;
+      if (standings && settings.singleGroup) {
+        if (settings.bonus180) row.bonus180 = (row.bonus180 ?? 0) + stats.oneEightys;
+        if (settings.bonusBull) row.bonusBull = (row.bonusBull ?? 0) + stats.bullOuts;
+      }
       for (const field of statFields) {
         row[field] = field === "highestOut" ? Math.max(row[field], stats[field]) : row[field] + stats[field];
       }

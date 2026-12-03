@@ -1,4 +1,4 @@
-import { bracketSize, entryCapacity, fixtureSchedule, groupDraw, groupsCanBeRedrawn, makeDraw, makeResult, matchSettings, maxDummyEntrants, tournamentStartTime, tournamentView, validateSettings } from "./tournament-engine.mjs?v=20261203-group-preview";
+import { bracketSize, entryCapacity, fixtureSchedule, groupDraw, groupsCanBeRedrawn, makeDraw, makeResult, matchSettings, maxDummyEntrants, tournamentStartTime, tournamentView, validateSettings } from "./tournament-engine.mjs?v=20261203-league-bonus";
 
 export const editableLegFields = ["groupLegs", "quarterFinalLegs", "semiFinalLegs", "finalLegs"];
 export const tournamentActivityTimeout = 90_000;
@@ -282,13 +282,23 @@ export async function tournamentStore(testMode = false) {
         if (["firstThrow", "structure", "singleGroup"].some(key => Object.hasOwn(changes, key)) && tournament.status !== "open") {
           throw new Error("The first-throw method is locked once the tournament starts.");
         }
-        for (const key of ["boardCount", "gameType", "legsCount", "firstThrow", "structure", "singleGroup", "groupSize", "qualifiers", "plate", "platePlaces", ...editableLegFields]) {
+        for (const key of ["boardCount", "gameType", "legsCount", "firstThrow", "structure", "singleGroup", "bonus180", "bonusBull", "groupSize", "qualifiers", "plate", "platePlaces", ...editableLegFields]) {
           if (!Object.hasOwn(changes, key)) continue;
           if (changes[key] === null && [...editableLegFields, "platePlaces"].includes(key)) delete settings[key];
           else settings[key] = changes[key];
         }
         if (tournament.status !== "open" && ["qualifiers", "plate", "platePlaces"].some(key =>
           settings[key] !== tournament.settings[key])) throw new Error("Bracket settings are locked after the draw.");
+        if (!settings.singleGroup) {
+          delete settings.bonus180;
+          delete settings.bonusBull;
+        }
+        if (tournament.status !== "open" &&
+            ["bonus180", "bonusBull"].some(key => settings[key] !== tournament.settings[key])) {
+          const hasPlay = [tournament.results, tournament.matchSessions, tournament.activeMatches, tournament.withdrawn]
+            .some(map => Object.keys(map ?? {}).length);
+          if (hasPlay) throw new Error("Bonus points are locked once scoring starts.");
+        }
         if (settings.structure !== "combined") {
           settings.qualifiers = null;
           delete settings.plate;

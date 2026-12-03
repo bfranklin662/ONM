@@ -610,3 +610,13 @@ html.tournamentPage {
   font-size: 1.25rem; line-height: 1;
 }
 .tournamentRosterAdd { width: 100%; margin-bottom: 10px; }
+
+.tournamentNoticeActions .tournamentDelete { color: #ffc3b8; }
+.tournamentLeagueTable { padding: 8px; }
+.tournamentLeagueTable .tournamentStandings th,
+.tournamentLeagueTable .tournamentStandings td {
+  padding: 5px 2px; font-size: clamp(.66rem, 2.6vw, .84rem);
+}
+.tournamentLeagueTable .tournamentStandings thead th:first-child { width: 28%; }
+.tournamentLeagueTable .tournamentStandings thead th:nth-last-child(2) { width: auto; }
+.tournamentLeagueTable .tournamentStandings td:last-child { font-weight: 800; }
