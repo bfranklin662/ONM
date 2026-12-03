@@ -1188,9 +1188,20 @@ document.addEventListener("DOMContentLoaded", async () => {
 
     const accoladeRow = document.getElementById("profileAccoladesRow");
     if (accoladeRow) {
+      const pills = accoladeRow.querySelector(".profile-accolade-pills");
       const accolades = makeProfileAccoladesHtml(profileData);
-      accoladeRow.querySelector(".profile-accolade-pills").innerHTML = accolades;
+      pills.innerHTML = accolades;
       accoladeRow.hidden = !accolades;
+      import("./tournament-accolades.mjs")
+        .then(({ fetchCompetitionAccolades }) => fetchCompetitionAccolades(playerName))
+        .then(awards => {
+          if (!awards.length) return;
+          pills.insertAdjacentHTML("beforeend", awards.map(({ icon, title }) =>
+            `<span class="profile-accolade-pill"><span aria-hidden="true">${icon}</span> ${escapeHtml(title)}</span>`
+          ).join(""));
+          accoladeRow.hidden = false;
+        })
+        .catch(error => console.warn("Could not load tournament accolades.", error));
     }
 
   }
