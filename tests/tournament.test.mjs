@@ -1,7 +1,7 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import {
-  canMarkInPerson, countdownLabel, groupDraw, groupsCanBeRedrawn, fixtureSchedule, groupPoints, makeDraw, makeResult, matchOutcome, matchSettings, simulateTournamentResults, tournamentStartTime, tournamentView, validateSettings, validDoubleInVisit, doubleInCheckout, statFields
+  canMarkInPerson, countdownLabel, deferFixture, groupDraw, groupsCanBeRedrawn, fixtureSchedule, groupPoints, makeDraw, makeResult, matchOutcome, matchSettings, simulateTournamentResults, tournamentStartTime, tournamentView, validateSettings, validDoubleInVisit, doubleInCheckout, statFields
 } from "../scripts/tournament-engine.mjs";
 import { addInPersonEntrant, canEditInPersonRoster, firstKnockoutRoundFinished, scorerUrl, tournamentStore, tournamentUrl } from "../scripts/tournament-store.mjs";
 import { pendingStarts } from "../scripts/tournament-notifications.mjs";
@@ -498,4 +498,23 @@ test("round-robin bonus points count enabled achievements and affect standings",
   assert.equal(groupPoints(rows.find(row => row.id === match.a)), 4);
   const noBonuses = tournamentView({ ...data, settings: { ...data.settings, bonus180: false, bonusBull: false } });
   assert.equal(groupPoints(noBonuses.groups[0].rows[0]), 3);
+});
+
+test("six round-robin players can start on three boards and skipping advances the same board", () => {
+  const data = tournament({ playMode: "inPerson", capacity: null, structure: "groups", singleGroup: true,
+    groupSize: null, boardCount: 3 }, 6);
+  const ready = fixtureSchedule(tournamentView(data), data.settings).filter(item => item.available);
+  assert.deepEqual(ready.map(item => item.board), [1, 2, 3]);
+  assert.equal(new Set(ready.flatMap(({ match }) => [match.a, match.b])).size, 6);
+
+  data.settings.boardCount = 1;
+  const view = tournamentView(data);
+  const original = fixtureSchedule(view, data.settings);
+  const first = original.find(item => item.available);
+  const deferredMatches = deferFixture(view, data.settings, first.match.id);
+  assert.ok(deferredMatches);
+  const after = fixtureSchedule({ ...view, deferredMatches }, data.settings);
+  assert.equal(after.find(item => item.available).match.id, original[1].match.id);
+  assert.equal(after.at(-1).match.id, first.match.id);
+  assert.equal(deferFixture({ ...view, matchSessions: { [first.match.id]: {} } }, data.settings, first.match.id), null);
 });

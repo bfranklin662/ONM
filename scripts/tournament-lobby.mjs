@@ -1,5 +1,5 @@
-import { bracketSize, groupDraw, shuffle, qualificationCounts, canMarkInPerson, groupsCanBeRedrawn, countdownLabel, entryCapacity, fixtureSchedule, groupPoints, laterRoundLegs, matchSettings, maxBoards, maxDummyEntrants, playModes, simulateTournamentResults, structures, tournamentStartTime, tournamentView } from "./tournament-engine.mjs?v=20261203-league-bonus";
-import { canDeleteTournament, canEditInPersonRoster, canManage, firstKnockoutRoundFinished, editableLegFields, entryName, rosterNameKey, scorerUrl, tournamentActivityTimeout, tournamentError, tournamentStore, tournamentUrl } from "./tournament-store.mjs?v=20261203-league-bonus";
+import { bracketSize, deferFixture, groupDraw, shuffle, qualificationCounts, canMarkInPerson, groupsCanBeRedrawn, countdownLabel, entryCapacity, fixtureSchedule, groupPoints, laterRoundLegs, matchSettings, maxBoards, maxDummyEntrants, playModes, simulateTournamentResults, structures, tournamentStartTime, tournamentView } from "./tournament-engine.mjs?v=20261203-board-queues";
+import { canDeleteTournament, canEditInPersonRoster, canManage, firstKnockoutRoundFinished, editableLegFields, entryName, rosterNameKey, scorerUrl, tournamentActivityTimeout, tournamentError, tournamentStore, tournamentUrl } from "./tournament-store.mjs?v=20261203-board-queues";
 
 const $ = id => document.getElementById(id);
 const params = new URLSearchParams(location.search);
@@ -775,18 +775,18 @@ rulesButton.addEventListener("click", () => {
           : groupsCanBeRedrawn(current) ? `<label>Maximum players per group
             <input name="groupSize" type="number" min="3" max="8" value="${settings.groupSize}" required></label>` : ""}
         ${canSetBonus && (current.status === "open" || settings.singleGroup) ? `
-          <label data-rule-field="bonus" class="tournamentCheck"><input type="checkbox" name="bonus180" ${settings.bonus180 ? "checked" : ""}> +1 per 180</label>
-          <label data-rule-field="bonus" class="tournamentCheck"><input type="checkbox" name="bonusBull" ${settings.bonusBull ? "checked" : ""}> +1 per bullseye checkout</label>` : ""}
+          <div class="tournamentBonusOptions wide"><label data-rule-field="bonus" class="tournamentCheck tournamentBonusOption"><input type="checkbox" name="bonus180" ${settings.bonus180 ? "checked" : ""}> +1 per 180</label>
+          <label data-rule-field="bonus" class="tournamentCheck tournamentBonusOption"><input type="checkbox" name="bonusBull" ${settings.bonusBull ? "checked" : ""}> +1 per bullseye checkout</label></div>` : ""}
         <label>Match format<select name="gameType">
           <option value="bestOf"${settings.gameType === "bestOf" ? " selected" : ""}>Best of</option>
           <option value="firstTo"${settings.gameType === "firstTo" ? " selected" : ""}>First to</option>
         </select></label>
         <label>Default number of legs<input name="legsCount" type="number" min="1" max="19" value="${Number(settings.legsCount)}" required></label>
-        ${current.status === "open" ? `<label>Who throws first?<select name="firstThrow">
+        <label>Who throws first?<select name="firstThrow">
           <option value="bull"${(settings.firstThrow ?? "bull") === "bull" ? " selected" : ""}>Bull off</option>
           <option value="coin"${settings.firstThrow === "coin" ? " selected" : ""}>Coin toss</option>
           <option value="random"${settings.firstThrow === "random" ? " selected" : ""}>Random</option>
-        </select></label>` : ""}
+        </select></label>
         ${editableLegFields.map((field, index) => {
           if (index === 0 ? settings.structure !== "combined" : settings.structure === "groups") return "";
           return `<label>${labels[index]}<input name="${field}" type="number" min="1" max="19"
@@ -1001,6 +1001,10 @@ function renderDraw(tournament, view) {
     const format = result ? result.format : matchSettings(tournament.settings, match);
     const formatLabel = format ? `${format.gameType === "bestOf" ? "Best of" : "First to"} ${Number(format.legsCount)}` : "";
     const actions = scoreLinks(match);
+    const canSkip = manage && inPerson && !waitingForStart && !simulatedResults && ["ready", "queued"].includes(status) &&
+      ["previous match", null].includes(fixture.waitingFor) && !tournament.activeMatches?.[match.id] &&
+      deferFixture(view, tournament.settings, match.id);
+    const skip = canSkip ? `<button type="button" class="tournamentEntryButton" data-skip-fixture="${escape(match.id)}">Skip for now</button>` : "";
     const details = [formatLabel, result?.forfeit ? "Forfeit" : result?.winnerIndex === -1 ? "Draw" : ""].filter(Boolean).join(" · ");
     return `<article class="tournamentFixture" data-fixture-status="${status}">
       <div class="tournamentFixtureMeta"><div class="tournamentFixtureStage"><strong>${escape(stage)}</strong>
@@ -1008,7 +1012,7 @@ function renderDraw(tournament, view) {
         ${statusPill(status, board)}
       </div>
       ${matchCard(match)}
-      ${actions ? `<div class="tournamentScoringLinks">${actions}</div>` : ""}
+      ${actions || skip ? `<div class="tournamentScoringLinks">${actions}${skip}</div>` : ""}
       ${result && !result.forfeit ? `<details data-section="${match.id}"><summary>Match stats</summary>
         ${table("Match statistics", ["Player", ...statHeaders], [[name(a), ...statValues(result.left)], [name(b), ...statValues(result.right)]])}
       </details>` : ""}
@@ -1318,6 +1322,11 @@ content.addEventListener("pointerdown", event => {
   if (event.target.closest("[data-roster-option]")) event.preventDefault();
 });
 content.addEventListener("click", event => {
+  const skip = event.target.closest("[data-skip-fixture]");
+  if (skip && current && canManage(user)) {
+    action(skip, () => store.skipFixture(id, user, skip.dataset.skipFixture));
+    return;
+  }
   if (event.target.closest("[data-edit-draw]")) {
     rulesButton.click();
     return;

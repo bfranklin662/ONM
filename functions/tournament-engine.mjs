@@ -294,7 +294,7 @@ export function tournamentView(tournament) {
       tally(match, table, true);
       tally(match, players);
     });
-    return { name, matches, rows: Object.values(table).sort(compareRows) };
+    return { name, order: ids, matches, rows: Object.values(table).sort(compareRows) };
   });
 
   const groupsDone = groups.every(group => group.matches.every(match => match.result));
@@ -377,10 +377,30 @@ export function tournamentView(tournament) {
     return !final || final.bye || Boolean(final.result);
   };
   return {
+    deferredMatches: tournament.deferredMatches ?? {},
+    matchSessions: tournament.matchSessions ?? {},
     groups, groupsDone, groupOrigins, rounds, plateRounds, winners, plateWinner, qualified, projectedQualified, plateQualified, projectedPlateQualified, mainCount, plateCount, players: Object.values(players),
     matches: [...groups.flatMap(group => group.matches), ...knockoutMatches],
     complete: (rounds.length ? finalResolved(rounds) : groupsDone) && finalResolved(plateRounds)
   };
+}
+
+function roundRobinOrder(group) {
+  const seats = [...group.order];
+  if (seats.length % 2) seats.push(null);
+  const byPair = new Map(group.matches.flatMap(match => [
+    [JSON.stringify([match.a, match.b]), match],
+    [JSON.stringify([match.b, match.a]), match]
+  ]));
+  const ordered = [];
+  for (let round = 0; round < seats.length - 1; round++) {
+    for (let index = 0; index < seats.length / 2; index++) {
+      const match = byPair.get(JSON.stringify([seats[index], seats[seats.length - index - 1]]));
+      if (match) ordered.push(match);
+    }
+    seats.splice(1, 0, seats.pop());
+  }
+  return ordered;
 }
 
 export function fixtureSchedule(view, settings) {
@@ -389,11 +409,11 @@ export function fixtureSchedule(view, settings) {
   const waves = [];
   const lastWave = new Map();
   for (const group of view.groups) {
-    for (const match of group.matches) {
+    for (const match of boardCount ? roundRobinOrder(group) : group.matches) {
       let wave = 1 + Math.max(lastWave.get(match.a) ?? -1, lastWave.get(match.b) ?? -1);
       while (boardCount && waves[wave] === boardCount) wave++;
       waves[wave] = (waves[wave] ?? 0) + 1;
-      const fixture = { match, stage: `Group ${group.name}`, wave: wave + 1 };
+      const fixture = { match, stage: `Group ${group.name}`, wave: wave + 1, phase: 0 };
       if (boardCount) fixture.board = waves[wave];
       lastWave.set(match.a, wave);
       lastWave.set(match.b, wave);
@@ -402,17 +422,19 @@ export function fixtureSchedule(view, settings) {
   }
   let nextWave = waves.length + 1;
   const entrants = view.mainCount;
+  let phase = 0;
   function scheduleBracket(rounds, count, prefix) {
     if (!rounds.length) return;
     let occupied = seedSlots(rounds[0].length * 2).map(seed => seed <= count);
     for (const round of rounds) {
+      phase++;
       const stage = prefix + (round.length === 1 ? "Final" : `Round of ${2 * round.length}`);
       const playable = round.filter((_, index) => occupied[2 * index] && occupied[2 * index + 1]);
       playable.forEach((match, index) => {
         const assignment = boardCount
           ? { wave: nextWave + Math.floor(index / boardCount), board: index % boardCount + 1 }
           : { wave: nextWave };
-        fixtures.push({ match, stage, ...assignment });
+        fixtures.push({ match, stage, phase, ...assignment });
       });
       if (playable.length) nextWave += boardCount ? Math.ceil(playable.length / boardCount) : 1;
       occupied = round.map((_, index) => occupied[2 * index] || occupied[2 * index + 1]);
@@ -420,12 +442,17 @@ export function fixtureSchedule(view, settings) {
   }
   scheduleBracket(view.rounds, entrants, "");
   scheduleBracket(view.plateRounds, view.plateCount, "Plate · ");
-  fixtures.sort((a, b) => (a.wave ?? 0) - (b.wave ?? 0) || (a.board ?? 0) - (b.board ?? 0));
-  const queuedBoards = new Set();
-  const queuedPlayers = new Set();
+  const priority = fixture => view.deferredMatches?.[fixture.match.id] ?? 0;
+  fixtures.sort((a, b) => a.phase - b.phase || priority(a) - priority(b) ||
+    a.wave - b.wave || (a.board ?? 0) - (b.board ?? 0));
+  const active = new Set(Object.keys(view.matchSessions ?? {}));
+  const inPlay = fixtures.filter(({ match }) => !match.result && active.has(match.id));
+  const queuedBoards = new Set(inPlay.map(fixture => fixture.board).filter(Boolean));
+  const queuedPlayers = new Set(inPlay.flatMap(({ match }) => [match.a, match.b]));
   return fixtures.map(fixture => {
     const { match, board } = fixture;
     if (match.result) return fixture;
+    if (active.has(match.id)) return { ...fixture, available: true, waitingFor: null };
     const players = [match.a, match.b].filter(Boolean);
     const waitingFor = !match.ready ? "players"
       : queuedBoards.has(board) ? "board"
@@ -439,6 +466,20 @@ export function fixtureSchedule(view, settings) {
 
 function legsToWin(settings) {
   return settings.gameType === "bestOf" ? Math.floor(settings.legsCount / 2) + 1 : settings.legsCount;
+}
+
+export function deferFixture(view, settings, matchId) {
+  const schedule = fixtureSchedule(view, settings);
+  const fixture = schedule.find(item => item.match.id === matchId);
+  if (!fixture?.board || fixture.match.result || !fixture.match.ready || view.matchSessions?.[matchId] ||
+      ![null, "previous match"].includes(fixture.waitingFor)) return null;
+  const deferredMatches = {
+    ...view.deferredMatches,
+    [matchId]: 1 + Math.max(0, ...Object.values(view.deferredMatches ?? {}))
+  };
+  const next = schedule.find(item => item.board === fixture.board && item.phase === fixture.phase &&
+    item.match.id !== matchId && item.match.ready && !item.match.result);
+  return next ? deferredMatches : null;
 }
 
 export function matchSettings(settings, match, playedFormat) {

@@ -1,4 +1,4 @@
-import { bracketSize, entryCapacity, fixtureSchedule, groupDraw, groupsCanBeRedrawn, makeDraw, makeResult, matchSettings, maxDummyEntrants, tournamentStartTime, tournamentView, validateSettings } from "./tournament-engine.mjs?v=20261203-league-bonus";
+import { bracketSize, deferFixture, entryCapacity, fixtureSchedule, groupDraw, groupsCanBeRedrawn, makeDraw, makeResult, matchSettings, maxDummyEntrants, tournamentStartTime, tournamentView, validateSettings } from "./tournament-engine.mjs?v=20261203-board-queues";
 
 export const editableLegFields = ["groupLegs", "quarterFinalLegs", "semiFinalLegs", "finalLegs"];
 export const tournamentActivityTimeout = 90_000;
@@ -279,8 +279,8 @@ export async function tournamentStore(testMode = false) {
       return update(id, tournament => {
         if (!["open", "live"].includes(tournament.status)) throw new Error("This tournament has finished.");
         const settings = { ...tournament.settings };
-        if (["firstThrow", "structure", "singleGroup"].some(key => Object.hasOwn(changes, key)) && tournament.status !== "open") {
-          throw new Error("The first-throw method is locked once the tournament starts.");
+        if (["structure", "singleGroup"].some(key => Object.hasOwn(changes, key)) && tournament.status !== "open") {
+          throw new Error("The tournament structure is locked once the tournament starts.");
         }
         for (const key of ["boardCount", "gameType", "legsCount", "firstThrow", "structure", "singleGroup", "bonus180", "bonusBull", "groupSize", "qualifiers", "plate", "platePlaces", ...editableLegFields]) {
           if (!Object.hasOwn(changes, key)) continue;
@@ -315,6 +315,17 @@ export async function tournamentStore(testMode = false) {
           if (tournament.draw) return { settings, draw: groupDraw(tournament.draw.order, settings.groupSize) };
         }
         return { settings };
+      });
+    },
+    skipFixture(id, user, matchId) {
+      if (!canManage(user)) throw new Error("Only an administrator can skip a fixture.");
+      return update(id, tournament => {
+        if (tournament.status !== "live" || tournament.activeMatches?.[matchId]) {
+          throw new Error("A fixture already being scored cannot be moved.");
+        }
+        const deferredMatches = deferFixture(tournamentView(tournament), tournament.settings, matchId);
+        if (!deferredMatches) throw new Error("There is no eligible fixture to move up on this board.");
+        return { deferredMatches };
       });
     },
     markMatchInPlay(id, matchId, submissionId, inPlay, parked = false) {

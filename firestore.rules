@@ -214,6 +214,15 @@ service cloud.firestore {
             fields.hasOnly(["withdrawn", "status", "completedAt"])));
       }
 
+      function deferTournamentFixture() {
+        let after = request.resource.data.deferredMatches;
+        let before = resource.data.get("deferredMatches", {});
+        return resource.data.status == "live" && resource.data.settings.get("playMode", "inPerson") == "inPerson" &&
+          request.resource.data.diff(resource.data).affectedKeys().hasOnly(["deferredMatches"]) &&
+          after is map && after.diff(before).removedKeys().size() == 0 &&
+          after.diff(before).affectedKeys().size() == 1;
+      }
+
       function appendResult() {
         let before = resource.data.results;
         let after = request.resource.data.results;
@@ -253,7 +262,7 @@ service cloud.firestore {
             settings.get("bonus180", false) is bool && settings.get("bonusBull", false) is bool &&
             resource.data.results.size() == 0 && resource.data.get("matchSessions", {}).size() == 0 &&
             resource.data.get("activeMatches", {}).size() == 0 && resource.data.get("withdrawn", {}).size() == 0)) &&
-          (resource.data.status == "open" || !fields.hasAny(["firstThrow", "qualifiers", "plate", "platePlaces", "structure", "singleGroup"])) &&
+          (resource.data.status == "open" || !fields.hasAny(["qualifiers", "plate", "platePlaces", "structure", "singleGroup"])) &&
           settings.structure in ["groups", "combined", "knockout"] &&
           (settings.structure == "knockout" || settings.get("singleGroup", false) ||
             (settings.groupSize is int && settings.groupSize >= 3 && settings.groupSize <= 8)) &&
@@ -306,7 +315,7 @@ service cloud.firestore {
       allow update: if (tournamentCollection == "tournaments" && activeMember() && ownEntryChange()) ||
         (testTournament() && admin() && ownEntryChange()) ||
         ((tournamentCollection == "tournaments" || testTournament()) && admin() && (
-          tournamentRulesEdit() || inPersonRosterEdit() || withdrawTournamentPlayer() ||
+          tournamentRulesEdit() || inPersonRosterEdit() || withdrawTournamentPlayer() || deferTournamentFixture() ||
           (resource.data.status == "live" && resource.data.settings.get("playMode", "inPerson") == "inPerson" &&
             request.resource.data.diff(resource.data).affectedKeys().hasOnly(["activeMatches"]) &&
             request.resource.data.activeMatches is map &&
