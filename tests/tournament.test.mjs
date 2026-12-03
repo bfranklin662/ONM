@@ -461,3 +461,17 @@ test("knockout withdrawals automatically advance the opponent and settle a final
   assert.deepEqual(view.winners, [final.b]);
   assert.equal(view.complete, true);
 });
+
+test("round-robin leagues play every pair and can send the top four to a knockout", () => {
+  const settings = { playMode: "inPerson", capacity: null, singleGroup: true, groupSize: null };
+  const small = tournament({ ...settings, structure: "groups" }, 3);
+  assert.equal(tournamentView(small).groups.length, 1);
+  assert.equal(tournamentView(small).matches.length, 3);
+  const league = tournament({ ...settings, qualifiers: 4 }, 6);
+  assert.equal(tournamentView(league).groups[0].matches.length, 15);
+  const results = simulateTournamentResults(league, () => 0.5);
+  const final = tournamentView({ ...league, results });
+  assert.equal(final.qualified.length, 4);
+  assert.equal(final.rounds.flat().filter(match => match.result).length, 3);
+  assert.equal(final.complete, true);
+});

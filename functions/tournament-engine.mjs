@@ -69,7 +69,11 @@ export function validateSettings(settings) {
       throw new Error("Choose valid legs for the knockout rounds. Best of needs an odd number.");
     }
   }
-  if (structure !== "knockout" && !integerIn(groupSize, 3, 8)) {
+  if (settings.singleGroup === true && (structure === "knockout" || settings.plate ||
+      (structure === "combined" && qualifiers !== 4))) {
+    throw new Error("A round-robin league can finish in the table or have a final-four knockout.");
+  }
+  if (structure !== "knockout" && settings.singleGroup !== true && !integerIn(groupSize, 3, 8)) {
     throw new Error("Choose a group size between 3 and 8.");
   }
   if (settings.plate !== undefined && (typeof settings.plate !== "boolean" || (settings.plate && structure !== "combined"))) {
@@ -101,8 +105,9 @@ export function makeDraw(tournament, random = Math.random) {
   validateSettings(settings);
   const players = shuffle(Object.keys(entries), random);
   const capacity = entryCapacity(settings);
-  if (players.length < 4 || (capacity !== null && players.length > capacity)) {
-    throw new Error("The tournament needs at least 4 players within the player limit.");
+  const minimum = settings.singleGroup === true && settings.structure === "groups" ? 2 : 4;
+  if (players.length < minimum || (capacity !== null && players.length > capacity)) {
+    throw new Error(`The tournament needs at least ${minimum} players within the player limit.`);
   }
   if (settings.playMode !== "inPerson" && settings.structure === "combined" && settings.qualifiers > players.length) {
     throw new Error("There are fewer entrants than knockout places.");
@@ -117,7 +122,7 @@ export function makeDraw(tournament, random = Math.random) {
     return { order: players, groups: {}, bracketSize: capacity ?? bracketSize(players.length) };
   }
 
-  return groupDraw(players, settings.groupSize);
+  return groupDraw(players, settings.singleGroup === true ? players.length : settings.groupSize);
 }
 
 export function groupDraw(players, groupSize) {
@@ -225,7 +230,7 @@ function compareRows(a, b) {
 }
 
 export function groupsCanBeRedrawn(tournament) {
-  return tournament.settings.structure !== "knockout" && ["open", "live"].includes(tournament.status) &&
+  return tournament.settings.structure !== "knockout" && !tournament.settings.singleGroup && ["open", "live"].includes(tournament.status) &&
     [tournament.results, tournament.activeMatches, tournament.matchSessions, tournament.withdrawn].every(map => !Object.keys(map ?? {}).length);
 }
 
