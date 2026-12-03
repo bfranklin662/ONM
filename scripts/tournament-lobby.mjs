@@ -1337,10 +1337,13 @@ form.addEventListener("submit", async event => {
     drawMode: fields.drawMode.value
   };
   if (busy) return;
-  const button = event.submitter ?? $("tournamentCreate");
+  const button = $("tournamentCreate");
+  const label = button.querySelector("[data-create-label]");
+  const spinner = button.querySelector(".tournamentLoadingSpinner");
   const cancel = $("cancelTournamentCreate");
   busy = button.disabled = cancel.disabled = true;
-  button.textContent = "Creating tournament…";
+  spinner.hidden = false;
+  label.textContent = "Creating tournament…";
   button.setAttribute("aria-busy", "true");
   message("");
   try {
@@ -1351,7 +1354,8 @@ form.addEventListener("submit", async event => {
     location.assign(tournamentUrl(created, isTest, settings.playMode === "inPerson" ? "players" : undefined));
   } catch (error) {
     busy = button.disabled = cancel.disabled = false;
-    button.textContent = "Create tournament";
+    spinner.hidden = true;
+    label.textContent = "Create tournament";
     button.removeAttribute("aria-busy");
     if (error.code === "permission-denied") {
       showCreateError(error);
