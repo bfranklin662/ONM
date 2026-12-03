@@ -9103,8 +9103,8 @@ async function initialiseTournamentMatch() {
     const matchId = params.get("match");
     const testMode = params.get("test") === "1";
     const [engine, { canManage, readTournamentDraft, tournamentDraftKey, tournamentStore, tournamentUrl }] = await Promise.all([
-      import("./tournament-engine.mjs"),
-      import("./tournament-store.mjs")
+      import("./tournament-engine.mjs?v=20261203-ready-boards"),
+      import("./tournament-store.mjs?v=20261203-ready-boards")
     ]);
     const back = tournamentUrl(id, testMode, "fixtures");
     link.href = back;

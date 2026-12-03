@@ -443,24 +443,75 @@ export function fixtureSchedule(view, settings) {
   scheduleBracket(view.rounds, entrants, "");
   scheduleBracket(view.plateRounds, view.plateCount, "Plate · ");
   const priority = fixture => view.deferredMatches?.[fixture.match.id] ?? 0;
-  fixtures.sort((a, b) => a.phase - b.phase || priority(a) - priority(b) ||
+  const deferOrder = fixture => priority(fixture)?.order ?? priority(fixture);
+  for (const fixture of fixtures) {
+    fixture.board = view.matchSessions?.[fixture.match.id]?.board ?? priority(fixture)?.board ?? fixture.board;
+  }
+  fixtures.sort((a, b) => a.phase - b.phase || deferOrder(a) - deferOrder(b) ||
     a.wave - b.wave || (a.board ?? 0) - (b.board ?? 0));
-  const active = new Set(Object.keys(view.matchSessions ?? {}));
-  const inPlay = fixtures.filter(({ match }) => !match.result && active.has(match.id));
-  const queuedBoards = new Set(inPlay.map(fixture => fixture.board).filter(Boolean));
-  const queuedPlayers = new Set(inPlay.flatMap(({ match }) => [match.a, match.b]));
+  if (!boardCount) {
+    const queued = new Set();
+    return fixtures.map(fixture => {
+      const { match } = fixture;
+      if (match.result) return fixture;
+      const players = [match.a, match.b].filter(Boolean);
+      const waitingFor = !match.ready ? "players" : players.some(id => queued.has(id)) ? "previous match" : null;
+      players.forEach(id => queued.add(id));
+      return { ...fixture, available: waitingFor === null, waitingFor };
+    });
+  }
+
+  const active = fixtures.filter(({ match }) => !match.result && view.matchSessions?.[match.id]);
+  const occupiedBoards = new Set(active.map(fixture => fixture.board));
+  const occupiedPlayers = new Set(active.flatMap(({ match }) => [match.a, match.b]));
+  const ready = new Map(active.map(fixture => [fixture.match.id, fixture.board]));
+  const pending = fixtures.filter(({ match }) => !match.result && match.ready && !ready.has(match.id));
+  const eligible = ({ match }) => !ready.has(match.id) && !occupiedPlayers.has(match.a) && !occupiedPlayers.has(match.b);
+  function reserve({ match }, board) {
+    ready.set(match.id, board);
+    occupiedBoards.add(board);
+    occupiedPlayers.add(match.a);
+    occupiedPlayers.add(match.b);
+  }
+  for (const fixture of pending) {
+    if (eligible(fixture) && !occupiedBoards.has(fixture.board)) reserve(fixture, fixture.board);
+  }
+  // A fixture may use an idle board when its assigned board is busy.
+  for (let board = 1; board <= boardCount; board++) {
+    if (occupiedBoards.has(board)) continue;
+    const next = pending.find(fixture => !priority(fixture) && eligible(fixture));
+    if (next) reserve(next, board);
+  }
+  // Recover an idle board when a newly selected pairing blocks two compatible fixtures.
+  for (let board = 1; board <= boardCount; board++) {
+    if (occupiedBoards.has(board)) continue;
+    for (const fixture of pending) {
+      const assigned = ready.get(fixture.match.id);
+      if (!assigned || priority(fixture)) continue;
+      const [a, b] = [fixture.match.a, fixture.match.b];
+      const alternativesFor = player => pending.filter(item => {
+        const match = item.match;
+        if (ready.has(match.id) || priority(item) || match.a !== player && match.b !== player) return false;
+        const opponent = match.a === player ? match.b : match.a;
+        return !occupiedPlayers.has(opponent);
+      });
+      const right = alternativesFor(b);
+      const opponentOf = (item, player) => item.match.a === player ? item.match.b : item.match.a;
+      const first = alternativesFor(a).find(item => right.some(other => opponentOf(item, a) !== opponentOf(other, b)));
+      if (!first) continue;
+      const second = right.find(item => opponentOf(first, a) !== opponentOf(item, b));
+      ready.delete(fixture.match.id);
+      reserve(first, assigned);
+      reserve(second, board);
+      break;
+    }
+  }
   return fixtures.map(fixture => {
     const { match, board } = fixture;
     if (match.result) return fixture;
-    if (active.has(match.id)) return { ...fixture, available: true, waitingFor: null };
-    const players = [match.a, match.b].filter(Boolean);
-    const waitingFor = !match.ready ? "players"
-      : queuedBoards.has(board) ? "board"
-      : players.some(id => queuedPlayers.has(id)) ? "previous match"
-      : null;
-    if (board) queuedBoards.add(board);
-    players.forEach(id => queuedPlayers.add(id));
-    return { ...fixture, available: waitingFor === null, waitingFor };
+    if (ready.has(match.id)) return { ...fixture, board: ready.get(match.id), available: true, waitingFor: null };
+    const waitingFor = !match.ready ? "players" : occupiedBoards.has(board) ? "board" : "previous match";
+    return { ...fixture, available: false, waitingFor };
   });
 }
 
@@ -475,7 +526,7 @@ export function deferFixture(view, settings, matchId) {
       ![null, "previous match"].includes(fixture.waitingFor)) return null;
   const deferredMatches = {
     ...view.deferredMatches,
-    [matchId]: 1 + Math.max(0, ...Object.values(view.deferredMatches ?? {}))
+    [matchId]: { board: fixture.board, order: 1 + Math.max(0, ...Object.values(view.deferredMatches ?? {}).map(entry => entry?.order ?? entry)) }
   };
   const next = schedule.find(item => item.board === fixture.board && item.phase === fixture.phase &&
     item.match.id !== matchId && item.match.ready && !item.match.result);

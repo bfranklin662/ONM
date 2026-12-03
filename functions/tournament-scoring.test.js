@@ -96,3 +96,19 @@ test("test matches update the private tournament without writing profile statist
   assert.equal(records.get(cupPath).results[matchId].winnerIndex, 0);
   assert.equal(records.has("dartMatches/TOURNAMENT-cup-" + matchId), false);
 });
+
+test("in-person scoring is exclusive to one account and device", async () => {
+  const { call, a, b, player } = await setup("inPerson");
+  const deviceId = "00000000-0000-4000-8000-000000000001";
+  const otherDevice = "00000000-0000-4000-8000-000000000002";
+  await assert.rejects(call(a, "open", { mode: "shared", deviceId }), { code: "permission-denied" });
+  const claimed = await call(a, "open", { mode: "chalk", deviceId });
+  assert.equal(claimed.board, 1);
+  await assert.rejects(call(b, "open", { mode: "chalk", deviceId }), { code: "permission-denied" });
+  await assert.rejects(call(a, "open", { mode: "chalk", deviceId: otherDevice }), { code: "permission-denied" });
+  const payload = { revision: 0, starter: 0, requestId: "visit", state: {
+    currentPlayer: 0, winnerIndex: null, players: [player(301), player(301)]
+  }};
+  await assert.rejects(call(a, "write", { ...payload, deviceId: otherDevice }), { code: "permission-denied" });
+  assert.equal((await call(a, "write", { ...payload, deviceId })).revision, 1);
+});

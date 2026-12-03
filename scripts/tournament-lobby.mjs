@@ -1,5 +1,5 @@
-import { bracketSize, deferFixture, groupDraw, shuffle, qualificationCounts, canMarkInPerson, groupsCanBeRedrawn, countdownLabel, entryCapacity, fixtureSchedule, groupPoints, laterRoundLegs, matchSettings, maxBoards, maxDummyEntrants, playModes, simulateTournamentResults, structures, tournamentStartTime, tournamentView } from "./tournament-engine.mjs?v=20261203-board-queues";
-import { canDeleteTournament, canEditInPersonRoster, canManage, firstKnockoutRoundFinished, editableLegFields, entryName, rosterNameKey, scorerUrl, tournamentActivityTimeout, tournamentError, tournamentStore, tournamentUrl } from "./tournament-store.mjs?v=20261203-board-queues";
+import { bracketSize, deferFixture, groupDraw, shuffle, qualificationCounts, canMarkInPerson, groupsCanBeRedrawn, countdownLabel, entryCapacity, fixtureSchedule, groupPoints, laterRoundLegs, matchSettings, maxBoards, maxDummyEntrants, playModes, simulateTournamentResults, structures, tournamentStartTime, tournamentView } from "./tournament-engine.mjs?v=20261203-ready-boards";
+import { canDeleteTournament, canEditInPersonRoster, canManage, firstKnockoutRoundFinished, editableLegFields, entryName, rosterNameKey, scorerUrl, tournamentActivityTimeout, tournamentError, tournamentStore, tournamentUrl } from "./tournament-store.mjs?v=20261203-ready-boards";
 
 const $ = id => document.getElementById(id);
 const params = new URLSearchParams(location.search);
@@ -125,7 +125,7 @@ function updateFields() {
   const settings = $("tournamentSettings");
   settings.hidden = settings.disabled = !Object.hasOwn(playModes, playMode);
   $("tournamentFormatHint").textContent = playMode === "inPerson"
-    ? "Play at the same board. An administrator can score both players on one phone."
+    ? "Play at the same board. One device scores both players."
     : "Play remotely. Fixtures and results are listed in Matches.";
   const { structure, singleGroup } = selectedStructure();
   const knockout = structure === "knockout";
@@ -920,7 +920,9 @@ function renderDraw(tournament, view) {
   const myPlayer = myEntrantId(tournament);
   const isYou = uid => entrant && myPlayer === uid;
   const myFixtures = entrant ? fixtures.filter(({ match }) => match.a === myPlayer || match.b === myPlayer) : [];
-  const myUpcoming = myFixtures.filter(({ match }) => !match.result);
+  const fixturePriority = { "in-play": 0, ready: 1, invited: 2, queued: 3 };
+  const byReadiness = (a, b) => fixturePriority[fixtureStatus(a)] - fixturePriority[fixtureStatus(b)];
+  const myUpcoming = myFixtures.filter(({ match }) => !match.result).sort(byReadiness);
   const won = entrant && (view.winners.includes(myPlayer) || view.plateWinner === myPlayer);
   const out = entrant && !won && (Object.hasOwn(tournament.withdrawn ?? {}, myPlayer) || view.complete ||
     (qualified.size > 0 && !qualified.has(myPlayer) && !view.plateQualified.includes(myPlayer)) ||
@@ -964,9 +966,10 @@ function renderDraw(tournament, view) {
   function scoreLinks(match) {
     if (user?.status !== "Active" || waitingForStart || simulatedResults || match.result) return "";
     const session = tournament.matchSessions?.[match.id];
-    const participant = [match.a, match.b].includes(user.uid);
+    const participant = [match.a, match.b].includes(inPerson ? myPlayer : user.uid);
     const link = (mode, label) => `<a class="tournamentScore" href="${scorerUrl(id, match.id, testMode, mode)}">${label}</a>`;
     if (session) {
+      if (inPerson) return session.owner === user.uid ? link("chalk", "Resume scoring") : "";
       if (session.mode === "shared" && participant) {
         return link("shared", session.status === "invited"
           ? session.owner === user.uid ? "View invite" : "Accept match"
@@ -976,11 +979,11 @@ function renderDraw(tournament, view) {
       return "";
     }
     if (!byMatch.get(match.id)?.available) return "";
-    const shared = participant && ![match.a, match.b].some(uid => /^(dummy-\d+$|profile:|guest:)/.test(uid));
+    const shared = !inPerson && participant && ![match.a, match.b].some(uid => /^(dummy-\d+$|profile:|guest:)/.test(uid));
     const chalk = canMarkInPerson(tournament, user, user.uid);
     return [
-      shared ? link("shared", inPerson ? "Score on both phones" : "Invite opponent") : "",
-      chalk ? link("chalk", participant ? "Score for both" : "Mark match") : ""
+      shared ? link("shared", "Invite opponent") : "",
+      chalk ? link("chalk", participant ? "Play match" : "Mark match") : ""
     ].filter(Boolean).join("");
   }
 
@@ -1004,7 +1007,7 @@ function renderDraw(tournament, view) {
     const canSkip = manage && inPerson && !waitingForStart && !simulatedResults && ["ready", "queued"].includes(status) &&
       ["previous match", null].includes(fixture.waitingFor) && !tournament.activeMatches?.[match.id] &&
       deferFixture(view, tournament.settings, match.id);
-    const skip = canSkip ? `<button type="button" class="tournamentEntryButton" data-skip-fixture="${escape(match.id)}">Skip for now</button>` : "";
+    const skip = canSkip ? `<button type="button" class="tournamentEntryButton" data-skip-fixture="${escape(match.id)}">Skip</button>` : "";
     const details = [formatLabel, result?.forfeit ? "Forfeit" : result?.winnerIndex === -1 ? "Draw" : ""].filter(Boolean).join(" · ");
     return `<article class="tournamentFixture" data-fixture-status="${status}">
       <div class="tournamentFixtureMeta"><div class="tournamentFixtureStage"><strong>${escape(stage)}</strong>
@@ -1086,6 +1089,7 @@ function renderDraw(tournament, view) {
   } else if (tab === "fixtures") {
     const showResults = selectedMatches === "results";
     const visibleFixtures = fixtures.filter(fixture => Boolean(fixture.match.result) === showResults);
+    if (!showResults) visibleFixtures.sort(byReadiness);
     panel = `<div class="tournamentMatchFilters">
       <div class="tournamentTabs tournamentBracketSwitch" role="group" aria-label="Match view">
         <button type="button" data-matches="fixtures" aria-pressed="${!showResults}"><svg viewBox="0 0 24 24" aria-hidden="true">${tabIcons.fixtures}</svg><span>Fixtures</span></button>

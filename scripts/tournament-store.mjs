@@ -1,4 +1,4 @@
-import { bracketSize, deferFixture, entryCapacity, fixtureSchedule, groupDraw, groupsCanBeRedrawn, makeDraw, makeResult, matchSettings, maxDummyEntrants, tournamentStartTime, tournamentView, validateSettings } from "./tournament-engine.mjs?v=20261203-board-queues";
+import { bracketSize, deferFixture, entryCapacity, fixtureSchedule, groupDraw, groupsCanBeRedrawn, makeDraw, makeResult, matchSettings, maxDummyEntrants, tournamentStartTime, tournamentView, validateSettings } from "./tournament-engine.mjs?v=20261203-ready-boards";
 
 export const editableLegFields = ["groupLegs", "quarterFinalLegs", "semiFinalLegs", "finalLegs"];
 export const tournamentActivityTimeout = 90_000;
@@ -109,6 +109,19 @@ export function tournamentError(error) {
     : error.message || "The tournament could not be updated. Please try again.";
 }
 
+let scoringDeviceId;
+function tournamentScoringDevice() {
+  if (scoringDeviceId) return scoringDeviceId;
+  const key = "onm-tournament-scoring-device";
+  try {
+    scoringDeviceId = localStorage.getItem(key) || crypto.randomUUID();
+    localStorage.setItem(key, scoringDeviceId);
+  } catch {
+    scoringDeviceId ||= crypto.randomUUID();
+  }
+  return scoringDeviceId;
+}
+
 export async function tournamentStore(testMode = false) {
   const { db, firestoreSdk: sdk } = await window.ONMFirebase.ready;
   const collection = sdk.collection(db, testMode ? "testTournaments" : "tournaments");
@@ -123,7 +136,7 @@ export async function tournamentStore(testMode = false) {
 
   return {
     scoring(tournamentId, action, details = {}) {
-      return window.ONMFirebase.tournamentScoring({ ...details, tournamentId, action, testMode });
+      return window.ONMFirebase.tournamentScoring({ ...details, tournamentId, action, testMode, ...(action === "marker" ? {} : { deviceId: tournamentScoringDevice() }) });
     },
     watchScoring(id, matchId, next, error) {
       return sdk.onSnapshot(sdk.doc(reference(id), "scoring", matchId), snapshot =>

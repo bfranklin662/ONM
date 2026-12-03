@@ -1,1 +1,1 @@
-export * from "../functions/tournament-engine.mjs?v=20261203-board-queues";
+export * from "../functions/tournament-engine.mjs?v=20261203-ready-boards";

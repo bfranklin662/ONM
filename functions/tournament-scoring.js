@@ -3,7 +3,7 @@
 function createTournamentScoring({ db, timestamp, fail }) {
   return async ({ auth, data }) => {
     if (!auth) throw fail("unauthenticated", "Sign in to score tournament matches.");
-    const { tournamentId, matchId, action, testMode, mode, revision, state, starter, requestId } = data ?? {};
+    const { tournamentId, matchId, action, testMode, mode, revision, state, starter, requestId, deviceId } = data ?? {};
     if (typeof tournamentId !== "string" || !/^[\w-]{1,128}$/.test(tournamentId) ||
         (action !== "marker" && (typeof matchId !== "string" || !/^[\w-]{1,128}$/.test(matchId)))) {
       throw fail("invalid-argument", "Invalid tournament fixture.");
@@ -38,6 +38,16 @@ function createTournamentScoring({ db, timestamp, fail }) {
       const view = engine.tournamentView(tournament);
       const fixture = view && engine.fixtureSchedule(view, tournament.settings).find(item => item.match.id === matchId);
       const match = fixture?.match;
+      const validDevice = typeof deviceId === "string" && /^[a-f0-9-]{36}$/i.test(deviceId);
+      if (session?.mode === "chalk" && session.deviceId && session.deviceId !== deviceId) {
+        throw fail("permission-denied", "This match is already assigned to another scoring device.");
+      }
+      if (!online && session?.mode === "shared" && (uid !== session.owner || action !== "open")) {
+        throw fail("permission-denied", "The original scorer needs to reopen this match on one device.");
+      }
+      if (!online && mode === "shared" && !session) {
+        throw fail("permission-denied", "In-person matches use one scoring device.");
+      }
       if (session && (session.mode === "shared" ? session.players.includes(uid) : session.owner === uid) &&
           (action === "open" || action === "write") && tournament.results[matchId]?.submissionId === session.id) {
         return session;
@@ -52,11 +62,18 @@ function createTournamentScoring({ db, timestamp, fail }) {
       function publish(updated) {
         tx.set(sessionRef, updated);
         tx.update(ref, { matchSessions: { ...tournament.matchSessions, [matchId]: {
-          id: updated.id, owner: updated.owner, players, mode: updated.mode, status: updated.status
+          id: updated.id, owner: updated.owner, players, mode: updated.mode, status: updated.status,
+          ...(updated.board ? { board: updated.board } : {})
         } } });
       }
       if (action === "open") {
         if (session) {
+          if (!online && session.mode === "shared") {
+            const claimed = { ...session, mode: "chalk", status: "playing",
+              ...(validDevice ? { deviceId } : {}), ...(fixture.board ? { board: fixture.board } : {}) };
+            publish(claimed);
+            return claimed;
+          }
           if (session.mode === "shared" ? !participant : session.owner !== uid) {
             throw fail("permission-denied", "This match already has a scorer.");
           }
@@ -64,6 +81,11 @@ function createTournamentScoring({ db, timestamp, fail }) {
             const accepted = { ...session, status: "playing" };
             publish(accepted);
             return accepted;
+          }
+          if (session.mode === "chalk" && !session.deviceId && validDevice) {
+            const claimed = { ...session, deviceId };
+            publish(claimed);
+            return claimed;
           }
           return session;
         }
@@ -74,6 +96,8 @@ function createTournamentScoring({ db, timestamp, fail }) {
         const created = {
           id: require("node:crypto").randomUUID(), players, owner: uid, mode,
           status: mode === "shared" ? "invited" : "playing", revision: 0,
+          ...(mode === "chalk" && validDevice ? { deviceId } : {}),
+          ...(fixture.board ? { board: fixture.board } : {}),
           settings: engine.matchSettings(tournament.settings, match), starter: null, state: null
         };
         const draft = data.draft;

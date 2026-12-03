@@ -506,6 +506,11 @@ test("six round-robin players can start on three boards and skipping advances th
   const ready = fixtureSchedule(tournamentView(data), data.settings).filter(item => item.available);
   assert.deepEqual(ready.map(item => item.board), [1, 2, 3]);
   assert.equal(new Set(ready.flatMap(({ match }) => [match.a, match.b])).size, 6);
+  finish(data, ready[0].match);
+  const afterFirst = fixtureSchedule(tournamentView(data), data.settings).filter(item => item.available);
+  assert.deepEqual(afterFirst.map(item => item.board).sort(), [1, 2, 3]);
+  assert.equal(new Set(afterFirst.flatMap(({ match }) => [match.a, match.b])).size, 6);
+  data.results = {};
 
   data.settings.boardCount = 1;
   const view = tournamentView(data);
