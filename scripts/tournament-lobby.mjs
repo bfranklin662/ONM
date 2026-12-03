@@ -1,5 +1,5 @@
-import { bracketSize, groupDraw, qualificationCounts, canMarkInPerson, groupsCanBeRedrawn, countdownLabel, entryCapacity, fixtureSchedule, groupPoints, laterRoundLegs, matchSettings, maxBoards, maxDummyEntrants, playModes, simulateTournamentResults, structures, tournamentStartTime, tournamentView } from "./tournament-engine.mjs";
-import { canDeleteTournament, canEditInPersonRoster, canManage, firstKnockoutRoundFinished, editableLegFields, entryName, rosterNameKey, scorerUrl, tournamentActivityTimeout, tournamentError, tournamentStore, tournamentUrl } from "./tournament-store.mjs";
+import { bracketSize, groupDraw, shuffle, qualificationCounts, canMarkInPerson, groupsCanBeRedrawn, countdownLabel, entryCapacity, fixtureSchedule, groupPoints, laterRoundLegs, matchSettings, maxBoards, maxDummyEntrants, playModes, simulateTournamentResults, structures, tournamentStartTime, tournamentView } from "./tournament-engine.mjs?v=20261203-group-preview";
+import { canDeleteTournament, canEditInPersonRoster, canManage, firstKnockoutRoundFinished, editableLegFields, entryName, rosterNameKey, scorerUrl, tournamentActivityTimeout, tournamentError, tournamentStore, tournamentUrl } from "./tournament-store.mjs?v=20261203-group-preview";
 
 const $ = id => document.getElementById(id);
 const params = new URLSearchParams(location.search);
@@ -295,6 +295,20 @@ function renderLobby() {
   }).join("");
 }
 
+let previewOrder = [];
+function previewGroups(tournament) {
+  const ids = Object.keys(tournament.entries);
+  if (previewOrder.length !== ids.length || previewOrder.some(uid => !Object.hasOwn(tournament.entries, uid))) {
+    previewOrder = shuffle(ids);
+  }
+  const order = [...previewOrder];
+  if (tournament.settings.drawMode === "ability") {
+    const seed = uid => Number(seedInputs.get(uid) || (testMode && /^dummy-\d+$/.test(uid) ? uid.slice(6) : Infinity));
+    order.sort((a, b) => seed(a) - seed(b));
+  }
+  return Object.values(groupDraw(order, tournament.settings.singleGroup ? order.length : tournament.settings.groupSize).groups);
+}
+
 function renderRoster(tournament) {
   const entries = Object.entries(tournament.entries).sort(([, a], [, b]) => a.localeCompare(b));
   const manage = canManage(user);
@@ -303,8 +317,8 @@ function renderRoster(tournament) {
   const combined = tournament.settings.structure === "combined";
   const qualifiers = combined ? tournament.settings.qualifiers : 4;
   const inPerson = tournament.settings.playMode !== "online";
-  const groupCounts = tournament.settings.structure !== "knockout" && entries.length
-    ? Object.values(groupDraw(entries.map(([key]) => key), tournament.settings.singleGroup ? entries.length : tournament.settings.groupSize).groups).map(group => group.length) : [];
+  const groups = tournament.settings.structure !== "knockout" && entries.length && manage
+    ? previewGroups(tournament) : [];
   const counts = combined ? qualificationCounts(tournament.settings, entries.length) : null;
   const minimum = tournament.settings.singleGroup && !combined ? 2 : inPerson ? 4 : qualifiers + (tournament.settings.plate ? tournament.settings.platePlaces ?? 2 : 0);
   return `${inPerson ? "" : `<section class="tournamentPanel">
@@ -322,10 +336,13 @@ function renderRoster(tournament) {
       <button type="button" class="tournamentEntryButton" data-edit-draw>Settings</button></div>
     <dl class="tournamentStartSummary">
       <div><dt>Players joined</dt><dd>${entries.length}</dd></div>
-      ${groupCounts.map((count, index) => `<div><dt>Group ${index + 1}</dt><dd>${count}</dd></div>`).join("")}
       ${counts ? `<div><dt>Main bracket</dt><dd>${counts.mainCount}</dd></div>
         <div><dt>Plate</dt><dd>${counts.plateCount}</dd></div>` : ""}
     </dl>
+    ${groups.length ? `<div class="tournamentCreateHeading"><h3>Group preview</h3>
+      ${groups.length > 1 && !seed ? '<button type="button" class="tournamentEntryButton" data-randomise-groups>Randomise groups</button>' : ""}</div>
+      <div class="tournamentGroupPreview">${groups.map((group, index) => `<section><strong>Group ${index + 1} · ${group.length}</strong>
+        <ul>${group.map(uid => `<li>${escape(tournament.entries[uid])}</li>`).join("")}</ul></section>`).join("")}</div>` : ""}
     ${seed ? `<p class="tournamentHint">Assign ability seeds before starting. Seed 1 is strongest.
       ${tournament.settings.structure === "knockout" ? "Top seeds are spread through the bracket." : "Players of similar ability are grouped together."}
       Equal seeds are drawn randomly.</p>` : ""}
@@ -421,6 +438,7 @@ function renderRosterEditor() {
           <label class="tournamentMarkerToggle"><input type="checkbox" data-marker-index="${index}"
             ${row.markerOnly || entriesClosed && !locked ? "checked" : ""} ${locked || entriesClosed ? "disabled" : ""}>
             <span>Marker only</span></label>
+          ${!locked && row.name.trim() ? `<button type="button" class="tournamentEntryButton" data-roster-remove="${index}" aria-label="Remove ${escape(row.name)}">Remove</button>` : ""}
           ${live && row.entrantId && Object.hasOwn(rosterDraft.original, row.entrantId) ? (
             Object.hasOwn(current.withdrawn ?? {}, row.entrantId) ? '<span class="tournamentHint">Withdrawn</span>' :
               `<button type="button" class="tournamentEntryButton" data-withdraw="${escape(row.entrantId)}">Withdraw</button>`
@@ -592,7 +610,7 @@ function renderPlayerList(tournament) {
       return `<li>${avatar(uid, name)}<div class="tournamentRosterIdentity"><strong>${uid.startsWith("profile:")
           ? `<a href="player-profile.html?name=${encodeURIComponent(name)}">${escape(first)}</a>`
           : escape(first)}</strong>
-        ${nickname ? `<span class="tournamentRosterNickname">${escape(nickname)}</span>` : ""}
+        ${nickname ? `<span class="tournamentRosterNickname">"${escape(nickname.replace(/^["“]|["”]$/g, ""))}"</span>` : ""}
         ${status ? `<span class="tournamentRosterStatus" data-tone="${status.tone}">${escape(status.label)}</span>` : ""}</div></li>`;
     }).join("")}</ul>` : "<p>No players have joined yet.</p>"}
     ${Object.keys(tournament.markerNames ?? {}).length ? `<h3>Markers</h3><ul class="tournamentPlayerList">${Object.entries(tournament.markerNames).map(([uid, name]) =>
@@ -624,13 +642,16 @@ function showJoinConfirmation(tournament, tournamentId) {
 }
 
 dialog.addEventListener("close", () => { openRosterId = null; });
-let pointerStartedOnBackdrop = false;
-dialog.addEventListener("pointerdown", event => { pointerStartedOnBackdrop = event.target === dialog; });
-dialog.addEventListener("click", event => {
-  if (event.target !== dialog || !pointerStartedOnBackdrop) return;
+function outsideTournamentDialog(event) {
   const bounds = dialog.getBoundingClientRect();
-  if (event.clientX < bounds.left || event.clientX > bounds.right ||
-      event.clientY < bounds.top || event.clientY > bounds.bottom) dialog.close();
+  return event.clientX < bounds.left || event.clientX > bounds.right ||
+    event.clientY < bounds.top || event.clientY > bounds.bottom;
+}
+let pointerStartedOnBackdrop = false;
+dialog.addEventListener("pointerdown", event => { pointerStartedOnBackdrop = outsideTournamentDialog(event); });
+dialog.addEventListener("pointerup", event => {
+  if (pointerStartedOnBackdrop && outsideTournamentDialog(event)) dialog.close();
+  pointerStartedOnBackdrop = false;
 });
 
 let currentView;
@@ -715,13 +736,19 @@ rulesButton.addEventListener("click", () => {
       <div class="tournamentFields tournamentRuleFields">
         ${settings.playMode !== "online" ? `<label>Number of boards
           <input name="boardCount" type="number" min="1" max="${maxBoards}" value="${Number(settings.boardCount ?? 1)}" required></label>` : ""}
-        ${groupsCanBeRedrawn(current) ? `<label>Maximum players per group
-          <input name="groupSize" type="number" min="3" max="8" value="${settings.groupSize}" required></label>` : ""}
-        ${current.status === "open" && settings.structure === "combined" && !settings.singleGroup ? `
-          <label>Main bracket places<input name="qualifiers" type="number" min="4" value="${settings.qualifiers}" required></label>
-          <label class="tournamentCheck"><input name="plate" type="checkbox" ${settings.plate ? "checked" : ""}> Run a Plate</label>
-          <label>Plate places<input name="platePlaces" type="number" min="2" max="512"
-            value="${settings.platePlaces ?? ""}" placeholder="Everyone else"></label>` : ""}
+        ${current.status === "open" ? `<label>Structure<select name="structureChoice">
+          ${Object.entries({ league: "Round-robin league", leagueFinal: "Round-robin league + final four", ...structures })
+            .map(([value, label]) => `<option value="${value}" ${value === (settings.singleGroup
+              ? settings.structure === "combined" ? "leagueFinal" : "league" : settings.structure) ? "selected" : ""}>${label}</option>`).join("")}
+        </select></label>
+          <label data-rule-field="group">Maximum players per group
+            <input name="groupSize" type="number" min="3" max="8" value="${settings.groupSize ?? 4}" required></label>
+          <label data-rule-field="bracket">Main bracket places<input name="qualifiers" type="number" min="4" value="${settings.qualifiers ?? 4}" required></label>
+          <label data-rule-field="bracket" class="tournamentCheck"><input name="plate" type="checkbox" ${settings.plate ? "checked" : ""}> Run a Plate</label>
+          <label data-rule-field="bracket">Plate places<input name="platePlaces" type="number" min="2" max="512"
+            value="${settings.platePlaces ?? ""}" placeholder="Everyone else"></label>`
+          : groupsCanBeRedrawn(current) ? `<label>Maximum players per group
+            <input name="groupSize" type="number" min="3" max="8" value="${settings.groupSize}" required></label>` : ""}
         <label>Match format<select name="gameType">
           <option value="bestOf"${settings.gameType === "bestOf" ? " selected" : ""}>Best of</option>
           <option value="firstTo"${settings.gameType === "firstTo" ? " selected" : ""}>First to</option>
@@ -742,15 +769,35 @@ rulesButton.addEventListener("click", () => {
       <div class="tournamentNoticeActions"><button class="tournamentEntryButton tournamentEntryJoin" type="submit">Save rules</button></div>
     </form>`;
   dialog.showModal();
+  updateStructureRuleFields($("tournamentRuleForm"));
+});
+
+function updateStructureRuleFields(form) {
+  const choice = form.elements.structureChoice?.value;
+  if (!choice) return;
+  for (const field of form.querySelectorAll("[data-rule-field]")) {
+    const visible = field.dataset.ruleField === "group" ? ["groups", "combined"].includes(choice) : choice === "combined";
+    field.hidden = field.querySelector("input").disabled = !visible;
+  }
+}
+dialog.addEventListener("change", event => {
+  if (event.target.name === "structureChoice") updateStructureRuleFields(event.target.form);
 });
 
 dialog.addEventListener("submit", async event => {
   if (event.target.id !== "tournamentRuleForm") return;
   event.preventDefault();
   if (busy || !canManage(user)) return;
-  const changes = Object.fromEntries([...new FormData(event.target)].map(([key, value]) =>
+  const changes = Object.fromEntries([...new FormData(event.target)].filter(([key]) => key !== "structureChoice").map(([key, value]) =>
     [key, ["gameType", "firstThrow"].includes(key) ? value : value === "" ? null : Number(value)]));
-  if (event.target.elements.plate) changes.plate = event.target.elements.plate.checked;
+  const choice = event.target.elements.structureChoice?.value;
+  if (choice) {
+    changes.singleGroup = choice === "league" || choice === "leagueFinal";
+    changes.structure = choice === "league" ? "groups" : choice === "leagueFinal" ? "combined" : choice;
+    changes.plate = choice === "combined" && event.target.elements.plate.checked;
+    if (changes.singleGroup && changes.structure === "combined") changes.qualifiers = 4;
+    if (changes.singleGroup || choice === "knockout") changes.groupSize = null;
+  }
   busy = true;
   event.submitter.disabled = true;
   try {
@@ -1221,9 +1268,25 @@ form.addEventListener("submit", async event => {
   }
 });
 
+content.addEventListener("pointerdown", event => {
+  if (event.target.closest("[data-roster-option]")) event.preventDefault();
+});
 content.addEventListener("click", event => {
   if (event.target.closest("[data-edit-draw]")) {
     rulesButton.click();
+    return;
+  }
+  if (event.target.closest("[data-randomise-groups]") && canManage(user) && current?.status === "open") {
+    const groups = previewGroups(current);
+    const order = shuffle(previewOrder);
+    previewOrder = order;
+    const next = previewGroups(current);
+    if (groups.every((group, index) => group.every(uid => next[index].includes(uid)))) {
+      const left = next[0].length - 1;
+      [previewOrder[left], previewOrder[left + 1]] = [previewOrder[left + 1], previewOrder[left]];
+    }
+    render();
+    content.querySelector("[data-randomise-groups]")?.focus({ preventScroll: true });
     return;
   }
   const choice = event.target.closest("[data-roster-option]");
@@ -1232,6 +1295,8 @@ content.addEventListener("click", event => {
     input.value = choice.dataset.rosterOption;
     input.dispatchEvent(new Event("input", { bubbles: true }));
     input.focus();
+    input.parentElement.querySelector(".tournamentNameSuggestions").hidden = true;
+    input.setAttribute("aria-expanded", "false");
     return;
   }
   const withdrawal = event.target.closest("[data-withdraw]");
@@ -1413,6 +1478,14 @@ content.addEventListener("keydown", event => {
   }
 });
 
+content.addEventListener("change", event => {
+  if (event.target.form?.id !== "tournamentDrawForm" || !content.querySelector(".tournamentGroupPreview")) return;
+  const groups = previewGroups(current);
+  content.querySelectorAll(".tournamentGroupPreview ul").forEach((list, index) => {
+    list.innerHTML = groups[index].map(uid => `<li>${escape(current.entries[uid])}</li>`).join("");
+  });
+});
+
 content.addEventListener("input", event => {
   if (event.target.dataset.rosterIndex !== undefined) {
     rosterDraft.rows[Number(event.target.dataset.rosterIndex)].name = event.target.value;
@@ -1473,7 +1546,7 @@ content.addEventListener("submit", async event => {
   const seeds = Object.fromEntries([...new FormData(event.target)].map(([uid, seed]) => [uid, Number(seed)]));
   const delay = current.settings.playMode === "online" ? current.settings.startDelayMinutes : 0;
   if (!window.confirm(delay ? `Close entries and start the ${delay}-minute countdown?` : current.settings.playMode === "online" ? "Start the tournament and close entries?" : "Start the tournament and generate the draw?")) return;
-  action(event.submitter, () => store.start(id, seeds));
+  action(event.submitter, () => store.start(id, seeds, current.settings.structure === "knockout" ? undefined : previewOrder));
 });
 
 async function initialise() {

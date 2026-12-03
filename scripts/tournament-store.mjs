@@ -1,4 +1,4 @@
-import { bracketSize, entryCapacity, fixtureSchedule, groupDraw, groupsCanBeRedrawn, makeDraw, makeResult, matchSettings, maxDummyEntrants, tournamentStartTime, tournamentView, validateSettings } from "./tournament-engine.mjs";
+import { bracketSize, entryCapacity, fixtureSchedule, groupDraw, groupsCanBeRedrawn, makeDraw, makeResult, matchSettings, maxDummyEntrants, tournamentStartTime, tournamentView, validateSettings } from "./tournament-engine.mjs?v=20261203-group-preview";
 
 export const editableLegFields = ["groupLegs", "quarterFinalLegs", "semiFinalLegs", "finalLegs"];
 export const tournamentActivityTimeout = 90_000;
@@ -260,7 +260,7 @@ export async function tournamentStore(testMode = false) {
         return { withdrawn, ...(complete ? { status: "complete", completedAt: sdk.serverTimestamp() } : {}) };
       });
     },
-    start(id, seeds) {
+    start(id, seeds, previewOrder) {
       return update(id, tournament => {
         if (tournament.status !== "open") throw new Error("This tournament has already started.");
         if (tournament.settings.drawMode === "ability" &&
@@ -270,7 +270,7 @@ export async function tournamentStore(testMode = false) {
         const currentSeeds = tournament.settings.drawMode === "ability"
           ? Object.fromEntries(Object.keys(tournament.entries).map(uid => [uid, seeds[uid]]))
           : {};
-        const draw = makeDraw({ ...tournament, seeds: currentSeeds });
+        const draw = makeDraw({ ...tournament, seeds: currentSeeds }, Math.random, previewOrder);
         return { draw, seeds: currentSeeds, status: "live", startedAt: sdk.serverTimestamp() };
       });
     },
@@ -279,19 +279,28 @@ export async function tournamentStore(testMode = false) {
       return update(id, tournament => {
         if (!["open", "live"].includes(tournament.status)) throw new Error("This tournament has finished.");
         const settings = { ...tournament.settings };
-        if (Object.hasOwn(changes, "firstThrow") && tournament.status !== "open") {
+        if (["firstThrow", "structure", "singleGroup"].some(key => Object.hasOwn(changes, key)) && tournament.status !== "open") {
           throw new Error("The first-throw method is locked once the tournament starts.");
         }
-        for (const key of ["boardCount", "gameType", "legsCount", "firstThrow", "groupSize", "qualifiers", "plate", "platePlaces", ...editableLegFields]) {
+        for (const key of ["boardCount", "gameType", "legsCount", "firstThrow", "structure", "singleGroup", "groupSize", "qualifiers", "plate", "platePlaces", ...editableLegFields]) {
           if (!Object.hasOwn(changes, key)) continue;
           if (changes[key] === null && [...editableLegFields, "platePlaces"].includes(key)) delete settings[key];
           else settings[key] = changes[key];
         }
         if (tournament.status !== "open" && ["qualifiers", "plate", "platePlaces"].some(key =>
           settings[key] !== tournament.settings[key])) throw new Error("Bracket settings are locked after the draw.");
+        if (settings.structure !== "combined") {
+          settings.qualifiers = null;
+          delete settings.plate;
+          delete settings.platePlaces;
+        }
+        if (settings.structure === "groups") {
+          for (const field of editableLegFields.slice(1)) delete settings[field];
+        }
+        if (settings.structure === "knockout") delete settings.groupLegs;
         if (!settings.plate) delete settings.platePlaces;
         validateSettings(settings);
-        if (settings.groupSize !== tournament.settings.groupSize) {
+        if (tournament.status === "live" && settings.groupSize !== tournament.settings.groupSize) {
           if (!groupsCanBeRedrawn(tournament)) throw new Error("Group size is locked once scoring starts.");
           if (tournament.draw) return { settings, draw: groupDraw(tournament.draw.order, settings.groupSize) };
         }

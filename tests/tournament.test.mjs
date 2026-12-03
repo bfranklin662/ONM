@@ -475,3 +475,11 @@ test("round-robin leagues play every pair and can send the top four to a knockou
   assert.equal(final.rounds.flat().filter(match => match.result).length, 3);
   assert.equal(final.complete, true);
 });
+
+test("starting from a group preview preserves the assignments and rejects a stale roster", () => {
+  const data = tournament({ playMode: "inPerson", capacity: null, qualifiers: 4, drawMode: "random" }, 8);
+  const order = Object.keys(data.entries).reverse();
+  const draw = makeDraw(data, Math.random, order);
+  assert.deepEqual(draw, groupDraw(order, data.settings.groupSize));
+  assert.throws(() => makeDraw(data, Math.random, order.slice(1)), /roster changed/);
+});

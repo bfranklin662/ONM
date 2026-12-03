@@ -91,7 +91,7 @@ export function validateSettings(settings) {
   }
 }
 
-function shuffle(values, random) {
+export function shuffle(values, random = Math.random) {
   const shuffled = [...values];
   for (let i = shuffled.length - 1; i > 0; i--) {
     const j = Math.floor(random() * (i + 1));
@@ -100,10 +100,13 @@ function shuffle(values, random) {
   return shuffled;
 }
 
-export function makeDraw(tournament, random = Math.random) {
+export function makeDraw(tournament, random = Math.random, previewOrder) {
   const { settings, entries, seeds } = tournament;
   validateSettings(settings);
-  const players = shuffle(Object.keys(entries), random);
+  const entrants = Object.keys(entries);
+  if (previewOrder && (previewOrder.length !== entrants.length || new Set(previewOrder).size !== entrants.length ||
+      previewOrder.some(uid => !Object.hasOwn(entries, uid)))) throw new Error("The roster changed. Review the groups before starting.");
+  const players = previewOrder ? [...previewOrder] : shuffle(entrants, random);
   const capacity = entryCapacity(settings);
   const minimum = settings.singleGroup === true && settings.structure === "groups" ? 2 : 4;
   if (players.length < minimum || (capacity !== null && players.length > capacity)) {

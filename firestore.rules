@@ -240,7 +240,7 @@ service cloud.firestore {
         let fields = settings.diff(resource.data.settings).affectedKeys();
         let keys = request.resource.data.diff(resource.data).affectedKeys();
         return resource.data.status in ["open", "live"] &&
-          (fields.hasAny(["groupSize"]) ?
+          (resource.data.status == "live" && fields.hasAny(["groupSize"]) ?
             (settings.structure != "knockout" && settings.groupSize is int && settings.groupSize >= 3 && settings.groupSize <= 8 &&
              resource.data.results.size() == 0 && resource.data.get("activeMatches", {}).size() == 0 &&
              resource.data.get("matchSessions", {}).size() == 0 && resource.data.get("withdrawn", {}).size() == 0 &&
@@ -248,8 +248,11 @@ service cloud.firestore {
                (keys.hasOnly(["settings", "draw"]) && request.resource.data.draw.order == resource.data.draw.order))) :
             keys.hasOnly(["settings"])) &&
           fields
-            .hasOnly(["boardCount", "gameType", "legsCount", "groupLegs", "quarterFinalLegs", "semiFinalLegs", "finalLegs", "firstThrow", "groupSize", "qualifiers", "plate", "platePlaces"]) &&
-          (resource.data.status == "open" || !fields.hasAny(["firstThrow", "qualifiers", "plate", "platePlaces"])) &&
+            .hasOnly(["boardCount", "gameType", "legsCount", "groupLegs", "quarterFinalLegs", "semiFinalLegs", "finalLegs", "firstThrow", "groupSize", "qualifiers", "plate", "platePlaces", "structure", "singleGroup"]) &&
+          (resource.data.status == "open" || !fields.hasAny(["firstThrow", "qualifiers", "plate", "platePlaces", "structure", "singleGroup"])) &&
+          settings.structure in ["groups", "combined", "knockout"] &&
+          (settings.structure == "knockout" || settings.get("singleGroup", false) ||
+            (settings.groupSize is int && settings.groupSize >= 3 && settings.groupSize <= 8)) &&
           settings.get("firstThrow", "bull") in ["bull", "coin", "random"] &&
           settings.gameType in ["bestOf", "firstTo"] &&
           (settings.get("playMode", "inPerson") == "online"
