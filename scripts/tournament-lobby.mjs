@@ -1,5 +1,5 @@
-import { bracketSize, deferFixture, groupDraw, shuffle, qualificationCounts, canMarkInPerson, groupsCanBeRedrawn, countdownLabel, entryCapacity, fixtureSchedule, groupPoints, laterRoundLegs, matchSettings, maxBoards, maxDummyEntrants, playModes, simulateTournamentResults, structures, tournamentStartTime, tournamentView } from "./tournament-engine.mjs?v=20261203-knockout-queues";
-import { canDeleteTournament, canEditInPersonRoster, canManage, firstKnockoutRoundFinished, editableLegFields, entryName, rosterNameKey, scorerUrl, tournamentActivityTimeout, tournamentError, tournamentStore, tournamentUrl } from "./tournament-store.mjs?v=20261203-knockout-queues";
+import { bracketSize, deferFixture, groupDraw, shuffle, qualificationCounts, canMarkInPerson, groupsCanBeRedrawn, countdownLabel, entryCapacity, fixtureSchedule, groupPoints, laterRoundLegs, matchSettings, maxBoards, maxDummyEntrants, playModes, simulateTournamentResults, structures, tournamentStartTime, tournamentView } from "./tournament-engine.mjs?v=20261203-league-knockout-plate";
+import { canDeleteTournament, canEditInPersonRoster, canManage, firstKnockoutRoundFinished, editableLegFields, entryName, rosterNameKey, scorerUrl, tournamentActivityTimeout, tournamentError, tournamentStore, tournamentUrl } from "./tournament-store.mjs?v=20261203-league-knockout-plate";
 
 const $ = id => document.getElementById(id);
 const params = new URLSearchParams(location.search);
@@ -141,7 +141,7 @@ function updateFields() {
   toggleField("bonus180Field", singleGroup);
   toggleField("bonusBullField", singleGroup);
   toggleField("qualifierField", combined && !singleGroup);
-  toggleField("plateField", combined && !singleGroup);
+  toggleField("plateField", combined);
   toggleField("customField", fields.startScore.value === "custom");
   toggleField("dummyField", fields.testTournament.checked);
   $("tournamentSetupHint").textContent = fields.testTournament.checked
@@ -149,11 +149,12 @@ function updateFields() {
     : "All matches finish on a double. Entries open as soon as you create the tournament.";
   toggleField("boardField", playMode === "inPerson");
   toggleField("startDelayField", playMode === "online");
-  const plate = combined && !singleGroup && fields.plate.checked;
+  const plate = combined && fields.plate.checked;
+  const qualifiers = singleGroup ? 4 : Number(fields.qualifiers.value);
   const fixedPlate = plate && fields.plateMode.value === "fixed";
   toggleField("plateModeField", plate);
   toggleField("platePlacesField", fixedPlate);
-  fields.platePlaces.max = capacity === null ? 512 : Math.min(512, capacity - Number(fields.qualifiers.value));
+  fields.platePlaces.max = capacity === null ? 512 : Math.min(512, capacity - qualifiers);
   const platePlaces = plate ? (fixedPlate ? Number(fields.platePlaces.value) : 2) : 0;
   fields.dummyCount.min = (combined && !singleGroup ? Number(fields.qualifiers.value) : 4) + platePlaces - 1;
   fields.dummyCount.max = capacity ?? maxDummyEntrants;
@@ -172,7 +173,6 @@ function updateFields() {
     ? (combined ? "Everyone plays everyone once. The top four advance to the semi-finals." :
       "Everyone plays everyone once. The player at the top of the table wins.")
     : explanations[structure];
-  const qualifiers = singleGroup ? 4 : Number(fields.qualifiers.value);
   const size = bracketSize(qualifiers);
   $("bracketHint").hidden = !combined || qualifiers < 4 || !size || (capacity !== null && qualifiers + platePlaces > capacity);
   $("bracketHint").textContent = size ? `${size}-player knockout grid · ${size - qualifiers} opening byes` : "";
@@ -188,7 +188,7 @@ function plateDescription(settings) {
 function settingsLabel(settings) {
   const format = settings.gameType === "bestOf" ? "Best of" : "First to";
   const opening = settings.inMode === "double" ? "Double in" : "Straight in";
-  return [playModes[settings.playMode ?? "inPerson"], (settings.singleGroup ? (settings.structure === "combined" ? "Round-robin + final four" : "Round-robin league") : structures[settings.structure]), Number(settings.startScore),
+  return [playModes[settings.playMode ?? "inPerson"], (settings.singleGroup ? (settings.structure === "combined" ? "Round-robin league + knockout" : "Round-robin league") : structures[settings.structure]), Number(settings.startScore),
     `${format} ${Number(settings.legsCount)}`, opening].join(" · ");
 }
 
@@ -331,7 +331,8 @@ function renderRoster(tournament) {
   const groups = tournament.settings.structure !== "knockout" && entries.length && manage
     ? previewGroups(tournament) : [];
   const counts = combined ? qualificationCounts(tournament.settings, entries.length) : null;
-  const minimum = tournament.settings.singleGroup && !combined ? 2 : inPerson ? 4 : qualifiers + (tournament.settings.plate ? tournament.settings.platePlaces ?? 2 : 0);
+  const minimum = tournament.settings.singleGroup && !combined ? 2 : inPerson && !tournament.settings.singleGroup
+    ? 4 : qualifiers + (tournament.settings.plate ? tournament.settings.platePlaces ?? 2 : 0);
   return `${inPerson ? "" : `<section class="tournamentPanel">
     <h2>Entries</h2>
     <p>${settingsLabel(tournament.settings)}</p>
@@ -785,20 +786,20 @@ rulesButton.addEventListener("click", () => {
         ${settings.playMode !== "online" ? `<label>Number of boards
           <input name="boardCount" type="number" min="1" max="${maxBoards}" value="${Number(settings.boardCount ?? 1)}" required></label>` : ""}
         ${current.status === "open" ? `<label>Structure<select name="structureChoice">
-          ${Object.entries({ league: "Round-robin league", leagueFinal: "Round-robin league + final four", ...structures })
+          ${Object.entries({ league: "Round-robin league", leagueFinal: "Round-robin league + knockout", ...structures })
             .map(([value, label]) => `<option value="${value}" ${value === (settings.singleGroup
               ? settings.structure === "combined" ? "leagueFinal" : "league" : settings.structure) ? "selected" : ""}>${label}</option>`).join("")}
         </select></label>
           <label data-rule-field="group">Maximum players per group
             <input name="groupSize" type="number" min="3" max="8" value="${settings.groupSize ?? 4}" required></label>
           <label data-rule-field="bracket">Main bracket places<input name="qualifiers" type="number" min="4" value="${settings.qualifiers ?? 4}" required></label>
-          <label data-rule-field="bracket" class="tournamentCheck"><input name="plate" type="checkbox" ${settings.plate ? "checked" : ""}> Run a Plate</label>
-          <label data-rule-field="bracket">Plate places<input name="platePlaces" type="number" min="2" max="512"
+          <label data-rule-field="plate" class="tournamentCheck"><input name="plate" type="checkbox" ${settings.plate ? "checked" : ""}> Run a Plate</label>
+          <label data-rule-field="platePlaces">Plate places<input name="platePlaces" type="number" min="2" max="512"
             value="${settings.platePlaces ?? ""}" placeholder="Everyone else"></label>`
           : groupsCanBeRedrawn(current) ? `<label>Maximum players per group
             <input name="groupSize" type="number" min="3" max="8" value="${settings.groupSize}" required></label>` : ""}
         ${canSetBonus && (current.status === "open" || settings.singleGroup) ? `
-          <div class="tournamentBonusOptions wide"><label data-rule-field="bonus" class="tournamentCheck tournamentBonusOption"><input type="checkbox" name="bonus180" ${settings.bonus180 ? "checked" : ""}> +1 per 180</label>
+          <div class="tournamentBonusOptions wide" role="group" aria-labelledby="ruleAdditionalPointsLabel"><span id="ruleAdditionalPointsLabel" class="tournamentBonusHeading">Additional points</span><label data-rule-field="bonus" class="tournamentCheck tournamentBonusOption"><input type="checkbox" name="bonus180" ${settings.bonus180 ? "checked" : ""}> +1 per 180</label>
           <label data-rule-field="bonus" class="tournamentCheck tournamentBonusOption"><input type="checkbox" name="bonusBull" ${settings.bonusBull ? "checked" : ""}> +1 per bullseye checkout</label></div>` : ""}
         <label>Match format<select name="gameType">
           <option value="bestOf"${settings.gameType === "bestOf" ? " selected" : ""}>Best of</option>
@@ -826,13 +827,21 @@ rulesButton.addEventListener("click", () => {
 function updateStructureRuleFields(form) {
   const choice = form.elements.structureChoice?.value;
   if (!choice) return;
+  const combined = choice === "combined" || choice === "leagueFinal";
+  const visibility = {
+    group: choice === "groups" || choice === "combined",
+    bonus: choice === "league" || choice === "leagueFinal",
+    bracket: choice === "combined",
+    plate: combined,
+    platePlaces: combined && form.elements.plate.checked
+  };
   for (const field of form.querySelectorAll("[data-rule-field]")) {
-    const visible = field.dataset.ruleField === "group" ? ["groups", "combined"].includes(choice) : field.dataset.ruleField === "bonus" ? ["league", "leagueFinal"].includes(choice) : choice === "combined";
+    const visible = visibility[field.dataset.ruleField];
     field.hidden = field.querySelector("input").disabled = !visible;
   }
 }
 dialog.addEventListener("change", event => {
-  if (event.target.name === "structureChoice") updateStructureRuleFields(event.target.form);
+  if (["structureChoice", "plate"].includes(event.target.name)) updateStructureRuleFields(event.target.form);
 });
 
 dialog.addEventListener("submit", async event => {
@@ -849,7 +858,7 @@ dialog.addEventListener("submit", async event => {
   if (choice) {
     changes.singleGroup = choice === "league" || choice === "leagueFinal";
     changes.structure = choice === "league" ? "groups" : choice === "leagueFinal" ? "combined" : choice;
-    changes.plate = choice === "combined" && event.target.elements.plate.checked;
+    changes.plate = changes.structure === "combined" && event.target.elements.plate.checked;
     if (changes.singleGroup && changes.structure === "combined") changes.qualifiers = 4;
     if (changes.singleGroup || choice === "knockout") changes.groupSize = null;
   }
@@ -1315,8 +1324,8 @@ form.addEventListener("submit", async event => {
     structure,
     ...(singleGroup ? { singleGroup: true, bonus180: fields.bonus180.checked, bonusBull: fields.bonusBull.checked } : {}),
     capacity: fields.playMode.value === "inPerson" ? null : Number(structure === "knockout" ? fields.bracket.value : fields.capacity.value),
-    ...(structure === "combined" ? { plate: !singleGroup && fields.plate.checked } : {}),
-    ...(structure === "combined" && !singleGroup && fields.plate.checked && fields.plateMode.value === "fixed"
+    ...(structure === "combined" ? { plate: fields.plate.checked } : {}),
+    ...(structure === "combined" && fields.plate.checked && fields.plateMode.value === "fixed"
       ? { platePlaces: fields.platePlaces.valueAsNumber } : {}),
     groupSize: structure === "knockout" || singleGroup ? null : Number(fields.groupSize.value),
     qualifiers: structure === "combined" ? singleGroup ? 4 : Number(fields.qualifiers.value) : null,
