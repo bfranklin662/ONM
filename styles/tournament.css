@@ -513,11 +513,6 @@ html.tournamentPage {
 .tournamentRosterEditor h2 { margin: 0; }
 .tournamentRosterEditor { padding: 11px; background: #12241c; border-radius: 16px; }
 .tournamentRosterGrid { display: grid; gap: 10px; margin: 12px 0; }
-.tournamentRosterActions { display: flex; align-items: center; gap: 8px; }
-.tournamentRosterActions .tournamentEntryButton {
-  width: 38px; min-height: 38px; padding: 0; border-radius: 11px;
-  background: #101e18; font-size: 1.15rem;
-}
 .tournamentRosterRow { display: flex; align-items: center; gap: 8px; }
 .tournamentRosterInput { position: relative; flex: 1; min-width: 0; }
 .tournamentRosterInput input {
@@ -591,7 +586,27 @@ html.tournamentPage {
 .tournamentStartSummary dt { font-size: .8rem; color: #b8c9bf; }
 .tournamentStartSummary dd { margin: 2px 0 0; font-weight: 800; }
 
-.tournamentGroupPreview { display: grid; grid-template-columns: repeat(auto-fit, minmax(130px, 1fr)); gap: 8px; margin-block: 8px 16px; }
-.tournamentGroupPreview section { padding: 8px 10px; background: #10271e; border: 1px solid #406650; border-radius: 8px; }
-.tournamentGroupPreview ul { margin: 5px 0 0; padding-inline-start: 16px; }
-.tournamentRosterRow [data-roster-remove] { padding-inline: 7px; }
+.tournamentGroupPreview {
+  display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 180px), 1fr));
+  gap: 10px; margin: 8px 0 16px;
+}
+.tournamentGroupPreview section {
+  min-width: 0; background: #10271e; border: 1px solid #406650; border-radius: 12px;
+}
+.tournamentGroupPreview header {
+  display: flex; align-items: center; justify-content: space-between; gap: 8px;
+  padding: 10px 12px; border-bottom: 1px solid #345947;
+}
+.tournamentGroupPreview header span { color: #b8c9bf; font-size: .75rem; }
+.tournamentGroupPreview ul { margin: 0; padding: 4px 12px; list-style: none; }
+.tournamentGroupPreview li {
+  display: flex; gap: 9px; align-items: center; padding: 6px 0;
+  overflow-wrap: anywhere; font-weight: 650;
+}
+.tournamentGroupPreview li + li { border-top: 1px solid #274638; }
+.tournamentGroupPreview .tournamentAvatar { flex: 0 0 32px; height: 32px; font-size: .72rem; }
+.tournamentRosterRow [data-roster-remove] {
+  display: grid; place-items: center; flex: 0 0 36px; min-height: 40px; padding: 0;
+  font-size: 1.25rem; line-height: 1;
+}
+.tournamentRosterAdd { width: 100%; margin-bottom: 10px; }

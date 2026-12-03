@@ -309,6 +309,13 @@ function previewGroups(tournament) {
   return Object.values(groupDraw(order, tournament.settings.singleGroup ? order.length : tournament.settings.groupSize).groups);
 }
 
+function groupPreviewPlayers(group, tournament) {
+  return group.map(uid => {
+    const name = tournament.entries[uid];
+    return `<li>${avatar(uid, name)}<span>${escape(name)}</span></li>`;
+  }).join("");
+}
+
 function renderRoster(tournament) {
   const entries = Object.entries(tournament.entries).sort(([, a], [, b]) => a.localeCompare(b));
   const manage = canManage(user);
@@ -341,8 +348,8 @@ function renderRoster(tournament) {
     </dl>
     ${groups.length ? `<div class="tournamentCreateHeading"><h3>Group preview</h3>
       ${groups.length > 1 && !seed ? '<button type="button" class="tournamentEntryButton" data-randomise-groups>Randomise groups</button>' : ""}</div>
-      <div class="tournamentGroupPreview">${groups.map((group, index) => `<section><strong>Group ${index + 1} · ${group.length}</strong>
-        <ul>${group.map(uid => `<li>${escape(tournament.entries[uid])}</li>`).join("")}</ul></section>`).join("")}</div>` : ""}
+      <div class="tournamentGroupPreview">${groups.map((group, index) => `<section><header><strong>Group ${index + 1}</strong><span>${group.length} players</span></header>
+        <ul>${groupPreviewPlayers(group, tournament)}</ul></section>`).join("")}</div>` : ""}
     ${seed ? `<p class="tournamentHint">Assign ability seeds before starting. Seed 1 is strongest.
       ${tournament.settings.structure === "knockout" ? "Top seeds are spread through the bracket." : "Players of similar ability are grouped together."}
       Equal seeds are drawn randomly.</p>` : ""}
@@ -418,12 +425,7 @@ function renderRosterEditor() {
   const editable = current.status !== "complete" && !rosterSaving;
   return `<section class="tournamentPanel tournamentRosterEditor">
     <form id="tournamentRosterForm">
-      <div class="tournamentCreateHeading"><h2>Enter players</h2>
-        ${editable ? `<div class="tournamentRosterActions">
-          <button type="button" class="tournamentEntryButton" data-roster-add aria-label="Add player row">+</button>
-          <button type="button" class="tournamentEntryButton" data-roster-minus aria-label="Remove last editable row">−</button>
-        </div>` : ""}
-      </div>
+      <h2>Enter players</h2>
       <div class="tournamentRosterGrid">${rosterDraft.rows.map((row, index) => {
         const locked = !editable || live && Object.hasOwn(rosterDraft.original, row.entrantId ?? "");
         const newPlayer = isNewRosterName(row.name);
@@ -438,13 +440,15 @@ function renderRosterEditor() {
           <label class="tournamentMarkerToggle"><input type="checkbox" data-marker-index="${index}"
             ${row.markerOnly || entriesClosed && !locked ? "checked" : ""} ${locked || entriesClosed ? "disabled" : ""}>
             <span>Marker only</span></label>
-          ${!locked && row.name.trim() ? `<button type="button" class="tournamentEntryButton" data-roster-remove="${index}" aria-label="Remove ${escape(row.name)}">Remove</button>` : ""}
+          ${!locked ? `<button type="button" class="tournamentEntryButton" data-roster-remove="${index}" aria-label="Remove ${escape(row.name.trim() || `player row ${index + 1}`)}">×</button>` : ""}
           ${live && row.entrantId && Object.hasOwn(rosterDraft.original, row.entrantId) ? (
             Object.hasOwn(current.withdrawn ?? {}, row.entrantId) ? '<span class="tournamentHint">Withdrawn</span>' :
               `<button type="button" class="tournamentEntryButton" data-withdraw="${escape(row.entrantId)}">Withdraw</button>`
           ) : ""}
         </div>`;
       }).join("")}</div>
+      ${editable ? `<button type="button" class="tournamentEntryButton tournamentRosterAdd" data-roster-add>
+        <span aria-hidden="true">+</span> ${entriesClosed ? "Add marker" : "Add player"}</button>` : ""}
       ${entriesClosed ? '<p class="tournamentHint">Player entries are closed.</p>' : ""}
       ${current.status === "complete" ? "" : `
         <button type="submit" class="btn btnPrimary tournamentRosterSubmit" ${rosterSaving ? "disabled" : ""}>${rosterSaving ? "Saving players…" : "Save players"}</button>
@@ -520,7 +524,7 @@ function loadPhotos() {
           .map(([name, profile]) => [playerData.photoKey(name), profile.photo]))
       };
       if (openRosterId) renderPlayerList(findTournament(openRosterId.id, openRosterId.isTest));
-      if (!id || (current && current.status !== "open")) render();
+      if (!id || (current && (current.status !== "open" || tournamentSection === "tournament"))) render();
     });
 }
 
@@ -1325,16 +1329,11 @@ content.addEventListener("click", event => {
         return;
       }
       const add = event.target.closest("[data-roster-add]");
-      const minus = event.target.closest("[data-roster-minus]");
       const remove = event.target.closest("[data-roster-remove]");
-      if (add || minus || remove) {
+      if (add || remove) {
         const rows = rosterDraft.rows;
         if (add) rows.push({ name: "" });
-        else {
-          const index = remove ? Number(remove.dataset.rosterRemove) :
-            rows.findLastIndex(row => current.status === "open" || !row.entrantId || row.markerOnly);
-          if (index >= 0) rows.splice(index, 1);
-        }
+        else rows.splice(Number(remove.dataset.rosterRemove), 1);
         rosterDraft.dirty = true;
         render();
         if (add) $(`tournament-entrant-${rows.length - 1}`)?.focus();
@@ -1482,7 +1481,7 @@ content.addEventListener("change", event => {
   if (event.target.form?.id !== "tournamentDrawForm" || !content.querySelector(".tournamentGroupPreview")) return;
   const groups = previewGroups(current);
   content.querySelectorAll(".tournamentGroupPreview ul").forEach((list, index) => {
-    list.innerHTML = groups[index].map(uid => `<li>${escape(current.entries[uid])}</li>`).join("");
+    list.innerHTML = groupPreviewPlayers(groups[index], current);
   });
 });
 
