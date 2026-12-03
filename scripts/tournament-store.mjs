@@ -19,6 +19,18 @@ export function rosterNameKey(name) {
   return name.trim().replace(/\s+/g, " ").normalize("NFKC").toLocaleLowerCase("en-GB");
 }
 
+export function canEditInPersonRoster(tournament, user) {
+  return Boolean(tournament && tournament.settings.playMode !== "online" && canManage(user) &&
+    tournament.createdBy === user.uid);
+}
+
+export function firstKnockoutRoundFinished(tournament) {
+  if (!tournament.draw) return false;
+  const view = tournamentView(tournament);
+  const opening = view.rounds[0] ?? view.plateRounds[0] ?? [];
+  return opening.length > 0 && opening.every(match => match.bye || match.result);
+}
+
 export function addInPersonEntrant(tournament, entrantId, name) {
   if (tournament.settings.playMode === "online" || !["open", "live"].includes(tournament.status)) {
     throw new Error("Players can only be added to an open or live in-person tournament.");
@@ -32,6 +44,8 @@ export function addInPersonEntrant(tournament, entrantId, name) {
   const entries = { ...tournament.entries, [entrantId]: name };
   if (tournament.status === "open") return { entries };
 
+  if (firstKnockoutRoundFinished(tournament)) throw new Error("Late entries closed when the first knockout round finished.");
+
   const { draw, settings, results = {}, activeMatches = {}, matchSessions = {} } = tournament;
   const protectedIds = new Set([...Object.keys(results), ...Object.keys(activeMatches), ...Object.keys(matchSessions)]);
   const nextDraw = { ...draw, order: [...draw.order, entrantId] };
@@ -42,7 +56,7 @@ export function addInPersonEntrant(tournament, entrantId, name) {
     }
   } else {
     if ([...protectedIds].some(id => !id.startsWith("g"))) {
-      throw new Error("Late entries close when knockout scoring starts.");
+      throw new Error("Adding this player would reopen the groups and change a knockout match that has already started.");
     }
     const [[group, players]] = Object.entries(draw.groups).sort((a, b) => a[1].length - b[1].length);
     nextDraw.groups = { ...draw.groups, [group]: [...players, entrantId] };
@@ -190,10 +204,32 @@ export async function tournamentStore(testMode = false) {
         return { entries };
       });
     },
-    addInPersonPlayer(id, user, name, linked) {
-      if (!canManage(user)) throw new Error("Only an administrator can add players.");
-      const entrantId = linked ? `profile:${encodeURIComponent(rosterNameKey(name))}` : `guest:${crypto.randomUUID()}`;
-      return update(id, tournament => addInPersonEntrant(tournament, entrantId, name));
+    saveInPersonRoster(id, user, original, rows) {
+      const prepared = rows.map(row => ({
+        ...row,
+        entrantId: row.entrantId || (row.linked
+          ? `profile:${encodeURIComponent(rosterNameKey(row.name))}` : `guest:${crypto.randomUUID()}`)
+      }));
+      return update(id, tournament => {
+        if (!canEditInPersonRoster(tournament, user)) throw new Error("Only the tournament creator can edit players.");
+        if (Object.keys(original).length !== Object.keys(tournament.entries).length ||
+            Object.entries(original).some(([key, value]) => tournament.entries[key] !== value)) {
+          throw new Error("The roster changed. Reopen Players to load the latest list.");
+        }
+        if (tournament.status === "open") {
+          const next = prepared.reduce((entries, row) => addInPersonEntrant(
+            { ...tournament, entries }, row.entrantId, row.name).entries, {});
+          return { entries: next };
+        }
+        if (tournament.status !== "live" || firstKnockoutRoundFinished(tournament)) throw new Error("Late entries are closed.");
+        let next = tournament;
+        for (const row of prepared) {
+          if (!Object.hasOwn(next.entries, row.entrantId)) {
+            next = { ...next, ...addInPersonEntrant(next, row.entrantId, row.name) };
+          }
+        }
+        return { entries: next.entries, draw: next.draw };
+      });
     },
     start(id, seeds) {
       return update(id, tournament => {

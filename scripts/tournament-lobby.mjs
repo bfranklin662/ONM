@@ -1,5 +1,5 @@
 import { bracketSize, countdownLabel, entryCapacity, fixtureSchedule, groupPoints, laterRoundLegs, matchSettings, maxBoards, maxDummyEntrants, playModes, simulateTournamentResults, structures, tournamentStartTime, tournamentView } from "./tournament-engine.mjs";
-import { canDeleteTournament, canManage, editableLegFields, entryName, rosterNameKey, scorerUrl, tournamentActivityTimeout, tournamentError, tournamentStore, tournamentUrl } from "./tournament-store.mjs";
+import { canDeleteTournament, canEditInPersonRoster, canManage, firstKnockoutRoundFinished, editableLegFields, entryName, rosterNameKey, scorerUrl, tournamentActivityTimeout, tournamentError, tournamentStore, tournamentUrl } from "./tournament-store.mjs";
 
 const $ = id => document.getElementById(id);
 const params = new URLSearchParams(location.search);
@@ -298,11 +298,10 @@ function renderRoster(tournament) {
   const qualifiers = combined ? tournament.settings.qualifiers : 4;
   const minimum = qualifiers + (tournament.settings.plate ? tournament.settings.platePlaces ?? 2 : 0);
   return `<section class="tournamentPanel">
-    <h2>Entries</h2>
+    <h2>${tournament.settings.playMode === "online" ? "Entries" : "Tournament setup"}</h2>
     <p>${settingsLabel(tournament.settings)}</p>
     ${tournament.settings.playMode === "online" ? "" : `<p>Boards available · ${Number(tournament.settings.boardCount ?? 1)}</p>`}
     <p>${tournament.settings.playMode === "online" ? "Each player joins using their own site account." : "Players can enter by name. Sign in to mark matches in the app."}</p>
-    ${manage && tournament.settings.playMode !== "online" ? '<button class="tournamentEntryButton tournamentEntryJoin" type="button" data-players>Add players</button>' : ""}
     ${combined ? `<p>${qualifiers} qualify for a ${bracketSize(qualifiers)}-player main bracket.
       ${plateDescription(tournament.settings)}</p>` : ""}
     ${entryControls(tournament)}
@@ -359,8 +358,51 @@ let photoRequest;
 let openRosterId;
 let rosterNames = [];
 let rosterProfiles;
-let rosterFeedback = "";
+let rosterDraft;
 let rosterSaving = false;
+let rosterFeedback = "";
+let tournamentSection = params.get("tab") === "players" ? "players" : "tournament";
+
+function resetRosterDraft() {
+  const original = { ...current.entries };
+  const rows = Object.entries(original).map(([entrantId, name]) => ({ entrantId, name }));
+  while (rows.length < (current.status === "open" ? 6 : Object.keys(original).length + 1)) rows.push({ name: "" });
+  rosterDraft = { original, rows, dirty: false };
+}
+
+function renderRosterEditor() {
+  const live = current.status === "live";
+  const closed = current.status === "complete" || firstKnockoutRoundFinished(current);
+  if (!rosterDraft?.dirty && !rosterSaving) resetRosterDraft();
+  const editable = !closed && !rosterSaving;
+  return `<section class="tournamentPanel tournamentRosterEditor">
+    <form id="tournamentRosterForm">
+      <div class="tournamentCreateHeading"><h2>Enter players</h2>
+        ${editable ? `<div class="tournamentRosterActions">
+          <button type="button" class="tournamentEntryButton" data-roster-add aria-label="Add player row">+</button>
+          <button type="button" class="tournamentEntryButton" data-roster-minus aria-label="Remove last editable row">−</button>
+        </div>` : ""}
+      </div>
+      <div class="tournamentRosterGrid">${rosterDraft.rows.map((row, index) => `
+        <div class="tournamentRosterRow">
+          <label for="tournament-entrant-${index}">Player ${index + 1}</label>
+          <div class="tournamentRosterInput">
+            <input id="tournament-entrant-${index}" data-roster-index="${index}" list="tournamentRosterNames"
+              value="${escape(row.name)}" placeholder="Player name" maxlength="100"
+              ${!editable || live && row.entrantId ? "readonly" : ""}>
+            ${editable && !(live && row.entrantId) ? `<button type="button" class="tournamentEntryButton" data-roster-remove="${index}" aria-label="Remove player ${index + 1}">×</button>` : ""}
+          </div>
+        </div>`).join("")}</div>
+      <datalist id="tournamentRosterNames">${rosterNames.map(name => `<option value="${escape(name)}"></option>`).join("")}</datalist>
+      ${closed ? '<p class="tournamentHint">Late entries are closed.</p>' : `
+        <button type="submit" class="btn btnPrimary" ${rosterSaving ? "disabled" : ""}>${rosterSaving ? "Saving players…" : "Save players"}</button>
+        ${rosterDraft.dirty && !rosterSaving ? '<button type="button" class="tournamentEntryButton" data-roster-reset>Discard edits</button>' : ""}
+        <p class="tournamentHint">Choose an existing profile or type a new player’s name. Empty fields are ignored.</p>`}
+      <p id="tournamentRosterFeedback" role="status">${escape(rosterFeedback)}</p>
+    </form>
+  </section>`;
+}
+
 
 function loadRosterProfiles() {
   rosterProfiles ??= Promise.allSettled([
@@ -369,7 +411,8 @@ function loadRosterProfiles() {
   ]).then(sources => {
     rosterNames = [...new Set(sources.flatMap(source => Object.keys(source.value ?? {})))]
       .sort((a, b) => a.localeCompare(b));
-    if (openRosterId) renderPlayerList(findTournament(openRosterId.id, openRosterId.isTest));
+    const options = $("tournamentRosterNames");
+    if (options) options.innerHTML = rosterNames.map(name => `<option value="${escape(name)}"></option>`).join("");
   });
 }
 
@@ -465,23 +508,9 @@ function renderPlayerList(tournament) {
     ? { ...tournament, results: { ...tournament.results, ...simulatedResults } }
     : tournament;
   const statuses = tournament.status === "open" ? new Map() : rosterStatuses(tournamentView(preview));
-  const input = $("tournamentRosterName");
-  const draftName = input?.value ?? "";
-  const hadFocus = input && document.activeElement === input;
-  const canAdd = canManage(user) && tournament.settings.playMode !== "online" && tournament.status !== "complete";
   dialog.classList.remove("tournamentNoticeDialog");
   $("tournamentDialogTitle").textContent = `Players joined (${entries.length})`;
   $("tournamentDialogBody").innerHTML = `<p class="tournamentHint">${escape(tournament.title)}</p>
-    ${canAdd ? `<form id="tournamentRosterForm" class="tournamentRosterForm">
-      <label for="tournamentRosterName">Player name</label>
-      <div class="tournamentRosterFields">
-        <input id="tournamentRosterName" name="player" list="tournamentRosterNames" value="${escape(draftName)}" placeholder="First name and surname" maxlength="100" required>
-        <datalist id="tournamentRosterNames">${rosterNames.map(name => `<option value="${escape(name)}"></option>`).join("")}</datalist>
-        <button class="tournamentEntryButton tournamentEntryJoin" type="submit" ${rosterSaving ? "disabled" : ""}>Add player</button>
-      </div>
-      <p class="tournamentHint">Choose an existing profile or type a new player’s name.</p>
-      <p id="tournamentRosterFeedback" role="status">${escape(rosterFeedback)}</p>
-    </form>` : ""}
     ${entries.length ? `<ul class="tournamentPlayerList">${entries.map(([uid, name]) => {
       const status = statuses.get(uid);
       return `<li>${avatar(uid, name)}<div class="tournamentRosterIdentity"><strong>${uid.startsWith("profile:")
@@ -489,7 +518,6 @@ function renderPlayerList(tournament) {
           : escape(name)}</strong>
         ${status ? `<span class="tournamentRosterStatus" data-tone="${status.tone}">${escape(status.label)}</span>` : ""}</div></li>`;
     }).join("")}</ul>` : "<p>No players have joined yet.</p>"}`;
-  if (hadFocus) $("tournamentRosterName")?.focus({ preventScroll: true });
 }
 
 function showPlayerList(tournament, tournamentId) {
@@ -498,41 +526,7 @@ function showPlayerList(tournament, tournamentId) {
   renderPlayerList(tournament);
   if (!dialog.open) dialog.showModal();
   loadPhotos();
-  if (canManage(user) && tournament.settings.playMode !== "online") loadRosterProfiles();
 }
-
-dialog.addEventListener("submit", async event => {
-  if (event.target.id !== "tournamentRosterForm") return;
-  event.preventDefault();
-  if (rosterSaving || !openRosterId) return;
-  rosterSaving = true;
-  const roster = openRosterId;
-  const form = event.target;
-  const input = form.elements.player;
-  const name = input.value.trim();
-  const button = form.querySelector("button");
-  button.disabled = true;
-  try {
-    await rosterProfiles;
-    const existing = rosterNames.find(candidate => rosterNameKey(candidate) === rosterNameKey(name));
-    const rosterStore = roster.isTest && !testMode ? testStore : store;
-    await rosterStore.addInPersonPlayer(roster.id, user, existing || name, Boolean(existing));
-    if (openRosterId !== roster) return;
-    rosterFeedback = `${existing || name} added.`;
-    const currentInput = $("tournamentRosterName");
-    if (currentInput?.value.trim() === name) currentInput.value = "";
-    currentInput?.focus();
-  } catch (error) {
-    if (openRosterId !== roster) return;
-    rosterFeedback = tournamentError(error);
-  } finally {
-    rosterSaving = false;
-    const activeButton = $("tournamentRosterForm")?.querySelector("button");
-    if (activeButton) activeButton.disabled = false;
-    const feedback = $("tournamentRosterFeedback");
-    if (openRosterId === roster && feedback) feedback.textContent = rosterFeedback;
-  }
-});
 
 playerCount.addEventListener("click", () => {
   if (current && id) showPlayerList(current, id);
@@ -1017,12 +1011,26 @@ function render() {
   }
   winnerPanel.innerHTML = winnerMarkup(tournament, currentView);
   winnerPanel.hidden = !winnerPanel.innerHTML;
-  content.innerHTML = currentView ? renderDraw(tournament, currentView) : renderRoster(current);
+  const rosterAccess = canEditInPersonRoster(current, user);
+  const editingRoster = rosterAccess && tournamentSection === "players";
+  const activeRosterField = document.activeElement?.dataset.rosterIndex;
+  const selection = activeRosterField === undefined ? null :
+    [document.activeElement.selectionStart, document.activeElement.selectionEnd];
+  if (editingRoster) void loadRosterProfiles();
+  content.innerHTML = (rosterAccess ? `<div class="tournamentTabs tournamentSectionTabs" role="group" aria-label="Tournament sections">
+    <button type="button" data-section-tab="players" aria-pressed="${editingRoster}">Players</button>
+    <button type="button" data-section-tab="tournament" aria-pressed="${!editingRoster}">Tournament</button>
+  </div>` : "") + (editingRoster ? renderRosterEditor() : currentView ? renderDraw(tournament, currentView) : renderRoster(current));
+  if (selection) {
+    const input = $(`tournament-entrant-${activeRosterField}`);
+    input?.focus({ preventScroll: true });
+    input?.setSelectionRange(...selection);
+  }
   content.querySelectorAll("details[data-section]").forEach(detail => { detail.open = expanded.has(detail.dataset.section); });
   const nextBracket = content.querySelector(".tournamentBracket");
   if (nextBracket) nextBracket.scrollTo(bracketScroll);
   if (focusedTab) $(`tournament-tab-${selectedTab}`)?.focus({ preventScroll: true });
-  showTournamentOutcome();
+  if (!editingRoster) showTournamentOutcome();
   const countdown = content.querySelector("[data-start-countdown]");
   if (countdown && Number.isFinite(tournamentStartTime(current))) {
     const tick = () => {
@@ -1066,7 +1074,7 @@ deleteButton.addEventListener("click", () => {
 });
 
 form.addEventListener("input", updateFields);
-form.addEventListener("submit", event => {
+form.addEventListener("submit", async event => {
   event.preventDefault();
   if (form.hidden || !canManage(user)) return;
   const structure = fields.structure.value;
@@ -1092,21 +1100,67 @@ form.addEventListener("submit", event => {
     firstThrow: fields.firstThrow.value,
     drawMode: fields.drawMode.value
   };
-  action(event.submitter, async () => {
+  if (busy) return;
+  const button = event.submitter ?? $("tournamentCreate");
+  const cancel = $("cancelTournamentCreate");
+  busy = button.disabled = cancel.disabled = true;
+  button.textContent = "Creating tournament…";
+  button.setAttribute("aria-busy", "true");
+  message("");
+  try {
     const isTest = fields.testTournament.checked;
     const dummyCount = isTest ? fields.dummyCount.valueAsNumber : 0;
-    try {
-      const creationStore = isTest ? testStore : store;
-      location.href = tournamentUrl(await creationStore.create(fields.title.value.trim(), settings, user, dummyCount), isTest);
-    } catch (error) {
-      if (error.code !== "permission-denied") throw error;
+    const creationStore = isTest ? testStore : store;
+    const created = await creationStore.create(fields.title.value.trim(), settings, user, dummyCount);
+    location.assign(tournamentUrl(created, isTest, settings.playMode === "inPerson" ? "players" : undefined));
+  } catch (error) {
+    busy = button.disabled = cancel.disabled = false;
+    button.textContent = "Create tournament";
+    button.removeAttribute("aria-busy");
+    if (error.code === "permission-denied") {
       showCreateError(error);
       setupButton.focus();
+    } else {
+      message(tournamentError(error));
     }
-  });
+  }
 });
 
 content.addEventListener("click", event => {
+  if (canEditInPersonRoster(current, user)) {
+    const section = event.target.closest("[data-section-tab]")?.dataset.sectionTab;
+    if (section) {
+      if (section === "players" && !rosterDraft?.dirty) resetRosterDraft();
+      tournamentSection = section;
+      render();
+      content.querySelector(`[data-section-tab="${section}"]`)?.focus({ preventScroll: true });
+      return;
+    }
+    if (tournamentSection === "players" && !rosterSaving) {
+      if (event.target.closest("[data-roster-reset]")) {
+        resetRosterDraft();
+        rosterFeedback = "";
+        render();
+        return;
+      }
+      const add = event.target.closest("[data-roster-add]");
+      const minus = event.target.closest("[data-roster-minus]");
+      const remove = event.target.closest("[data-roster-remove]");
+      if (add || minus || remove) {
+        const rows = rosterDraft.rows;
+        if (add) rows.push({ name: "" });
+        else {
+          const index = remove ? Number(remove.dataset.rosterRemove) :
+            rows.findLastIndex(row => current.status === "open" || !row.entrantId);
+          if (index >= 0) rows.splice(index, 1);
+        }
+        rosterDraft.dirty = true;
+        render();
+        if (add) $(`tournament-entrant-${rows.length - 1}`)?.focus();
+        return;
+      }
+    }
+  }
   if (event.target.closest("button[data-group-info]") && current) {
     openRosterId = null;
     dialog.classList.add("tournamentNoticeDialog");
@@ -1214,16 +1268,53 @@ for (const root of [content, dialog]) {
 }
 
 content.addEventListener("input", event => {
+  if (event.target.dataset.rosterIndex !== undefined) {
+    rosterDraft.rows[Number(event.target.dataset.rosterIndex)].name = event.target.value;
+    rosterDraft.dirty = true;
+  }
   if (event.target.form?.id === "tournamentDrawForm") seedInputs.set(event.target.name, event.target.value);
 });
 
-content.addEventListener("submit", event => {
+content.addEventListener("submit", async event => {
+  if (event.target.id === "tournamentRosterForm") {
+    event.preventDefault();
+    if (rosterSaving || !canEditInPersonRoster(current, user)) return;
+    const draft = rosterDraft;
+    const live = current.status === "live";
+    const additions = draft.rows.filter(row => !row.entrantId && row.name.trim()).length;
+    if (live && !additions) return;
+    if (live && !window.confirm(`Add ${additions} late ${additions === 1 ? "player" : "players"} and update the tournament fixtures?`)) return;
+    rosterSaving = true;
+    rosterFeedback = "";
+    render();
+    try {
+      await loadRosterProfiles();
+      const rows = draft.rows.filter(row => row.name.trim()).map(row => {
+        if (row.entrantId && draft.original[row.entrantId] === row.name) return row;
+        const profile = rosterNames.find(name => rosterNameKey(name) === rosterNameKey(row.name));
+        return { name: profile || row.name, linked: Boolean(profile) };
+      });
+      await store.saveInPersonRoster(id, user, draft.original, rows);
+      rosterDraft.dirty = false;
+      rosterFeedback = "Players saved.";
+    } catch (error) {
+      rosterFeedback = tournamentError(error);
+    } finally {
+      rosterSaving = false;
+      render();
+    }
+    return;
+  }
   if (event.target.id !== "tournamentDrawForm") return;
   event.preventDefault();
   if (!canManage(user)) return;
+  if (canEditInPersonRoster(current, user) && rosterDraft?.dirty) {
+    message("Save or discard your player edits before starting the tournament.");
+    return;
+  }
   const seeds = Object.fromEntries([...new FormData(event.target)].map(([uid, seed]) => [uid, Number(seed)]));
   const delay = current.settings.playMode === "online" ? current.settings.startDelayMinutes : 0;
-  if (!window.confirm(delay ? `Close entries and start the ${delay}-minute countdown?` : "Start the tournament and close entries?")) return;
+  if (!window.confirm(delay ? `Close entries and start the ${delay}-minute countdown?` : current.settings.playMode === "online" ? "Start the tournament and close entries?" : "Start the tournament and generate the draw?")) return;
   action(event.submitter, () => store.start(id, seeds));
 });
 

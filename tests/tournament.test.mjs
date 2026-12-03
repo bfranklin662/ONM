@@ -3,7 +3,7 @@ import assert from "node:assert/strict";
 import {
   countdownLabel, fixtureSchedule, groupPoints, makeDraw, makeResult, matchOutcome, matchSettings, simulateTournamentResults, tournamentStartTime, tournamentView, validateSettings, validDoubleInVisit, doubleInCheckout, statFields
 } from "../scripts/tournament-engine.mjs";
-import { addInPersonEntrant, scorerUrl, tournamentStore, tournamentUrl } from "../scripts/tournament-store.mjs";
+import { addInPersonEntrant, canEditInPersonRoster, firstKnockoutRoundFinished, scorerUrl, tournamentStore, tournamentUrl } from "../scripts/tournament-store.mjs";
 import { pendingStarts } from "../scripts/tournament-notifications.mjs";
 
 const settings = {
@@ -375,7 +375,7 @@ test("late group entries append fixtures without changing any existing pairings"
   for (const match of after.matches.filter(match => previous.has(match.id))) {
     assert.deepEqual([match.a, match.b], previous.get(match.id));
   }
-  assert.throws(() => addInPersonEntrant({ ...data, matchSessions: { "k1-1": {} } }, "guest:new", "New Player"), /knockout scoring/);
+  assert.throws(() => addInPersonEntrant({ ...data, matchSessions: { "k1-1": {} } }, "guest:new", "New Player"), /knockout match that has already started/);
 });
 
 test("knockout late entries can fill a bye but cannot change a match in play", () => {
@@ -399,4 +399,15 @@ test("a fixed Plate takes the next ranked players and schedules only that field"
   assert.equal(view.plateRounds.flat().filter(match => match.result).length, 2);
   assert.equal(view.complete, true);
   assert.throws(() => validateSettings({ ...data.settings, platePlaces: 9 }), /player limit/);
+});
+
+test("the in-person roster belongs to the creator and late entry closes after the opening knockout round", () => {
+  const data = { ...tournament({ playMode: "inPerson", capacity: null, structure: "knockout" }, 5), createdBy: "creator" };
+  const admin = { uid: "creator", status: "Active", role: "admin" };
+  assert.equal(canEditInPersonRoster(data, admin), true);
+  assert.equal(canEditInPersonRoster(data, { ...admin, uid: "other" }), false);
+  assert.equal(firstKnockoutRoundFinished(data), false);
+  data.results = simulateTournamentResults(data, () => 0.5, 1);
+  assert.equal(firstKnockoutRoundFinished(data), true);
+  assert.throws(() => addInPersonEntrant(data, "guest:late", "Late Player"), /first knockout round finished/);
 });

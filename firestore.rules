@@ -175,6 +175,7 @@ service cloud.firestore {
         let linkedName = profile.get("linkedPlayerName", "");
         let name = linkedName == "" ? profile.get("firstName", "") : linkedName;
         return resource.data.status == "open" &&
+          resource.data.settings.get("playMode", "inPerson") == "online" &&
           request.resource.data.diff(resource.data).affectedKeys().hasOnly(["entries"]) &&
           after is map && after.diff(before).affectedKeys().hasOnly([uid]) &&
           ((!before.keys().hasAny([uid]) && after.keys().hasAny([uid]) &&
@@ -185,16 +186,16 @@ service cloud.firestore {
            (before.keys().hasAny([uid]) && !after.keys().hasAny([uid])));
       }
 
-      function inPersonRosterAddition() {
+      function inPersonRosterEdit() {
         let before = resource.data.entries;
         let after = request.resource.data.entries;
         let changed = request.resource.data.diff(resource.data).affectedKeys();
-        return resource.data.settings.get("playMode", "inPerson") == "inPerson" &&
-          after is map && after.size() == before.size() + 1 &&
-          after.diff(before).affectedKeys().size() == 1 &&
+        return resource.data.createdBy == request.auth.uid &&
+          resource.data.settings.get("playMode", "inPerson") == "inPerson" && after is map &&
           ((resource.data.status == "open" && changed.hasOnly(["entries"])) ||
            (resource.data.status == "live" && changed.hasOnly(["entries", "draw"]) &&
-            request.resource.data.draw.order.size() == resource.data.draw.order.size() + 1 &&
+            after.diff(before).removedKeys().size() == 0 && after.diff(before).changedKeys().size() == 0 &&
+            request.resource.data.draw.order.size() - resource.data.draw.order.size() == after.size() - before.size() &&
             request.resource.data.draw.order.hasAll(resource.data.draw.order)));
       }
 
@@ -275,7 +276,7 @@ service cloud.firestore {
       allow update: if (tournamentCollection == "tournaments" && activeMember() && ownEntryChange()) ||
         (testTournament() && admin() && ownEntryChange()) ||
         ((tournamentCollection == "tournaments" || testTournament()) && admin() && (
-          tournamentRulesEdit() || inPersonRosterAddition() ||
+          tournamentRulesEdit() || inPersonRosterEdit() ||
           (resource.data.status == "live" && resource.data.settings.get("playMode", "inPerson") == "inPerson" &&
             request.resource.data.diff(resource.data).affectedKeys().hasOnly(["activeMatches"]) &&
             request.resource.data.activeMatches is map &&
