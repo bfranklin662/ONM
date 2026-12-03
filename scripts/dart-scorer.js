@@ -8995,6 +8995,42 @@ async function returnToTournamentLobby() {
   location.href = match.back;
 }
 
+async function tournamentResultPhotos(tournament, entrants, user) {
+  const playerData = window.PlayerData;
+  if (!playerData) return [];
+  const [profiles, drive] = await Promise.allSettled([
+    playerData.fetchPublicPlayerProfiles(),
+    playerData.fetchPlayerPhotosFromDrive()
+  ]);
+  const photosByName = new Map(Object.entries(profiles.value ?? {})
+    .map(([name, profile]) => [playerData.photoKey(name), profile.photo]));
+  return entrants.map(uid => {
+    const names = [tournament.entries[uid], tournament.rosterFullNames?.[uid]].filter(Boolean);
+    const keys = names.map(name => playerData.photoKey(name));
+    const ownAccount = uid === user.uid || (user.linkedPlayerName && names.includes(user.linkedPlayerName));
+    return (ownAccount && getPlayerPhotoField(user)) ||
+      keys.map(key => photosByName.get(key) || drive.value?.[key]).find(Boolean) || "";
+  });
+}
+
+function showTournamentResult(match) {
+  openMolVictoryScreen({ ...buildLocalMatchStatsData(), mode: "tournament" });
+  document.getElementById("tournamentSaveMessage").textContent = "Result saved.";
+  void match.resultPhotos.then(photos => {
+    if (tournamentMatch !== match || els.molVictoryOverlay.classList.contains("hidden")) return;
+    [els.molVictoryPlayerOnePhoto, els.molVictoryPlayerTwoPhoto].forEach((photo, index) => {
+      if (!photos[index]) return;
+      photo.onerror = () => {
+        photo.onerror = null;
+        photo.src = "graphics/logoWoText.png";
+        photo.classList.add("defaultMonsterPhoto");
+      };
+      photo.src = photos[index];
+      photo.classList.remove("defaultMonsterPhoto");
+    });
+  });
+}
+
 function applyTournamentSession(session) {
   const match = tournamentMatch;
   if (!session) {
@@ -9026,8 +9062,7 @@ function applyTournamentSession(session) {
       match.resultShown = true;
       try { sessionStorage.removeItem(match.draftKey); } catch {}
       try { localStorage.removeItem(match.draftKey); } catch {}
-      openMolVictoryScreen({ ...buildLocalMatchStatsData(), mode: "tournament" });
-      document.getElementById("tournamentSaveMessage").textContent = "Result saved.";
+      showTournamentResult(match);
     }
     return;
   }
@@ -9124,7 +9159,7 @@ async function initialiseTournamentMatch() {
     const entrants = session.players;
     tournamentMatch = {
       store, id, matchId, entrants, engine, settings: session.settings, back, session, notice, draftKey,
-      uid: user.uid, starter: null
+      uid: user.uid, starter: null, resultPhotos: tournamentResultPhotos(tournament, entrants, user).catch(() => [])
     };
     els.quitConfirmOverlay.classList.add("tournamentReturnOverlay");
     els.quitConfirmOverlay.querySelector(".modalTitle").textContent = "Return to lobby?";
@@ -9137,6 +9172,7 @@ async function initialiseTournamentMatch() {
       input.readOnly = true;
     });
     applyMatchSettings(session.settings);
+    enterScorerFullscreen();
     newGame();
     applyTournamentSession(session);
     store.watchScoring(id, matchId, updated => {

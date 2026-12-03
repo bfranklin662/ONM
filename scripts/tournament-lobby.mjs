@@ -561,16 +561,16 @@ function findTournament(tournamentId, isTest) {
 function remainingPlayers(view, total) {
   if (!view) return { main: total };
   const survivors = (rounds, entrants) => entrants - rounds.flat().filter(match => match.result).length;
-  if (!view.groups.length) return { main: `${survivors(view.rounds, total)}/${total}` };
+  if (!view.groups.length) return { main: survivors(view.rounds, total) };
   if (!view.rounds.length) {
     const remaining = view.groups.reduce((sum, group) =>
       sum + (group.matches.every(match => match.result) ? 1 : group.rows.length), 0);
-    return { main: `${remaining}/${total}` };
+    return { main: remaining };
   }
-  if (!view.groupsDone) return { main: `${total}/${total}` };
-  const main = `${survivors(view.rounds, view.qualified.length)}/${total}`;
+  if (!view.groupsDone) return { main: total };
+  const main = survivors(view.rounds, view.qualified.length);
   const plateTotal = view.plateCount;
-  const plate = view.plateRounds.length ? `${survivors(view.plateRounds, plateTotal)}/${plateTotal}` : null;
+  const plate = view.plateRounds.length ? survivors(view.plateRounds, plateTotal) : null;
   return { main, plate };
 }
 
@@ -919,6 +919,7 @@ function renderDraw(tournament, view) {
   const entrant = hasJoined(tournament);
   const myPlayer = myEntrantId(tournament);
   const isYou = uid => entrant && myPlayer === uid;
+  const standingsName = uid => isYou(uid) ? `<strong class="tournamentOwnStanding">${name(uid)}</strong>` : name(uid);
   const myFixtures = entrant ? fixtures.filter(({ match }) => match.a === myPlayer || match.b === myPlayer) : [];
   const fixturePriority = { "in-play": 0, ready: 1, invited: 2, queued: 3 };
   const byReadiness = (a, b) => fixturePriority[fixtureStatus(a)] - fixturePriority[fixtureStatus(b)];
@@ -1049,10 +1050,10 @@ function renderDraw(tournament, view) {
       <h3>Leaderboard</h3>
       ${table("Round-robin leaderboard", ["Player", "P", "W", "D", "L", "±",
         ...(bonus180 ? ["180 +"] : []), ...(bonusBull ? ["Bull +"] : []), "Pts"],
-        rows.map(row => [name(row.id), row.played, row.wins, row.draws, row.played - row.wins - row.draws,
+        rows.map(row => [standingsName(row.id), row.played, row.wins, row.draws, row.played - row.wins - row.draws,
           row.legsFor - row.legsAgainst, ...(bonus180 ? [row.bonus180 ?? 0] : []),
           ...(bonusBull ? [row.bonusBull ?? 0] : []), groupPoints(row)]), true,
-        rows.map(row => (qualified.has(row.id) || projected.has(row.id)) ? "tournamentMainRow" : isYou(row.id) ? "tournamentYou" : ""))}
+        rows.map(row => (qualified.has(row.id) || projected.has(row.id)) ? "tournamentMainRow" : ""))}
       <p class="tournamentHint">Win 3 · Draw 1 · Loss 0${bonus180 ? " · +1 per 180" : ""}${bonusBull ? " · +1 per bullseye checkout" : ""}</p>
     </article>`;
   } else if (tab === "groups") {
@@ -1075,12 +1076,11 @@ function renderDraw(tournament, view) {
         ${advancing.size ? `<p class="tournamentQualificationCounts"><span class="tournamentProgressMain">${groupMain} Main</span>
           <span class="tournamentProgressPlate">${group.rows.filter(row => plateAdvancing.has(row.id)).length} Plate</span></p>` : ""}
         ${table(`Group ${escape(group.name)} standings`, ["Player", "P", "W", ...(draws ? ["D"] : []), "L", "+/-", "Avg", "Pts"],
-          group.rows.map(row => [name(row.id) + (path(row.id) ? ` <span class="tournamentProgress tournamentProgress${path(row.id)}">${path(row.id)}</span>` : ""),
+          group.rows.map(row => [standingsName(row.id) + (path(row.id) ? ` <span class="tournamentProgress tournamentProgress${path(row.id)}">${path(row.id)}</span>` : ""),
             row.played, row.wins, ...(draws ? [row.draws] : []), row.played - row.wins - row.draws,
             (row.legsFor > row.legsAgainst ? "+" : "") + (row.legsFor - row.legsAgainst),
             average(row.totalScored, row.dartsThrown), groupPoints(row)]), true,
           group.rows.map((row, index) => [
-            isYou(row.id) ? "tournamentYou" : "",
             path(row.id) === "Main" ? "tournamentMainRow" : "",
             path(row.id) === "Plate" && index > 0 && path(group.rows[index - 1].id) === "Main" ? "tournamentPlateCut" : ""
           ].filter(Boolean).join(" ")))}
@@ -1192,7 +1192,7 @@ function render() {
   currentView = current.status === "open" ? null : tournamentView(tournament);
   const totals = $("tournamentPlayerTotals");
   const { main, plate } = remainingPlayers(currentView, count);
-  totals.innerHTML = `<span>Players <strong>${main}</strong></span>${plate ? `<span>Plate players <strong>${plate}</strong></span>` : ""}`;
+  totals.innerHTML = `<span>Players <strong>${main}</strong></span>${plate !== null && plate !== undefined ? `<span>Plate players <strong>${plate}</strong></span>` : ""}`;
   totals.hidden = false;
   if (current.status === "live" && !simulatedResults) {
     const now = Date.now();

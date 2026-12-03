@@ -296,7 +296,7 @@ html.tournamentPage {
 .tournamentProgressPlate { background: #4a3d22; color: #ffdf95; }
 .tournamentStandings .tournamentMainRow { background: #244a35; }
 .tournamentStandings .tournamentPlateCut > * { border-top: 2px dotted #bdab7b; }
-.tournamentStandings .tournamentYou { background-color: #214838; }
+.tournamentStandings .tournamentOwnStanding { font-weight: 850; }
 .tournamentYou th, .tournamentYou .tournamentPlayerName { color: #a4e4bd; font-weight: 850; }
 .tournamentYou th { box-shadow: inset 2px 0 #a4e4bd; padding-inline-start: 5px; }
 .tournamentTabs {
