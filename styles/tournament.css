@@ -140,7 +140,8 @@ html.tournamentPage {
 }
 .tournamentLobbyCard[data-status="live"], .tournamentLiveBadge { --tournamentAccent: #ffd17b; }
 .tournamentHeroTitle { display: flex; flex-wrap: wrap; align-items: center; gap: 2px 8px; }
-.tournamentHero .tournamentLiveBadge { margin-top: 8px; }
+.tournamentHeroStatus { display: flex; align-items: center; gap: 8px; }
+.tournamentHeroStatus .tournamentLiveBadge { margin: 7px 0 0 auto; }
 .tournamentQualificationCounts { display: flex; flex-wrap: wrap; gap: 6px; margin: 0 0 10px; font-size: .75rem; }
 .tournamentQualificationCounts span { padding: 3px 7px; border-radius: 5px; }
 .tournamentLobbyCard[data-status="complete"] { --tournamentAccent: #8da99d; }
@@ -233,6 +234,11 @@ html.tournamentPage {
   .tournamentEntryButton { min-height: 44px; }
 }
 .tournamentDialog {
+  position: fixed; inset: 0; width: 100%; height: 100%; max-width: none; max-height: none;
+  margin: 0; border: 0; padding: 12px; background: transparent; overflow: hidden;
+}
+.tournamentDialog[open] { display: grid; place-items: center; }
+.tournamentDialogPanel {
   width: min(520px, calc(100% - 28px));
   max-height: min(80dvh, 680px);
   padding: 18px;
@@ -243,7 +249,7 @@ html.tournamentPage {
   border-radius: 14px;
 }
 .tournamentDialog::backdrop { background: rgb(0 0 0 / .65); }
-.tournamentNoticeDialog { padding: clamp(18px, 5vw, 28px); border-top: 3px solid #79d7a7; }
+.tournamentNoticeDialog .tournamentDialogPanel { padding: clamp(18px, 5vw, 28px); border-top: 3px solid #79d7a7; }
 .tournamentNoticeDialog h2 { margin: 5px 0 8px; line-height: 1.15; }
 .tournamentNoticeName { display: flex; align-items: center; gap: 8px; margin: 14px 0 8px; color: #a4e4bd; font-weight: 800; }
 .tournamentNoticeInstructions { color: #c5dbd1; line-height: 1.5; }
@@ -630,3 +636,7 @@ html.tournamentPage {
 
 .tournamentScoringLinks [data-skip-fixture] { flex: 0 0 auto; min-width: 56px; }
 .tournamentScoringLinks:has([data-skip-fixture]) a { flex: 1 1 0; min-width: 0; }
+
+
+.tournamentMoreFixtures summary { color: #b9dcc8; cursor: pointer; padding: 9px 0 4px; }
+.tournamentMoreFixtures[open] .tournamentPersonalFixtures { margin-top: 5px; }

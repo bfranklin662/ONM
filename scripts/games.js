@@ -33,7 +33,7 @@ async function showLiveTournament() {
   };
   const title = banner.querySelector("[data-live-tournament-title]");
   try {
-    const { tournamentStore, tournamentUrl } = await import("./tournament-store.mjs?v=20261203-fair-fixtures");
+    const { tournamentStore, tournamentUrl } = await import("./tournament-store.mjs?v=20261203-knockout-queues");
     const store = await tournamentStore();
     store.watchLive(tournaments => {
       if (!tournaments.length) {

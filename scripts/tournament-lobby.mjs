@@ -1,5 +1,5 @@
-import { bracketSize, deferFixture, groupDraw, shuffle, qualificationCounts, canMarkInPerson, groupsCanBeRedrawn, countdownLabel, entryCapacity, fixtureSchedule, groupPoints, laterRoundLegs, matchSettings, maxBoards, maxDummyEntrants, playModes, simulateTournamentResults, structures, tournamentStartTime, tournamentView } from "./tournament-engine.mjs?v=20261203-fair-fixtures";
-import { canDeleteTournament, canEditInPersonRoster, canManage, firstKnockoutRoundFinished, editableLegFields, entryName, rosterNameKey, scorerUrl, tournamentActivityTimeout, tournamentError, tournamentStore, tournamentUrl } from "./tournament-store.mjs?v=20261203-fair-fixtures";
+import { bracketSize, deferFixture, groupDraw, shuffle, qualificationCounts, canMarkInPerson, groupsCanBeRedrawn, countdownLabel, entryCapacity, fixtureSchedule, groupPoints, laterRoundLegs, matchSettings, maxBoards, maxDummyEntrants, playModes, simulateTournamentResults, structures, tournamentStartTime, tournamentView } from "./tournament-engine.mjs?v=20261203-knockout-queues";
+import { canDeleteTournament, canEditInPersonRoster, canManage, firstKnockoutRoundFinished, editableLegFields, entryName, rosterNameKey, scorerUrl, tournamentActivityTimeout, tournamentError, tournamentStore, tournamentUrl } from "./tournament-store.mjs?v=20261203-knockout-queues";
 
 const $ = id => document.getElementById(id);
 const params = new URLSearchParams(location.search);
@@ -666,17 +666,13 @@ function showJoinConfirmation(tournament, tournamentId) {
 }
 
 dialog.addEventListener("close", () => { openRosterId = null; });
-function outsideTournamentDialog(event) {
-  const bounds = dialog.getBoundingClientRect();
-  return event.clientX < bounds.left || event.clientX > bounds.right ||
-    event.clientY < bounds.top || event.clientY > bounds.bottom;
-}
 let pointerStartedOnBackdrop = false;
-dialog.addEventListener("pointerdown", event => { pointerStartedOnBackdrop = outsideTournamentDialog(event); });
-dialog.addEventListener("pointerup", event => {
-  if (pointerStartedOnBackdrop && outsideTournamentDialog(event)) dialog.close();
+dialog.addEventListener("pointerdown", event => { pointerStartedOnBackdrop = event.target === dialog; });
+dialog.addEventListener("click", event => {
+  if (event.target === dialog && pointerStartedOnBackdrop) dialog.close();
   pointerStartedOnBackdrop = false;
 });
+
 
 let currentView;
 let simulationRun = 0;
@@ -1108,6 +1104,23 @@ function renderDraw(tournament, view) {
           .map(row => [name(row.id), row.played, row.wins, ...statValues(row)]))}`;
   }
 
+  function personalFixture(fixture, index) {
+    const { match, board, stage } = fixture;
+    const opponent = match.a === myPlayer ? match.b : match.a;
+    const status = fixtureStatus(fixture);
+    const position = queuePositions.get(match.id);
+    const actions = scoreLinks(match);
+    return `<li class="${index === 0 ? "tournamentNextFixture" : ""}">
+      <div class="tournamentPersonalOpponent">${avatar(opponent, tournament.entries[opponent])}
+        <div>${index === 0 ? `<span class="tournamentPersonalLabel">${status === "ready" ? "You’re up" : status === "in-play" ? "Current match" : "Next match"}</span>` : ""}
+        <strong>${opponent ? `vs ${name(opponent)}` : "Opponent TBD"}</strong>
+        <p>${escape(stage)}</p></div></div>
+      <div class="tournamentPersonalPosition">${statusPill(status, board)}
+        ${position ? `<span>Queue position ${position}</span>` : ""}</div>
+      ${actions ? `<div class="tournamentScoringLinks">${actions}</div>` : ""}
+    </li>`;
+  }
+
   return `
     ${waitingForStart ? `<section class="tournamentPanel tournamentCallup"><div>
       <p class="tournamentKicker">Online tournament</p><strong>Starts in <span data-start-countdown>${Number.isFinite(remaining) ? countdownLabel(remaining) : "…"}</span></strong>
@@ -1116,22 +1129,11 @@ function renderDraw(tournament, view) {
       <div class="tournamentPlayerSummaryHeading">${avatar(myPlayer, tournament.entries[myPlayer])}<strong>${name(myPlayer)}</strong>
         <span class="tournamentPlayerState${out ? " tournamentPlayerOut" : ""}">${won ? "Winner" : out ? "Out" : "Alive"}</span></div>
       ${myUpcoming.length ? `<h2>My upcoming matches</h2>
-        <ol class="tournamentPersonalFixtures">${myUpcoming.map((fixture, index) => {
-          const { match, board, stage } = fixture;
-          const opponent = match.a === myPlayer ? match.b : match.a;
-          const status = fixtureStatus(fixture);
-          const position = queuePositions.get(match.id);
-          const actions = scoreLinks(match);
-          return `<li class="${index === 0 ? "tournamentNextFixture" : ""}">
-            <div class="tournamentPersonalOpponent">${avatar(opponent, tournament.entries[opponent])}
-              <div>${index === 0 ? `<span class="tournamentPersonalLabel">${status === "ready" ? "You’re up" : status === "in-play" ? "Current match" : "Next match"}</span>` : ""}
-              <strong>${opponent ? `vs ${name(opponent)}` : "Opponent TBD"}</strong>
-              <p>${escape(stage)}</p></div></div>
-            <div class="tournamentPersonalPosition">${statusPill(status, board)}
-              ${position ? `<span>Queue position ${position}</span>` : ""}</div>
-            ${actions ? `<div class="tournamentScoringLinks">${actions}</div>` : ""}
-          </li>`;
-        }).join("")}</ol>`
+        <ol class="tournamentPersonalFixtures">${myUpcoming.slice(0, 3).map(personalFixture).join("")}</ol>
+        ${myUpcoming.length > 3 ? `<details class="tournamentMoreFixtures" data-section="personal-upcoming">
+          <summary>More upcoming matches</summary>
+          <ol class="tournamentPersonalFixtures" start="4">${myUpcoming.slice(3).map(fixture => personalFixture(fixture, -1)).join("")}</ol>
+        </details>` : ""}`
         : `<p>${won || out ? "No remaining matches" : "Awaiting your next fixture"}</p>`}
     </section>` : ""}
     ${testMode && manage && (!view.complete || simulatedResults) ? `<div class="tournamentPanel tournamentSimulation">

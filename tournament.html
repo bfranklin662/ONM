@@ -37,7 +37,7 @@
   <meta property="og:image:width" content="1200">
   <meta property="og:image:height" content="630">
   <meta property="og:image:alt" content="Oche Ness Monsters club logo on a dark green background">
-  <link rel="stylesheet" href="styles/tournament.css?v=20261203-tournament-results">
+  <link rel="stylesheet" href="styles/tournament.css?v=20261203-knockout-queues">
 </head>
 
 <body>
@@ -94,9 +94,11 @@
           <span id="tournamentTestBadge" class="tournamentTestBadge" hidden>Test</span>
         </div>
         <p id="tournamentIntro">Join an open tournament, follow the draw and browse past results.</p>
-        <div id="tournamentPlayerTotals" class="tournamentPlayerTotals" hidden></div>
+        <div class="tournamentHeroStatus">
+          <div id="tournamentPlayerTotals" class="tournamentPlayerTotals" hidden></div>
+          <span id="tournamentLiveBadge" class="tournamentLobbyBadge tournamentLiveBadge" hidden>Live</span>
+        </div>
         <div id="tournamentWinners" class="tournamentWinners" hidden></div>
-        <span id="tournamentLiveBadge" class="tournamentLobbyBadge tournamentLiveBadge" hidden>Live</span>
       </div>
     </header>
     <div id="tournamentMessage" class="tournamentMessage tournamentLoadingStatus" role="status">
@@ -224,11 +226,13 @@
   </main>
 
   <dialog id="tournamentDialog" class="tournamentDialog" closedby="any" aria-labelledby="tournamentDialogTitle">
-    <div class="tournamentDialogHeader">
-      <h2 id="tournamentDialogTitle"></h2>
-      <form method="dialog"><button class="tournamentDialogClose" type="submit" aria-label="Close" autofocus>✕</button></form>
+    <div class="tournamentDialogPanel">
+      <div class="tournamentDialogHeader">
+        <h2 id="tournamentDialogTitle"></h2>
+        <form method="dialog"><button class="tournamentDialogClose" type="submit" aria-label="Close" autofocus>✕</button></form>
+      </div>
+      <div id="tournamentDialogBody"></div>
     </div>
-    <div id="tournamentDialogBody"></div>
   </dialog>
 
   <div id="profileOverlay" class="modalOverlay hidden" aria-hidden="true">
@@ -249,7 +253,7 @@
   <script src="scripts/session.js?v=20261028-avatar-fill"></script>
   <script src="scripts/profile.js?v=20261117-trophy"></script>
   <script type="module" defer src="scripts/firebase-live.js"></script>
-  <script type="module" src="scripts/tournament-lobby.mjs?v=20261203-fair-fixtures"></script>
+  <script type="module" src="scripts/tournament-lobby.mjs?v=20261203-knockout-queues"></script>
 
   <script>
     function toggleSidebar() {

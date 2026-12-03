@@ -536,3 +536,19 @@ test("group fixtures prioritise players with fewer completed matches on the next
   const third = schedule().find(item => item.available).match;
   assert.equal([third.a, third.b].some(id => [first.a, first.b, second.a, second.b].includes(id)), false);
 });
+
+test("knockout queues favour players with fewer matches and reserve players already on a board", () => {
+  const data = tournament({ playMode: "inPerson", capacity: null, structure: "knockout", boardCount: 2 }, 6);
+  const schedule = () => fixtureSchedule(tournamentView(data), data.settings);
+  const opening = schedule().filter(item => item.available);
+  assert.equal(opening.length, 2);
+  finish(data, opening[0].match);
+  const next = schedule().filter(item => item.available).sort((a, b) => a.queueRank - b.queueRank);
+  assert.equal(next[0].match.id, opening[1].match.id);
+  assert.ok(next.some(item => item.match.roundSize === 4));
+  data.matchSessions = { [next[1].match.id]: { board: next[1].board } };
+  const activePlayers = [next[1].match.a, next[1].match.b];
+  const availableOthers = schedule().filter(item => item.available && item.match.id !== next[1].match.id);
+  assert.ok(availableOthers.every(({ match, board }) =>
+    board !== next[1].board && !activePlayers.includes(match.a) && !activePlayers.includes(match.b)));
+});
