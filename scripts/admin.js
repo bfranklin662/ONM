@@ -176,7 +176,7 @@
         <td><span class="adminOpponent">${escapeHtml(opponent || "Opponent TBA")}</span> <span class="adminSide">(${side})</span>${isNext ? ' <span class="adminNextFixture">Next</span>' : ""}</td>
         <td><time datetime="${escapeHtml(inputDate(row.Date))}" title="${escapeHtml(row.Date)}">${escapeHtml(prettyDate)}</time></td>
         <td>${isResult ? `<span class="adminScoreBox ${escapeHtml(outcome)}" aria-label="${escapeHtml(outcome || "Result")} ${escapeHtml(score)}">${escapeHtml(score)}</span>` : '<span class="adminPending">—</span>'}</td>
-        <td><div class="adminRowActions"><button class="adminSmallBtn" type="button" data-edit-${type}="${escapeHtml(item.id)}">${!isResult && row.EventType !== "social" ? "Edit / pick team" : `Edit ${type}`}</button><button class="adminSmallBtn danger" type="button" data-delete-${type}="${escapeHtml(item.id)}">Delete</button></div></td>
+        <td><div class="adminRowActions"><button class="adminSmallBtn" type="button" data-edit-${type}="${escapeHtml(item.id)}" aria-label="${!isResult && row.EventType !== "social" ? "Edit fixture or pick team" : `Edit ${type}`}"><span class="desktopLabel">${!isResult && row.EventType !== "social" ? "Edit / pick team" : `Edit ${type}`}</span><span class="mobileLabel" aria-hidden="true">✎</span></button><button class="adminSmallBtn danger" type="button" data-delete-${type}="${escapeHtml(item.id)}" aria-label="Delete ${type}"><span class="desktopLabel">Delete</span><span class="mobileLabel" aria-hidden="true">×</span></button></div></td>
       </tr>`;
     }).join("");
     return `<div class="adminTableScroll adminMatchTimeline" tabindex="0" role="region" aria-label="Fixtures and results">
@@ -489,6 +489,7 @@
 
   function accountPlayerControl(user) {
     if (user.role === "owner" && state.user.role !== "owner") return "—";
+
     return `<button type="button" class="adminSmallBtn" data-link-account="${escapeHtml(user.id)}">${user.linkedPlayerKey ? "Change link" : "Link player"}</button>`;
   }
 
