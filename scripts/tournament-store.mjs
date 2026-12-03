@@ -222,19 +222,21 @@ export async function tournamentStore(testMode = false) {
           throw new Error("The marker list changed. Reload the roster before saving again.");
         }
         const markerNames = {};
+        const rosterFullNames = {};
         const seen = new Set();
         for (const row of prepared) {
           const key = rosterNameKey(row.name);
           if (!key || row.name.trim().length > 100) throw new Error("Enter a name up to 100 characters.");
           if (seen.has(key)) throw new Error("Each name can only appear once.");
           seen.add(key);
+          if (row.fullName) rosterFullNames[row.entrantId] = row.fullName;
           if (row.markerOnly) markerNames[row.entrantId] = row.name.trim();
         }
         const players = prepared.filter(row => !row.markerOnly);
         if (tournament.status === "open") {
           const next = players.reduce((entries, row) => addInPersonEntrant(
             { ...tournament, entries }, row.entrantId, row.name).entries, {});
-          return { entries: next, markerNames };
+          return { entries: next, markerNames, rosterFullNames };
         }
         if (tournament.status !== "live") throw new Error("This tournament has finished.");
         let next = tournament;
@@ -243,7 +245,19 @@ export async function tournamentStore(testMode = false) {
             next = { ...next, ...addInPersonEntrant(next, row.entrantId, row.name) };
           }
         }
-        return { entries: next.entries, draw: next.draw, markerNames };
+        return { entries: next.entries, draw: next.draw, markerNames, rosterFullNames };
+      });
+    },
+    withdrawPlayer(id, user, entrantId) {
+      return update(id, tournament => {
+        if (!canManage(user) || tournament.createdBy !== user.uid || tournament.status !== "live") {
+          throw new Error("Only the creator can withdraw a player from a live tournament.");
+        }
+        if (!Object.hasOwn(tournament.entries, entrantId) || Object.hasOwn(tournament.withdrawn ?? {}, entrantId)) return;
+        const sequence = Object.keys(tournament.withdrawn ?? {}).length;
+        const withdrawn = { ...tournament.withdrawn, [entrantId]: { settings: tournament.settings, sequence } };
+        const complete = tournamentView({ ...tournament, withdrawn }).complete;
+        return { withdrawn, ...(complete ? { status: "complete", completedAt: sdk.serverTimestamp() } : {}) };
       });
     },
     start(id, seeds) {
@@ -268,11 +282,14 @@ export async function tournamentStore(testMode = false) {
         if (Object.hasOwn(changes, "firstThrow") && tournament.status !== "open") {
           throw new Error("The first-throw method is locked once the tournament starts.");
         }
-        for (const key of ["boardCount", "gameType", "legsCount", "firstThrow", "groupSize", ...editableLegFields]) {
+        for (const key of ["boardCount", "gameType", "legsCount", "firstThrow", "groupSize", "qualifiers", "plate", "platePlaces", ...editableLegFields]) {
           if (!Object.hasOwn(changes, key)) continue;
-          if (changes[key] === null && editableLegFields.includes(key)) delete settings[key];
+          if (changes[key] === null && [...editableLegFields, "platePlaces"].includes(key)) delete settings[key];
           else settings[key] = changes[key];
         }
+        if (tournament.status !== "open" && ["qualifiers", "plate", "platePlaces"].some(key =>
+          settings[key] !== tournament.settings[key])) throw new Error("Bracket settings are locked after the draw.");
+        if (!settings.plate) delete settings.platePlaces;
         validateSettings(settings);
         if (settings.groupSize !== tournament.settings.groupSize) {
           if (!groupsCanBeRedrawn(tournament)) throw new Error("Group size is locked once scoring starts.");

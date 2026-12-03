@@ -147,7 +147,24 @@ function seedSlots(size) {
   return slots;
 }
 
-function knockoutRounds(size, order, results, prefix = "k", openingLabels = []) {
+function forfeitResult(match, withdrawn, settings) {
+  if (!match.a || !match.b) return undefined;
+  const left = withdrawn[match.a];
+  const right = withdrawn[match.b];
+  if (!left && !right) return undefined;
+  // A later withdrawal must not change a previously awarded result.
+  const leftForfeits = Boolean(left && (!right || left.sequence <= right.sequence));
+  const record = leftForfeits ? left : right;
+  const format = matchSettings(record.settings ?? record ?? settings, match);
+  const target = legsToWin(format);
+  return {
+    forfeit: true, winnerIndex: leftForfeits ? 1 : 0,
+    left: { legs: leftForfeits ? 0 : target }, right: { legs: leftForfeits ? target : 0 },
+    format: { gameType: format.gameType, legsCount: format.legsCount }
+  };
+}
+
+function knockoutRounds(size, order, results, prefix = "k", openingLabels = [], withdrawn = {}, settings = {}) {
   const seeds = seedSlots(size);
   let sources = seeds.map(seed => order ? order[seed - 1] ?? null : undefined);
   const rounds = [];
@@ -157,10 +174,12 @@ function knockoutRounds(size, order, results, prefix = "k", openingLabels = []) 
     for (let i = 0; i < sources.length; i += 2) {
       const id = `${prefix}${rounds.length + 1}-${i / 2 + 1}`;
       const [a, b] = sources.slice(i, i + 2);
-      const result = results[id];
+      const result = results[id] ?? forfeitResult({ id, a, b, roundSize: sources.length }, withdrawn, settings);
       const ready = Boolean(a && b);
       const bye = a !== undefined && b !== undefined && !ready;
-      const winner = result ? (result.winnerIndex === 0 ? a : b) : bye ? a || b : undefined;
+      const byePlayer = a || b;
+      const winner = result ? (result.winnerIndex === 0 ? a : result.winnerIndex === 1 ? b : null) :
+        bye ? (Object.hasOwn(withdrawn, byePlayer) ? null : byePlayer ?? null) : undefined;
       matches.push({ id, a, b, ready, bye, winner, result, roundSize: sources.length,
         openingLabels: rounds.length === 0 ? seeds.slice(i, i + 2).map(seed => openingLabels[seed - 1]) : undefined });
       next.push(winner);
@@ -207,7 +226,7 @@ function compareRows(a, b) {
 
 export function groupsCanBeRedrawn(tournament) {
   return tournament.settings.structure !== "knockout" && ["open", "live"].includes(tournament.status) &&
-    [tournament.results, tournament.activeMatches, tournament.matchSessions].every(map => !Object.keys(map ?? {}).length);
+    [tournament.results, tournament.activeMatches, tournament.matchSessions, tournament.withdrawn].every(map => !Object.keys(map ?? {}).length);
 }
 
 export function canMarkInPerson(tournament, user, uid) {
@@ -218,8 +237,17 @@ export function canMarkInPerson(tournament, user, uid) {
   return Boolean(key && (Object.hasOwn(tournament.entries, key) || Object.hasOwn(tournament.markerNames ?? {}, key)));
 }
 
+export function qualificationCounts(settings, available) {
+  const reservePlate = settings.playMode === "inPerson" && settings.plate && available >= 6 ? 2 : 0;
+  const mainCount = settings.playMode === "inPerson"
+    ? Math.min(settings.qualifiers, available - reservePlate) : settings.qualifiers;
+  const remaining = available - mainCount;
+  const plateCount = settings.plate && remaining >= 2 ? Math.min(settings.platePlaces ?? remaining, remaining) : 0;
+  return { mainCount, plateCount };
+}
+
 export function tournamentView(tournament) {
-  const { settings, draw, results = {} } = tournament;
+  const { settings, draw, results = {}, withdrawn = {} } = tournament;
   if (!draw) return null;
 
   const players = Object.fromEntries(draw.order.map((id, drawIndex) => [id, {
@@ -227,9 +255,9 @@ export function tournamentView(tournament) {
     ...Object.fromEntries(statFields.map(field => [field, 0]))
   }]));
 
-  function tally(match, table) {
+  function tally(match, table, standings = false) {
     const { a, b, result } = match;
-    if (!result) return;
+    if (!result || result.forfeit && !standings) return;
     [a, b].forEach((id, index) => {
       const row = table[id];
       const stats = result[index === 0 ? "left" : "right"];
@@ -238,6 +266,7 @@ export function tournamentView(tournament) {
       row.draws += Number(result.winnerIndex === -1);
       row.legsFor += stats.legs;
       row.legsAgainst += result[index === 0 ? "right" : "left"].legs;
+      if (result.forfeit) return;
       for (const field of statFields) {
         row[field] = field === "highestOut" ? Math.max(row[field], stats[field]) : row[field] + stats[field];
       }
@@ -247,10 +276,10 @@ export function tournamentView(tournament) {
   const groups = Object.entries(draw.groups).map(([name, ids]) => {
     const table = Object.fromEntries(ids.map(id => [id, { ...players[id] }]));
     const matches = groupMatches(name, ids).map(match => ({
-      ...match, ready: true, result: results[match.id]
+      ...match, ready: true, result: results[match.id] ?? forfeitResult(match, withdrawn, settings)
     }));
     matches.forEach(match => {
-      tally(match, table);
+      tally(match, table, true);
       tally(match, players);
     });
     return { name, matches, rows: Object.values(table).sort(compareRows) };
@@ -267,14 +296,9 @@ export function tournamentView(tournament) {
   let projectedQualified = [];
   const groupOrigins = {};
   if (settings.structure === "knockout") {
-    rounds = knockoutRounds(draw.bracketSize ?? settings.capacity ?? bracketSize(draw.order.length), draw.order, results);
+    rounds = knockoutRounds(draw.bracketSize ?? settings.capacity ?? bracketSize(draw.order.length), draw.order, results, "k", [], withdrawn, settings);
   } else if (settings.structure === "combined") {
-    const available = draw.order.length;
-    const reservePlate = settings.playMode === "inPerson" && settings.plate && available >= 6 ? 2 : 0;
-    mainCount = settings.playMode === "inPerson"
-      ? Math.min(settings.qualifiers, available - reservePlate) : settings.qualifiers;
-    const remaining = available - mainCount;
-    plateCount = settings.plate && remaining >= 2 ? Math.min(settings.platePlaces ?? remaining, remaining) : 0;
+    ({ mainCount, plateCount } = qualificationCounts(settings, draw.order.length));
     let mainOrder;
     const savedKnockout = Object.entries(results).filter(([id]) => /^[kp]/.test(id));
     const keepOldPairings = savedKnockout.some(([, result]) => result.pairingVersion !== 1);
@@ -313,18 +337,18 @@ export function tournamentView(tournament) {
       ? { place: slot.place, groupIndex: groups.length, wildcard: index < mainCount }
       : slot);
     const bracket = (count, players, positions, prefix) => {
-      if (keepOldPairings) return knockoutRounds(bracketSize(count), players, results, prefix);
+      if (keepOldPairings) return knockoutRounds(bracketSize(count), players, results, prefix, [], withdrawn, settings);
       const order = crossoverOrder(positions, groups.length);
       const remaining = groupsDone && partial ? players.filter(id => groupOrigins[id].place === cutoff)
         .sort((a, b) => Number(groupOrigins[a].group) - Number(groupOrigins[b].group)) : [];
       const confirmed = groupsDone ? order.map(entry => entry.group == null ? remaining.shift() :
         players.find(id => groupOrigins[id].group === entry.group && groupOrigins[id].place === entry.place)) : null;
       return knockoutRounds(bracketSize(count), confirmed, results,
-        prefix, groupsDone ? [] : order.map(openingSlotLabel));
+        prefix, groupsDone ? [] : order.map(openingSlotLabel), withdrawn, settings);
     };
     rounds = bracket(mainCount, mainOrder, projectedSlots.slice(0, mainCount), "k");
     if (plateCount && settings.platePlaces !== undefined) {
-      plateRounds = knockoutRounds(bracketSize(plateCount), groupsDone ? plateQualified : null, results, "p");
+      plateRounds = knockoutRounds(bracketSize(plateCount), groupsDone ? plateQualified : null, results, "p", [], withdrawn, settings);
     } else if (plateCount) {
       plateRounds = bracket(plateCount, plateQualified, projectedSlots.slice(mainCount), "p");
     }
@@ -334,12 +358,16 @@ export function tournamentView(tournament) {
   knockoutMatches.forEach(match => tally(match, players));
   const winners = rounds.length
     ? [rounds.at(-1)[0].winner].filter(Boolean)
-    : groupsDone ? groups.map(group => group.rows[0].id) : [];
+    : groupsDone ? groups.map(group => group.rows.find(row => !Object.hasOwn(withdrawn, row.id))?.id).filter(Boolean) : [];
   const plateWinner = plateRounds.at(-1)?.[0].winner;
+  const finalResolved = bracket => {
+    const final = bracket.at(-1)?.[0];
+    return !final || final.bye || Boolean(final.result);
+  };
   return {
     groups, groupsDone, groupOrigins, rounds, plateRounds, winners, plateWinner, qualified, projectedQualified, plateQualified, projectedPlateQualified, mainCount, plateCount, players: Object.values(players),
     matches: [...groups.flatMap(group => group.matches), ...knockoutMatches],
-    complete: winners.length > 0 && (!plateRounds.length || Boolean(plateWinner))
+    complete: (rounds.length ? finalResolved(rounds) : groupsDone) && finalResolved(plateRounds)
   };
 }
 

@@ -1,4 +1,4 @@
-import { bracketSize, canMarkInPerson, groupsCanBeRedrawn, countdownLabel, entryCapacity, fixtureSchedule, groupPoints, laterRoundLegs, matchSettings, maxBoards, maxDummyEntrants, playModes, simulateTournamentResults, structures, tournamentStartTime, tournamentView } from "./tournament-engine.mjs";
+import { bracketSize, groupDraw, qualificationCounts, canMarkInPerson, groupsCanBeRedrawn, countdownLabel, entryCapacity, fixtureSchedule, groupPoints, laterRoundLegs, matchSettings, maxBoards, maxDummyEntrants, playModes, simulateTournamentResults, structures, tournamentStartTime, tournamentView } from "./tournament-engine.mjs";
 import { canDeleteTournament, canEditInPersonRoster, canManage, firstKnockoutRoundFinished, editableLegFields, entryName, rosterNameKey, scorerUrl, tournamentActivityTimeout, tournamentError, tournamentStore, tournamentUrl } from "./tournament-store.mjs";
 
 const $ = id => document.getElementById(id);
@@ -293,6 +293,9 @@ function renderRoster(tournament) {
   const combined = tournament.settings.structure === "combined";
   const qualifiers = combined ? tournament.settings.qualifiers : 4;
   const inPerson = tournament.settings.playMode !== "online";
+  const groupCounts = tournament.settings.structure !== "knockout" && entries.length
+    ? Object.values(groupDraw(entries.map(([key]) => key), tournament.settings.groupSize).groups).map(group => group.length) : [];
+  const counts = combined ? qualificationCounts(tournament.settings, entries.length) : null;
   const minimum = inPerson ? 4 : qualifiers + (tournament.settings.plate ? tournament.settings.platePlaces ?? 2 : 0);
   return `${inPerson ? "" : `<section class="tournamentPanel">
     <h2>Entries</h2>
@@ -305,7 +308,14 @@ function renderRoster(tournament) {
     ${joined ? '<p class="tournamentHint">The Matches tab will appear once the draw starts.</p>' : ""}
   </section>`}
   ${manage ? `<section class="tournamentPanel tournamentAdmin">
-    <h2>Start tournament</h2>
+    <div class="tournamentCreateHeading"><h2>Start tournament</h2>
+      <button type="button" class="tournamentEntryButton" data-edit-draw>Settings</button></div>
+    <dl class="tournamentStartSummary">
+      <div><dt>Players joined</dt><dd>${entries.length}</dd></div>
+      ${groupCounts.map((count, index) => `<div><dt>Group ${index + 1}</dt><dd>${count}</dd></div>`).join("")}
+      ${counts ? `<div><dt>Main bracket</dt><dd>${counts.mainCount}</dd></div>
+        <div><dt>Plate</dt><dd>${counts.plateCount}</dd></div>` : ""}
+    </dl>
     ${seed ? `<p class="tournamentHint">Assign ability seeds before starting. Seed 1 is strongest.
       ${tournament.settings.structure === "knockout" ? "Top seeds are spread through the bracket." : "Players of similar ability are grouped together."}
       Equal seeds are drawn randomly.</p>` : ""}
@@ -355,6 +365,7 @@ let photoRequest;
 let openRosterId;
 let rosterNames = [];
 let rosterAliases = new Map();
+let rosterIdentities = new Map();
 let rosterProfiles;
 let rosterDraft;
 let rosterSaving = false;
@@ -365,8 +376,8 @@ function resetRosterDraft() {
   const original = { ...current.entries };
   const originalMarkers = { ...current.markerNames };
   const rows = [
-    ...Object.entries(original).map(([entrantId, name]) => ({ entrantId, name })),
-    ...Object.entries(originalMarkers).map(([entrantId, name]) => ({ entrantId, name, markerOnly: true }))
+    ...Object.entries(original).map(([entrantId, name]) => ({ entrantId, name: fullRosterName(current, entrantId, name) })),
+    ...Object.entries(originalMarkers).map(([entrantId, name]) => ({ entrantId, name: fullRosterName(current, entrantId, name), markerOnly: true }))
   ];
   const minimum = current.status === "open" ? 6 : rows.length + 1;
   while (rows.length < minimum) rows.push({ name: "" });
@@ -391,17 +402,21 @@ function renderRosterEditor() {
         const newPlayer = isNewRosterName(row.name);
         return `<div class="tournamentRosterRow${newPlayer ? " is-new-player" : ""}">
           <div class="tournamentRosterInput">
-            <input id="tournament-entrant-${index}" data-roster-index="${index}" list="tournamentRosterNames"
+            <input id="tournament-entrant-${index}" data-roster-index="${index}" aria-expanded="false" aria-controls="tournament-name-options-${index}"
               aria-label="Player ${index + 1} name" value="${escape(row.name)}" placeholder="Player ${index + 1} name"
               maxlength="100" autocomplete="off" ${locked ? "readonly" : ""}>
+            <div id="tournament-name-options-${index}" class="tournamentNameSuggestions" role="group" aria-label="Matching Monsters" hidden></div>
             <span class="tournamentNewPlayer" ${newPlayer ? "" : "hidden"}>New player</span>
           </div>
           <label class="tournamentMarkerToggle"><input type="checkbox" data-marker-index="${index}"
             ${row.markerOnly || entriesClosed && !locked ? "checked" : ""} ${locked || entriesClosed ? "disabled" : ""}>
             <span>Marker only</span></label>
+          ${live && row.entrantId && Object.hasOwn(rosterDraft.original, row.entrantId) ? (
+            Object.hasOwn(current.withdrawn ?? {}, row.entrantId) ? '<span class="tournamentHint">Withdrawn</span>' :
+              `<button type="button" class="tournamentEntryButton" data-withdraw="${escape(row.entrantId)}">Withdraw</button>`
+          ) : ""}
         </div>`;
       }).join("")}</div>
-      <datalist id="tournamentRosterNames">${rosterNames.map(name => `<option value="${escape(name)}"></option>`).join("")}</datalist>
       ${entriesClosed ? '<p class="tournamentHint">Player entries are closed.</p>' : ""}
       ${current.status === "complete" ? "" : `
         <button type="submit" class="btn btnPrimary tournamentRosterSubmit" ${rosterSaving ? "disabled" : ""}>${rosterSaving ? "Saving players…" : "Save players"}</button>
@@ -412,6 +427,21 @@ function renderRosterEditor() {
   </section>`;
 }
 
+
+function fullRosterName(tournament, uid, name) {
+  return tournament.rosterFullNames?.[uid] || rosterIdentities.get(rosterNameKey(name))?.fullName || name;
+}
+
+function showRosterSuggestions(input) {
+  const list = input.parentElement.querySelector(".tournamentNameSuggestions");
+  const query = rosterNameKey(input.value);
+  const names = query && !input.readOnly ? rosterNames.filter(name =>
+    rosterNameKey(name).includes(query) && rosterNameKey(name) !== query).slice(0, 8) : [];
+  list.innerHTML = names.length ? names.map(name =>
+    `<button type="button" data-roster-option="${escape(name)}">${escape(name)}</button>`).join("") : "";
+  list.hidden = !names.length;
+  input.setAttribute("aria-expanded", String(Boolean(names.length)));
+}
 
 function isNewRosterName(name) {
   return Boolean(name.trim() && rosterNames.length && !rosterAliases.has(rosterNameKey(name)));
@@ -426,17 +456,20 @@ function loadRosterProfiles() {
     }))
   ]).then(([profiles, local, directory]) => {
     const names = new Set([...Object.keys(profiles.value ?? {}), ...Object.keys(local.value ?? {})]);
+    rosterIdentities = new Map(Object.entries({ ...local.value, ...profiles.value }).map(([name, profile]) =>
+      [rosterNameKey(name), { nickname: profile.nickname || "" }]));
     rosterAliases = new Map([...names].map(name => [rosterNameKey(name), name]));
     for (const player of directory.value?.players ?? []) {
       if (!player.fullName || !player.publicName) continue;
       names.add(player.fullName);
       rosterAliases.set(rosterNameKey(player.fullName), player.publicName);
       rosterAliases.set(rosterNameKey(player.publicName), player.publicName);
+      const key = rosterNameKey(player.publicName);
+      rosterIdentities.set(key, { ...rosterIdentities.get(key), fullName: player.fullName });
     }
     rosterNames = [...names].sort((a, b) => a.localeCompare(b));
-    const options = $("tournamentRosterNames");
-    if (options) options.innerHTML = rosterNames.map(name => `<option value="${escape(name)}"></option>`).join("");
-    content.querySelectorAll("[data-roster-index]").forEach(updateRosterNameBadge);
+    if (rosterDraft && !rosterDraft.dirty && tournamentSection === "players" && !rosterSaving) render();
+    if (openRosterId) renderPlayerList(findTournament(openRosterId.id, openRosterId.isTest));
   });
 }
 
@@ -543,10 +576,13 @@ function renderPlayerList(tournament) {
   $("tournamentDialogTitle").textContent = `Players joined (${entries.length})`;
   $("tournamentDialogBody").innerHTML = `<p class="tournamentHint">${escape(tournament.title)}</p>
     ${entries.length ? `<ul class="tournamentPlayerList">${entries.map(([uid, name]) => {
-      const status = statuses.get(uid);
+      const status = Object.hasOwn(tournament.withdrawn ?? {}, uid) ? { label: "Withdrawn", tone: "out" } : statuses.get(uid);
+      const first = fullRosterName(tournament, uid, name).split(/\s+/)[0];
+      const nickname = rosterIdentities.get(rosterNameKey(name))?.nickname;
       return `<li>${avatar(uid, name)}<div class="tournamentRosterIdentity"><strong>${uid.startsWith("profile:")
-          ? `<a href="player-profile.html?name=${encodeURIComponent(name)}">${escape(name)}</a>`
-          : escape(name)}</strong>
+          ? `<a href="player-profile.html?name=${encodeURIComponent(name)}">${escape(first)}</a>`
+          : escape(first)}</strong>
+        ${nickname ? `<span class="tournamentRosterNickname">${escape(nickname)}</span>` : ""}
         ${status ? `<span class="tournamentRosterStatus" data-tone="${status.tone}">${escape(status.label)}</span>` : ""}</div></li>`;
     }).join("")}</ul>` : "<p>No players have joined yet.</p>"}
     ${Object.keys(tournament.markerNames ?? {}).length ? `<h3>Markers</h3><ul class="tournamentPlayerList">${Object.entries(tournament.markerNames).map(([uid, name]) =>
@@ -559,6 +595,7 @@ function showPlayerList(tournament, tournamentId) {
   renderPlayerList(tournament);
   if (!dialog.open) dialog.showModal();
   loadPhotos();
+  void loadRosterProfiles();
 }
 
 playerCount.addEventListener("click", () => {
@@ -577,6 +614,14 @@ function showJoinConfirmation(tournament, tournamentId) {
 }
 
 dialog.addEventListener("close", () => { openRosterId = null; });
+let pointerStartedOnBackdrop = false;
+dialog.addEventListener("pointerdown", event => { pointerStartedOnBackdrop = event.target === dialog; });
+dialog.addEventListener("click", event => {
+  if (event.target !== dialog || !pointerStartedOnBackdrop) return;
+  const bounds = dialog.getBoundingClientRect();
+  if (event.clientX < bounds.left || event.clientX > bounds.right ||
+      event.clientY < bounds.top || event.clientY > bounds.bottom) dialog.close();
+});
 
 let currentView;
 let simulationRun = 0;
@@ -662,6 +707,11 @@ rulesButton.addEventListener("click", () => {
           <input name="boardCount" type="number" min="1" max="${maxBoards}" value="${Number(settings.boardCount ?? 1)}" required></label>` : ""}
         ${groupsCanBeRedrawn(current) ? `<label>Maximum players per group
           <input name="groupSize" type="number" min="3" max="8" value="${settings.groupSize}" required></label>` : ""}
+        ${current.status === "open" && settings.structure === "combined" ? `
+          <label>Main bracket places<input name="qualifiers" type="number" min="4" value="${settings.qualifiers}" required></label>
+          <label class="tournamentCheck"><input name="plate" type="checkbox" ${settings.plate ? "checked" : ""}> Run a Plate</label>
+          <label>Plate places<input name="platePlaces" type="number" min="2" max="512"
+            value="${settings.platePlaces ?? ""}" placeholder="Everyone else"></label>` : ""}
         <label>Match format<select name="gameType">
           <option value="bestOf"${settings.gameType === "bestOf" ? " selected" : ""}>Best of</option>
           <option value="firstTo"${settings.gameType === "firstTo" ? " selected" : ""}>First to</option>
@@ -690,6 +740,7 @@ dialog.addEventListener("submit", async event => {
   if (busy || !canManage(user)) return;
   const changes = Object.fromEntries([...new FormData(event.target)].map(([key, value]) =>
     [key, ["gameType", "firstThrow"].includes(key) ? value : value === "" ? null : Number(value)]));
+  if (event.target.elements.plate) changes.plate = event.target.elements.plate.checked;
   busy = true;
   event.submitter.disabled = true;
   try {
@@ -782,7 +833,7 @@ function renderDraw(tournament, view) {
   const myFixtures = entrant ? fixtures.filter(({ match }) => match.a === myPlayer || match.b === myPlayer) : [];
   const myUpcoming = myFixtures.filter(({ match }) => !match.result);
   const won = entrant && (view.winners.includes(myPlayer) || view.plateWinner === myPlayer);
-  const out = entrant && !won && (view.complete ||
+  const out = entrant && !won && (Object.hasOwn(tournament.withdrawn ?? {}, myPlayer) || view.complete ||
     (qualified.size > 0 && !qualified.has(myPlayer) && !view.plateQualified.includes(myPlayer)) ||
     myFixtures.some(({ match }) => match.roundSize && match.result && match.winner !== myPlayer));
 
@@ -850,7 +901,7 @@ function renderDraw(tournament, view) {
     return `<div class="tournamentMatch">
       ${player(a, result?.left.legs, winner === a && Boolean(a), bracket ? match.openingLabels?.[0] : "")}
       ${player(b, result?.right.legs, winner === b && Boolean(b), bracket ? match.openingLabels?.[1] : "")}
-      ${bye ? '<div class="tournamentMatchMeta">Advances by bye</div>' : ""}
+      ${bye ? '<div class="tournamentMatchMeta">Advances by bye</div>' : bracket && result?.forfeit ? '<div class="tournamentMatchMeta">Forfeit</div>' : ""}
     </div>`;
   }
 
@@ -861,7 +912,7 @@ function renderDraw(tournament, view) {
     const format = result ? result.format : matchSettings(tournament.settings, match);
     const formatLabel = format ? `${format.gameType === "bestOf" ? "Best of" : "First to"} ${Number(format.legsCount)}` : "";
     const actions = scoreLinks(match);
-    const details = [formatLabel, result?.winnerIndex === -1 ? "Draw" : ""].filter(Boolean).join(" · ");
+    const details = [formatLabel, result?.forfeit ? "Forfeit" : result?.winnerIndex === -1 ? "Draw" : ""].filter(Boolean).join(" · ");
     return `<article class="tournamentFixture" data-fixture-status="${status}">
       <div class="tournamentFixtureMeta"><div class="tournamentFixtureStage"><strong>${escape(stage)}</strong>
         ${details ? `<span>${details}</span>` : ""}</div>
@@ -869,7 +920,7 @@ function renderDraw(tournament, view) {
       </div>
       ${matchCard(match)}
       ${actions ? `<div class="tournamentScoringLinks">${actions}</div>` : ""}
-      ${result ? `<details data-section="${match.id}"><summary>Match stats</summary>
+      ${result && !result.forfeit ? `<details data-section="${match.id}"><summary>Match stats</summary>
         ${table("Match statistics", ["Player", ...statHeaders], [[name(a), ...statValues(result.left)], [name(b), ...statValues(result.right)]])}
       </details>` : ""}
     </article>`;
@@ -1051,8 +1102,8 @@ function render() {
     [document.activeElement.selectionStart, document.activeElement.selectionEnd];
   if (editingRoster) void loadRosterProfiles();
   content.innerHTML = (rosterAccess ? `<div class="tournamentTabs tournamentSectionTabs" role="group" aria-label="Tournament sections">
-    <button type="button" data-section-tab="players" aria-pressed="${editingRoster}">Players</button>
-    <button type="button" data-section-tab="tournament" aria-pressed="${!editingRoster}">Tournament</button>
+    <button type="button" data-section-tab="players" aria-pressed="${editingRoster}"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="9" cy="8" r="3"/><path d="M3 20v-2a6 6 0 0 1 12 0v2m0-15a3 3 0 0 1 0 6m2 2a5 5 0 0 1 4 5v2"/></svg>Players</button>
+    <button type="button" data-section-tab="tournament" aria-pressed="${!editingRoster}"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M7 4h10v5a5 5 0 0 1-10 0Zm0 2H4v2a4 4 0 0 0 4 4m9-6h3v2a4 4 0 0 1-4 4m-4 2v6m-4 0h8"/></svg>Tournament</button>
   </div>` : "") + (editingRoster ? renderRosterEditor() : currentView ? renderDraw(tournament, currentView) : renderRoster(current));
   if (selection) {
     const input = $(`tournament-entrant-${activeRosterField}`);
@@ -1160,6 +1211,27 @@ form.addEventListener("submit", async event => {
 });
 
 content.addEventListener("click", event => {
+  if (event.target.closest("[data-edit-draw]")) {
+    rulesButton.click();
+    return;
+  }
+  const choice = event.target.closest("[data-roster-option]");
+  if (choice) {
+    const input = choice.closest(".tournamentRosterInput").querySelector("input");
+    input.value = choice.dataset.rosterOption;
+    input.dispatchEvent(new Event("input", { bubbles: true }));
+    input.focus();
+    return;
+  }
+  const withdrawal = event.target.closest("[data-withdraw]");
+  if (withdrawal && canEditInPersonRoster(current, user)) {
+    const player = withdrawal.dataset.withdraw;
+    if (window.confirm(`Withdraw ${current.entries[player]}? Their remaining games will be forfeited.`)) {
+      action(withdrawal, () => store.withdrawPlayer(id, user, player));
+    }
+    return;
+  }
+
   if (canEditInPersonRoster(current, user)) {
     const section = event.target.closest("[data-section-tab]")?.dataset.sectionTab;
     if (section) {
@@ -1300,10 +1372,41 @@ for (const root of [content, dialog]) {
   }, true);
 }
 
+content.addEventListener("focusin", event => {
+  const input = event.target.closest("[data-roster-index]");
+  if (input) showRosterSuggestions(input);
+});
+content.addEventListener("focusout", event => {
+  const wrap = event.target.closest(".tournamentRosterInput");
+  if (!wrap || wrap.contains(event.relatedTarget)) return;
+  wrap.querySelector(".tournamentNameSuggestions").hidden = true;
+  wrap.querySelector("input").setAttribute("aria-expanded", "false");
+});
+content.addEventListener("keydown", event => {
+  const wrap = event.target.closest(".tournamentRosterInput");
+  const list = wrap?.querySelector(".tournamentNameSuggestions");
+  if (!list || list.hidden) return;
+  const options = [...list.querySelectorAll("button")];
+  const input = wrap.querySelector("input");
+  if (event.key === "Escape") {
+    event.preventDefault();
+    input.focus();
+    list.hidden = true;
+    input.setAttribute("aria-expanded", "false");
+  } else if (event.key === "ArrowDown" || event.key === "ArrowUp") {
+    event.preventDefault();
+    const index = options.indexOf(document.activeElement);
+    const next = index < 0 ? (event.key === "ArrowDown" ? 0 : options.length - 1) :
+      (index + (event.key === "ArrowDown" ? 1 : -1) + options.length) % options.length;
+    options[next]?.focus();
+  }
+});
+
 content.addEventListener("input", event => {
   if (event.target.dataset.rosterIndex !== undefined) {
     rosterDraft.rows[Number(event.target.dataset.rosterIndex)].name = event.target.value;
     updateRosterNameBadge(event.target);
+    showRosterSuggestions(event.target);
     rosterDraft.dirty = true;
   }
   if (event.target.dataset.markerIndex !== undefined) {
@@ -1328,11 +1431,14 @@ content.addEventListener("submit", async event => {
     try {
       await loadRosterProfiles();
       const rows = draft.rows.filter(row => row.name.trim()).map(row => {
-        if (row.entrantId && draft.original[row.entrantId] === row.name) return row;
+        if (row.entrantId && draft.original[row.entrantId] &&
+            fullRosterName(current, row.entrantId, draft.original[row.entrantId]) === row.name) {
+          return { ...row, name: draft.original[row.entrantId], fullName: row.name };
+        }
         const profile = rosterAliases.get(rosterNameKey(row.name));
         const name = profile || row.name;
         const oldName = draft.original[row.entrantId] ?? draft.originalMarkers[row.entrantId];
-        return { name, entrantId: oldName === name ? row.entrantId : undefined,
+        return { name, fullName: rosterIdentities.get(rosterNameKey(name))?.fullName || row.name, entrantId: oldName === name ? row.entrantId : undefined,
           linked: Boolean(profile), markerOnly: row.markerOnly || entriesClosed };
       });
       await store.saveInPersonRoster(id, user, draft.original, draft.originalMarkers, rows);

@@ -433,3 +433,31 @@ test("groups can be resized before scoring and marker-only profiles can chalk", 
   assert.equal(canMarkInPerson({ ...data, markerNames: { "profile:jill%20jones": "Jill Jones" } }, marker, "jill"), true);
   assert.equal(Object.keys(data.entries).length, 8);
 });
+
+test("withdrawals award group legs and points without adding scoring statistics", () => {
+  const data = tournament({ playMode: "inPerson", capacity: null, structure: "groups", groupSize: 4 }, 4);
+  const player = data.draw.order[0];
+  data.withdrawn = { [player]: data.settings };
+  const view = tournamentView(data);
+  const forfeits = view.matches.filter(match => match.result?.forfeit);
+  assert.equal(forfeits.length, 3);
+  assert.deepEqual(forfeits.map(match => [match.result.left.legs, match.result.right.legs]), [[0, 2], [0, 2], [0, 2]]);
+  assert.equal(view.groups[0].rows.find(row => row.id !== player).wins, 1);
+  assert.ok(view.players.every(row => row.played === 0 && row.dartsThrown === 0));
+  assert.equal(view.complete, false);
+  const first = data.draw.order[0];
+  const second = data.draw.order[1];
+  data.withdrawn = { [first]: { settings: data.settings, sequence: 0 }, [second]: { settings: data.settings, sequence: 1 } };
+  assert.deepEqual(tournamentView(data).matches[0].result, view.matches[0].result);
+});
+
+test("knockout withdrawals automatically advance the opponent and settle a final", () => {
+  const data = tournament({ playMode: "inPerson", capacity: null, structure: "knockout" }, 4);
+  data.results = simulateTournamentResults(data, () => 0.5, 2);
+  const final = tournamentView(data).rounds.at(-1)[0];
+  data.withdrawn = { [final.a]: data.settings };
+  const view = tournamentView(data);
+  assert.equal(view.rounds.at(-1)[0].result.forfeit, true);
+  assert.deepEqual(view.winners, [final.b]);
+  assert.equal(view.complete, true);
+});

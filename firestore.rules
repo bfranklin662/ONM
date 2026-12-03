@@ -193,11 +193,25 @@ service cloud.firestore {
         return resource.data.createdBy == request.auth.uid &&
           resource.data.settings.get("playMode", "inPerson") == "inPerson" && after is map &&
           request.resource.data.get("markerNames", {}) is map &&
-          ((resource.data.status == "open" && changed.hasOnly(["entries", "markerNames"])) ||
-           (resource.data.status == "live" && changed.hasOnly(["entries", "draw", "markerNames"]) &&
+          request.resource.data.get("rosterFullNames", {}) is map &&
+          ((resource.data.status == "open" && changed.hasOnly(["entries", "markerNames", "rosterFullNames"])) ||
+           (resource.data.status == "live" && changed.hasOnly(["entries", "draw", "markerNames", "rosterFullNames"]) &&
             after.diff(before).removedKeys().size() == 0 && after.diff(before).changedKeys().size() == 0 &&
             request.resource.data.draw.order.size() - resource.data.draw.order.size() == after.size() - before.size() &&
             request.resource.data.draw.order.hasAll(resource.data.draw.order)));
+      }
+
+      function withdrawTournamentPlayer() {
+        let before = resource.data.get("withdrawn", {});
+        let after = request.resource.data.withdrawn;
+        let added = after.diff(before).addedKeys();
+        let fields = request.resource.data.diff(resource.data).affectedKeys();
+        return resource.data.createdBy == request.auth.uid && resource.data.status == "live" &&
+          after is map && after.diff(before).affectedKeys().size() == 1 && added.size() == 1 &&
+          resource.data.entries.keys().hasAll(added) &&
+          ((request.resource.data.status == "live" && fields.hasOnly(["withdrawn"])) ||
+           (request.resource.data.status == "complete" && request.resource.data.completedAt == request.time &&
+            fields.hasOnly(["withdrawn", "status", "completedAt"])));
       }
 
       function appendResult() {
@@ -229,13 +243,13 @@ service cloud.firestore {
           (fields.hasAny(["groupSize"]) ?
             (settings.structure != "knockout" && settings.groupSize is int && settings.groupSize >= 3 && settings.groupSize <= 8 &&
              resource.data.results.size() == 0 && resource.data.get("activeMatches", {}).size() == 0 &&
-             resource.data.get("matchSessions", {}).size() == 0 &&
+             resource.data.get("matchSessions", {}).size() == 0 && resource.data.get("withdrawn", {}).size() == 0 &&
              (resource.data.status == "open" ? keys.hasOnly(["settings"]) :
                (keys.hasOnly(["settings", "draw"]) && request.resource.data.draw.order == resource.data.draw.order))) :
             keys.hasOnly(["settings"])) &&
           fields
-            .hasOnly(["boardCount", "gameType", "legsCount", "groupLegs", "quarterFinalLegs", "semiFinalLegs", "finalLegs", "firstThrow", "groupSize"]) &&
-          (resource.data.status == "open" || !settings.diff(resource.data.settings).affectedKeys().hasAny(["firstThrow"])) &&
+            .hasOnly(["boardCount", "gameType", "legsCount", "groupLegs", "quarterFinalLegs", "semiFinalLegs", "finalLegs", "firstThrow", "groupSize", "qualifiers", "plate", "platePlaces"]) &&
+          (resource.data.status == "open" || !fields.hasAny(["firstThrow", "qualifiers", "plate", "platePlaces"])) &&
           settings.get("firstThrow", "bull") in ["bull", "coin", "random"] &&
           settings.gameType in ["bestOf", "firstTo"] &&
           (settings.get("playMode", "inPerson") == "online"
@@ -285,7 +299,7 @@ service cloud.firestore {
       allow update: if (tournamentCollection == "tournaments" && activeMember() && ownEntryChange()) ||
         (testTournament() && admin() && ownEntryChange()) ||
         ((tournamentCollection == "tournaments" || testTournament()) && admin() && (
-          tournamentRulesEdit() || inPersonRosterEdit() ||
+          tournamentRulesEdit() || inPersonRosterEdit() || withdrawTournamentPlayer() ||
           (resource.data.status == "live" && resource.data.settings.get("playMode", "inPerson") == "inPerson" &&
             request.resource.data.diff(resource.data).affectedKeys().hasOnly(["activeMatches"]) &&
             request.resource.data.activeMatches is map &&
