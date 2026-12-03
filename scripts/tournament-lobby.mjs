@@ -1,5 +1,5 @@
-import { bracketSize, deferFixture, groupDraw, shuffle, qualificationCounts, canMarkInPerson, groupsCanBeRedrawn, countdownLabel, entryCapacity, fixtureSchedule, groupPoints, laterRoundLegs, matchSettings, maxBoards, maxDummyEntrants, playModes, simulateTournamentResults, structures, tournamentStartTime, tournamentView } from "./tournament-engine.mjs?v=20261203-ready-boards";
-import { canDeleteTournament, canEditInPersonRoster, canManage, firstKnockoutRoundFinished, editableLegFields, entryName, rosterNameKey, scorerUrl, tournamentActivityTimeout, tournamentError, tournamentStore, tournamentUrl } from "./tournament-store.mjs?v=20261203-ready-boards";
+import { bracketSize, deferFixture, groupDraw, shuffle, qualificationCounts, canMarkInPerson, groupsCanBeRedrawn, countdownLabel, entryCapacity, fixtureSchedule, groupPoints, laterRoundLegs, matchSettings, maxBoards, maxDummyEntrants, playModes, simulateTournamentResults, structures, tournamentStartTime, tournamentView } from "./tournament-engine.mjs?v=20261203-fair-fixtures";
+import { canDeleteTournament, canEditInPersonRoster, canManage, firstKnockoutRoundFinished, editableLegFields, entryName, rosterNameKey, scorerUrl, tournamentActivityTimeout, tournamentError, tournamentStore, tournamentUrl } from "./tournament-store.mjs?v=20261203-fair-fixtures";
 
 const $ = id => document.getElementById(id);
 const params = new URLSearchParams(location.search);
@@ -925,7 +925,8 @@ function renderDraw(tournament, view) {
   const standingsName = uid => isYou(uid) ? `<strong class="tournamentOwnStanding">${name(uid)}</strong>` : name(uid);
   const myFixtures = entrant ? fixtures.filter(({ match }) => match.a === myPlayer || match.b === myPlayer) : [];
   const fixturePriority = { "in-play": 0, ready: 1, invited: 2, queued: 3 };
-  const byReadiness = (a, b) => fixturePriority[fixtureStatus(a)] - fixturePriority[fixtureStatus(b)];
+  const byReadiness = (a, b) => fixturePriority[fixtureStatus(a)] - fixturePriority[fixtureStatus(b)] ||
+    (a.queueRank ?? Infinity) - (b.queueRank ?? Infinity);
   const myUpcoming = myFixtures.filter(({ match }) => !match.result).sort(byReadiness);
   const won = entrant && (view.winners.includes(myPlayer) || view.plateWinner === myPlayer);
   const out = entrant && !won && (Object.hasOwn(tournament.withdrawn ?? {}, myPlayer) || view.complete ||

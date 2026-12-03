@@ -465,7 +465,17 @@ export function fixtureSchedule(view, settings) {
   const occupiedBoards = new Set(active.map(fixture => fixture.board));
   const occupiedPlayers = new Set(active.flatMap(({ match }) => [match.a, match.b]));
   const ready = new Map(active.map(fixture => [fixture.match.id, fixture.board]));
-  const pending = fixtures.filter(({ match }) => !match.result && match.ready && !ready.has(match.id));
+  const played = new Map(view.groups.flatMap(group => group.rows.map(row => [row.id, row.played])));
+  const experience = ({ match }) => [played.get(match.a) ?? 0, played.get(match.b) ?? 0];
+  const pending = fixtures.filter(({ match }) => !match.result && match.ready && !ready.has(match.id))
+    .sort((a, b) => {
+      const order = a.phase - b.phase || deferOrder(a) - deferOrder(b);
+      if (order || a.phase !== 0 || deferOrder(a)) return order;
+      const left = experience(a);
+      const right = experience(b);
+      return Math.max(...left) - Math.max(...right) || Math.min(...left) - Math.min(...right);
+    });
+  const queueRank = new Map(pending.map(({ match }, index) => [match.id, index]));
   const eligible = ({ match }) => !ready.has(match.id) && !occupiedPlayers.has(match.a) && !occupiedPlayers.has(match.b);
   function reserve({ match }, board) {
     ready.set(match.id, board);
@@ -474,7 +484,17 @@ export function fixtureSchedule(view, settings) {
     occupiedPlayers.add(match.b);
   }
   for (const fixture of pending) {
-    if (eligible(fixture) && !occupiedBoards.has(fixture.board)) reserve(fixture, fixture.board);
+    if (!eligible(fixture)) continue;
+    if (!occupiedBoards.has(fixture.board)) {
+      reserve(fixture, fixture.board);
+    } else if (fixture.phase === 0 && !priority(fixture)) {
+      // Offer a fair pairing any idle board before progressing to a less even pairing.
+      for (let board = 1; board <= boardCount; board++) {
+        if (occupiedBoards.has(board)) continue;
+        reserve(fixture, board);
+        break;
+      }
+    }
   }
   // A fixture may use an idle board when its assigned board is busy.
   for (let board = 1; board <= boardCount; board++) {
@@ -509,9 +529,9 @@ export function fixtureSchedule(view, settings) {
   return fixtures.map(fixture => {
     const { match, board } = fixture;
     if (match.result) return fixture;
-    if (ready.has(match.id)) return { ...fixture, board: ready.get(match.id), available: true, waitingFor: null };
+    if (ready.has(match.id)) return { ...fixture, board: ready.get(match.id), queueRank: queueRank.get(match.id), available: true, waitingFor: null };
     const waitingFor = !match.ready ? "players" : occupiedBoards.has(board) ? "board" : "previous match";
-    return { ...fixture, available: false, waitingFor };
+    return { ...fixture, queueRank: queueRank.get(match.id), available: false, waitingFor };
   });
 }
 

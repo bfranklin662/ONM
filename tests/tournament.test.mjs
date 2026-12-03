@@ -523,3 +523,16 @@ test("six round-robin players can start on three boards and skipping advances th
   assert.equal(after.at(-1).match.id, first.match.id);
   assert.equal(deferFixture({ ...view, matchSessions: { [first.match.id]: {} } }, data.settings, first.match.id), null);
 });
+
+test("group fixtures prioritise players with fewer completed matches on the next free board", () => {
+  const data = tournament({ playMode: "inPerson", capacity: null, structure: "groups",
+    singleGroup: true, groupSize: null, boardCount: 1 }, 6);
+  const schedule = () => fixtureSchedule(tournamentView(data), data.settings);
+  const first = schedule().find(item => item.available).match;
+  finish(data, first);
+  const second = schedule().find(item => item.available).match;
+  assert.equal([second.a, second.b].some(id => id === first.a || id === first.b), false);
+  finish(data, second);
+  const third = schedule().find(item => item.available).match;
+  assert.equal([third.a, third.b].some(id => [first.a, first.b, second.a, second.b].includes(id)), false);
+});
