@@ -4874,3 +4874,27 @@ body.casualMode #matchModeSwitch {
   font-size: .62rem;
   vertical-align: middle;
 }
+
+.tournamentLoadingStatus:has(.tournamentLoadingSpinner:not([hidden])) {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 12px;
+  min-height: 84px;
+  color: #d8eddf;
+}
+.tournamentLoadingStatus p { margin-block: 0 12px; }
+.tournamentLoadingStatus:has(.tournamentLoadingSpinner:not([hidden])) p { margin: 0; }
+.tournamentLoadingSpinner {
+  flex: 0 0 26px;
+  width: 26px;
+  height: 26px;
+  border: 3px solid #466757;
+  border-top-color: #a6efbb;
+  border-radius: 50%;
+  animation: spin .8s linear infinite;
+}
+.tournamentLoadingSpinner[hidden] { display: none; }
+@media (prefers-reduced-motion: reduce) {
+  .tournamentLoadingSpinner { animation: none; }
+}

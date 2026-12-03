@@ -53,8 +53,11 @@ function escape(value) {
   })[character]);
 }
 
-function message(value) {
-  $("tournamentMessage").textContent = value;
+function message(value, loading = false) {
+  const status = $("tournamentMessage");
+  status.querySelector("[aria-hidden]").hidden = !loading;
+  $("tournamentMessageText").textContent = value;
+  status.hidden = !value;
 }
 
 let settingsToastTimeout;
@@ -1654,7 +1657,7 @@ async function initialise() {
       lobby = [];
       loaded = false;
       render();
-      message("Loading test tournaments…");
+      message("Loading test tournaments…", true);
     }
     try {
       const profile = account ? await window.ONMFirebase.loadOwnUser() : null;

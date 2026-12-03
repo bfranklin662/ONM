@@ -8,7 +8,7 @@
 
   <link rel="stylesheet" href="styles/header.css">
   <link rel="stylesheet" href="styles/buttons.css">
-  <link rel="stylesheet" href="styles/dart-scorer.css">
+  <link rel="stylesheet" href="styles/dart-scorer.css?v=20261203-tournament-spinner">
   <link rel="stylesheet" href="styles/profile.css?v=20261014-admin-link">
   <link rel="stylesheet" href="styles/games.css?v=20261110-tournament">
   <link rel="stylesheet" href="/styles/site-theme.css?v=20261028-avatar-fill">
@@ -99,7 +99,10 @@
         <span id="tournamentLiveBadge" class="tournamentLobbyBadge tournamentLiveBadge" hidden>Live</span>
       </div>
     </header>
-    <p id="tournamentMessage" class="tournamentMessage" role="status">Loading tournaments…</p>
+    <div id="tournamentMessage" class="tournamentMessage tournamentLoadingStatus" role="status">
+      <span class="tournamentLoadingSpinner" aria-hidden="true"></span>
+      <span id="tournamentMessageText">Loading tournament…</span>
+    </div>
     <div id="tournamentSettingsToast" class="tournamentSettingsToast" role="status"></div>
 
     <section id="tournamentSetup" class="tournamentPanel" hidden>
@@ -246,7 +249,7 @@
   <script src="scripts/session.js?v=20261028-avatar-fill"></script>
   <script src="scripts/profile.js?v=20261117-trophy"></script>
   <script type="module" defer src="scripts/firebase-live.js"></script>
-  <script type="module" src="scripts/tournament-lobby.mjs?v=20261203-tournament-results"></script>
+  <script type="module" src="scripts/tournament-lobby.mjs?v=20261203-tournament-spinner"></script>
 
   <script>
     function toggleSidebar() {

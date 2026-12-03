@@ -3260,7 +3260,6 @@ els.confirmBullThrowBtn.addEventListener("click", async () => {
   els.bullWinnerText.textContent = `${playerName(winner)} throws first`;
   launchDeciderFireworks(winner === 0 ? els.bullPlayerOneBox : els.bullPlayerTwoBox);
 
-  playDartCallout(winner === 0 ? "you-throw.mp3" : "oppo-throw.mp3");
   playDartCallout("game-on.mp3");
 
   setTimeout(() => {
@@ -3316,7 +3315,7 @@ function animateCoinToss(winner, onLand) {
   }, coinTossDuration);
 }
 
-function startAfterCoinCallout(firstThrowCall, start) {
+function startAfterCoinCallout(start) {
   let transitioned = false;
   const startOnce = () => {
     if (transitioned || els.coinDeciderView.classList.contains("hidden")) return;
@@ -3324,11 +3323,8 @@ function startAfterCoinCallout(firstThrowCall, start) {
     clearTimeout(deciderStartTimer);
     start();
   };
-  playDartCallout(firstThrowCall);
-  deciderStartTimer = setTimeout(() => {
-    deciderStartTimer = setTimeout(startOnce, 1800);
-    playDartCallout("game-on.mp3", null, startOnce, startOnce);
-  }, 1000);
+  deciderStartTimer = setTimeout(startOnce, 1800);
+  playDartCallout("game-on.mp3", null, startOnce, startOnce);
 }
 
 function openCoinDecider() {
@@ -3373,7 +3369,7 @@ function runCoinToss() {
     els.coinWinnerText.textContent =
       `${playerName(winner)} throws first`;
     launchDeciderFireworks(winner === 0 ? els.coinPlayerOneBox : els.coinPlayerTwoBox);
-    startAfterCoinCallout(winner === 0 ? "you-throw.mp3" : "oppo-throw.mp3", () => setStartingPlayer(winner));
+    startAfterCoinCallout(() => setStartingPlayer(winner));
   });
 }
 
@@ -7219,8 +7215,7 @@ function openOnlineCoinDecider(match) {
 
     els.coinResultText.textContent = "Coin toss complete";
     els.coinWinnerText.textContent = `${winnerIndex === 0 ? match.hostName : match.guestName} throws first`;
-    const localIndex = onlineRole === "host" ? 0 : 1;
-    startAfterCoinCallout(winnerIndex === localIndex ? "you-throw.mp3" : "oppo-throw.mp3", () => {
+    startAfterCoinCallout(() => {
       if (onlineRole === "host") void startOnlinePlaying(winnerIndex, match.matchId);
     });
   });
@@ -9132,6 +9127,7 @@ async function initialiseTournamentMatch() {
   const notice = document.getElementById("tournamentScorerNotice");
   const link = notice.querySelector("a");
   const status = notice.querySelector("p");
+  const spinner = notice.querySelector(".tournamentLoadingSpinner");
   notice.classList.remove("hidden");
   try {
     const id = params.get("tournament");
@@ -9156,6 +9152,7 @@ async function initialiseTournamentMatch() {
     const draftKey = tournamentDraftKey(user.uid, id, matchId, testMode);
     const draft = mode === "chalk" && canManage(user) ? readTournamentDraft(draftKey) : null;
     const session = await store.scoring(id, "open", { matchId, mode, ...(draft ? { draft } : {}) });
+    spinner.hidden = true;
     const entrants = session.players;
     tournamentMatch = {
       store, id, matchId, entrants, engine, settings: session.settings, back, session, notice, draftKey,
@@ -9189,6 +9186,7 @@ async function initialiseTournamentMatch() {
       if (tournamentMatch.session.status === "invited") location.replace(back);
     });
   } catch (error) {
+    spinner.hidden = true;
     status.textContent = error.message || "Could not load the tournament match.";
   }
 }
