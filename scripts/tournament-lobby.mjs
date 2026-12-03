@@ -461,14 +461,24 @@ function renderRosterEditor() {
 
 
 function fullRosterName(tournament, uid, name) {
-  return tournament.rosterFullNames?.[uid] || rosterIdentities.get(rosterNameKey(name))?.fullName || name;
+  return rosterIdentities.get(rosterNameKey(name))?.fullName || tournament.rosterFullNames?.[uid] || name;
 }
 
 function showRosterSuggestions(input) {
   const list = input.parentElement.querySelector(".tournamentNameSuggestions");
   const query = rosterNameKey(input.value);
-  const names = query && !input.readOnly ? rosterNames.filter(name =>
-    rosterNameKey(name).includes(query) && rosterNameKey(name) !== query).slice(0, 8) : [];
+  const currentRow = Number(input.dataset.rosterIndex);
+  const selected = new Set(rosterDraft.rows.flatMap((row, index) => {
+    if (index === currentRow || !row.name.trim()) return [];
+    const key = rosterNameKey(row.name);
+    return [rosterNameKey(rosterAliases.get(key) ?? key)];
+  }));
+  const names = query && !input.readOnly ? rosterNames.filter(name => {
+    const key = rosterNameKey(name);
+    const publicKey = rosterNameKey(rosterAliases.get(key) ?? key);
+    return key !== query && !selected.has(publicKey) &&
+      (key.includes(query) || publicKey.includes(query));
+  }).slice(0, 8) : [];
   list.innerHTML = names.length ? names.map(name =>
     `<button type="button" data-roster-option="${escape(name)}">${escape(name)}</button>`).join("") : "";
   list.hidden = !names.length;
@@ -487,19 +497,25 @@ function loadRosterProfiles() {
       action: "getMatchPlayerDirectory", userId: account.userId, email: account.email
     }))
   ]).then(([profiles, local, directory]) => {
-    const names = new Set([...Object.keys(profiles.value ?? {}), ...Object.keys(local.value ?? {})]);
+    const names = new Map();
+    const publicNames = new Set([...Object.keys(profiles.value ?? {}), ...Object.keys(local.value ?? {})]);
     rosterIdentities = new Map(Object.entries({ ...local.value, ...profiles.value }).map(([name, profile]) =>
       [rosterNameKey(name), { nickname: profile.nickname || "" }]));
-    rosterAliases = new Map([...names].map(name => [rosterNameKey(name), name]));
+    rosterAliases = new Map([...publicNames].map(name => [rosterNameKey(name), name]));
     for (const player of directory.value?.players ?? []) {
       if (!player.fullName || !player.publicName) continue;
-      names.add(player.fullName);
+      const surname = player.fullName.trim().split(/\s+/).at(-1);
+      if (!/\s/.test(player.fullName.trim()) || (surname.match(/\p{L}/gu)?.length ?? 0) < 2) continue;
+      names.set(player.playerKey || rosterNameKey(player.publicName), player.fullName);
+      for (const alias of player.aliases ?? []) rosterAliases.set(rosterNameKey(alias), player.publicName);
       rosterAliases.set(rosterNameKey(player.fullName), player.publicName);
       rosterAliases.set(rosterNameKey(player.publicName), player.publicName);
       const key = rosterNameKey(player.publicName);
       rosterIdentities.set(key, { ...rosterIdentities.get(key), fullName: player.fullName });
     }
-    rosterNames = [...names].sort((a, b) => a.localeCompare(b));
+    rosterNames = [...names.values()].sort((a, b) => a.localeCompare(b));
+    const focused = document.activeElement;
+    if (focused?.matches("[data-roster-index]")) showRosterSuggestions(focused);
     if (rosterDraft && !rosterDraft.dirty && tournamentSection === "players" && !rosterSaving) render();
     if (openRosterId) renderPlayerList(findTournament(openRosterId.id, openRosterId.isTest));
   });
