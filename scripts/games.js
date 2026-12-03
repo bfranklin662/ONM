@@ -23,24 +23,33 @@ if(window.ONMLiveDarts)initGamesPage();else window.addEventListener("onmLiveDart
 async function showLiveTournament() {
   const banner = document.querySelector("[data-live-tournament]");
   if (!banner || !window.ONMFirebase) return;
+  const tile = banner.closest("a");
+  const action = tile.querySelector(".gameTileAction");
+  const lobbyAction = action.textContent;
+  const reset = () => {
+    banner.hidden = true;
+    tile.href = "tournament.html";
+    if (action.textContent !== lobbyAction) action.textContent = lobbyAction;
+  };
   const title = banner.querySelector("[data-live-tournament-title]");
   try {
     const { tournamentStore, tournamentUrl } = await import("./tournament-store.mjs?v=20261203-board-queues");
     const store = await tournamentStore();
     store.watchLive(tournaments => {
       if (!tournaments.length) {
-        banner.hidden = true;
+        reset();
         return;
       }
       const name = tournaments.length === 1
         ? tournaments[0].title || "Tournament in progress"
         : `${tournaments.length} tournaments in progress`;
-      banner.href = tournamentUrl(tournaments.length === 1 ? tournaments[0].id : undefined);
+      tile.href = tournamentUrl(tournaments.length === 1 ? tournaments[0].id : undefined);
       if (title.textContent !== name) title.textContent = name;
+      if (action.textContent !== "View →") action.textContent = "View →";
       banner.hidden = false;
-    }, () => { banner.hidden = true; });
+    }, reset);
   } catch {
-    banner.hidden = true;
+    reset();
   }
 }
 void showLiveTournament();

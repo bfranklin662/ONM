@@ -326,16 +326,11 @@ body:not(.homePage)::before {
   .playGameList .gameTileAction::after { content: "→"; font-size: 20px; }
 }
 
-.liveTournamentStatus:has(.liveTournamentBanner[hidden]) { display: none; }
 .liveTournamentBanner {
-  display: flex; align-items: center; gap: 10px; min-height: 48px;
-  margin-block: 8px 16px; padding: 8px 12px; border-radius: 12px;
-  border: 1px solid #4f8b70; background: #15382b; color: #effbf3;
-  text-decoration: none;
+  display: flex; align-items: center; gap: 6px; min-width: 0; color: #effbf3;
 }
 .liveTournamentBanner[hidden] { display: none; }
-.liveTournamentBanner:is(:hover, :focus-visible) { background: #1e4b39; color: #fff; }
-.liveTournamentBanner strong { min-width: 0; overflow-wrap: anywhere; }
+.liveTournamentBanner strong { min-width: 0; font-size: .8rem; overflow-wrap: anywhere; }
 .liveTournamentBadge {
   display: inline-flex; align-items: center; gap: 5px; flex: none;
   padding: 3px 8px; border-radius: 999px; background: #28664c; color: #e7fff0;
@@ -344,4 +339,3 @@ body:not(.homePage)::before {
 .liveTournamentBadge::before {
   content: ""; width: 6px; height: 6px; border-radius: 50%; background: #87f4af;
 }
-.liveTournamentAction { flex: none; margin-inline-start: auto; font-weight: 750; white-space: nowrap; }

@@ -10,7 +10,7 @@
   <link rel="stylesheet" href="styles/buttons.css">
   <link rel="stylesheet" href="styles/dart-scorer.css">
   <link rel="stylesheet" href="styles/profile.css?v=20261014-admin-link">
-  <link rel="stylesheet" href="styles/games.css?v=20261203-live-tournament">
+  <link rel="stylesheet" href="styles/games.css?v=20261203-live-tournament-tile">
   <link rel="stylesheet" href="/styles/site-theme.css?v=20261028-avatar-fill">
   <!-- Shared Monsters branding: browser, home screen and link previews. -->
   <link rel="icon" type="image/png" sizes="32x32" href="/graphics/icons/favicon-32.png?v=20261104-brand">
@@ -80,14 +80,6 @@
       </div>
     </div>
 
-    <div class="liveTournamentStatus" aria-live="polite">
-      <a class="liveTournamentBanner" data-live-tournament href="tournament.html" hidden>
-        <span class="liveTournamentBadge">Live</span>
-        <strong data-live-tournament-title></strong>
-        <span class="liveTournamentAction">View <span aria-hidden="true">→</span></span>
-      </a>
-    </div>
-
     <section class="scorerSetupCard playGameList" aria-label="Games">
       <div class="setupGrid">
 
@@ -137,6 +129,10 @@
           </div>
           <div class="gameTileBody">
             <h2>Tournament</h2>
+            <span class="liveTournamentBanner" data-live-tournament aria-live="polite" hidden>
+              <span class="liveTournamentBadge">Live</span>
+              <strong data-live-tournament-title></strong>
+            </span>
             <p class="gameTileKicker">Groups · Knockouts · Live standings</p>
             <p>Join the draw, follow the bracket and see how every player scores.</p>
           </div>
@@ -180,7 +176,7 @@
   <script src="scripts/profile.js?v=20261111-tournament-scoring"></script>
   <script type="module" defer src="scripts/firebase-live.js"></script>
   <script defer src="scripts/monster-bot-data.js?v=20261027-trophy-backfill"></script>
-  <script defer src="scripts/games.js?v=20261203-live-tournament"></script>
+  <script defer src="scripts/games.js?v=20261203-live-tournament-tile"></script>
 
   <script>
     function toggleSidebar() {
