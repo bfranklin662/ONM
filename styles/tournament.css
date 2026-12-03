@@ -508,3 +508,25 @@ html.tournamentPage {
 
 .tournamentHeroKicker { display: flex; flex-wrap: wrap; align-items: center; gap: 4px; }
 .tournamentHeroKicker svg { width: 17px; height: 17px; fill: none; stroke: currentColor; stroke-width: 1.6; stroke-linecap: round; stroke-linejoin: round; }
+
+.tournamentRosterForm {
+  display: grid;
+  gap: 8px;
+  padding: 12px;
+  margin-bottom: 14px;
+  border: 1px solid #416d53;
+  border-radius: 12px;
+  background: #10271e;
+}
+.tournamentRosterFields { display: flex; flex-wrap: wrap; gap: 8px; }
+.tournamentRosterFields input {
+  flex: 1 1 180px;
+  min-width: 0;
+  padding: 10px;
+  border: 1px solid #50765e;
+  border-radius: 8px;
+  background: #0d1e17;
+  color: #eef9f1;
+}
+.tournamentRosterForm p { margin: 0; }
+.tournamentRosterForm [role="status"]:empty { display: none; }

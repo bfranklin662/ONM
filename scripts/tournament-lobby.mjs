@@ -1,5 +1,5 @@
 import { bracketSize, countdownLabel, entryCapacity, fixtureSchedule, groupPoints, laterRoundLegs, matchSettings, maxBoards, maxDummyEntrants, playModes, simulateTournamentResults, structures, tournamentStartTime, tournamentView } from "./tournament-engine.mjs";
-import { canDeleteTournament, canManage, editableLegFields, entryName, scorerUrl, tournamentActivityTimeout, tournamentError, tournamentStore, tournamentUrl } from "./tournament-store.mjs";
+import { canDeleteTournament, canManage, editableLegFields, entryName, rosterNameKey, scorerUrl, tournamentActivityTimeout, tournamentError, tournamentStore, tournamentUrl } from "./tournament-store.mjs";
 
 const $ = id => document.getElementById(id);
 const params = new URLSearchParams(location.search);
@@ -166,8 +166,16 @@ function entrantCount(tournament) {
   return capacity === null ? String(count) : `${count}/${capacity}`;
 }
 
+function myEntrantId(tournament) {
+  if (user?.status !== "Active") return null;
+  if (Object.hasOwn(tournament.entries, user.uid)) return user.uid;
+  const name = user.linkedPlayerName;
+  const key = name && `profile:${encodeURIComponent(rosterNameKey(name))}`;
+  return key && Object.hasOwn(tournament.entries, key) ? key : null;
+}
+
 function hasJoined(tournament) {
-  return user?.status === "Active" && Object.hasOwn(tournament.entries, user.uid);
+  return Boolean(myEntrantId(tournament));
 }
 
 function entryControls(tournament) {
@@ -179,12 +187,14 @@ function entryControls(tournament) {
   const entriesOpen = tournament.status === "open";
   const marking = user && tournament.markers?.[user.uid];
   const profileStatus = marking ? "Marker" : entriesOpen ? status : tournament.status === "live" ? "Playing" : "Played";
-  const entrantName = !id && user ? tournament.entries[user.uid] || entryName(user) : "";
-  const markerAction = user?.status === "Active" && !joined && tournament.status !== "complete" &&
+  const entrantName = !id && user ? (joined ? tournament.entries[myEntrantId(tournament)] : entryName(user)) : "";
+  const markerAction = user?.status === "Active" && !Object.hasOwn(tournament.entries, user.uid) && tournament.status !== "complete" &&
     tournament.settings.playMode !== "online" ? `<button type="button" class="tournamentEntryButton tournamentEntryView"
       data-action="${marking ? "leave-marker" : "marker"}" ${busy ? "disabled" : ""}>${marking ? "Leave marker role" : "Join as marker"}</button>` : "";
   let action = "";
-  if (entriesOpen && !marking && (!joined || id)) {
+  if (tournament.settings.playMode !== "online" && !user && tournament.status !== "complete") {
+    action = `<a class="tournamentEntryButton tournamentEntryView" href="auth.html?redirect=${encodeURIComponent(url)}">Sign in to mark</a>`;
+  } else if (entriesOpen && !marking && (!joined || id) && (tournament.settings.playMode === "online" || myEntrantId(tournament) === user?.uid && joined)) {
     if (user?.status === "Active") {
       action = `<button type="button" class="tournamentEntryButton ${joined ? "tournamentEntryLeave" : "tournamentEntryJoin"}" data-action="${joined ? "leave" : "join"}"
         ${busy || (full && !joined) ? "disabled" : ""}>${joined ? "Leave tournament" : full ? "Tournament full" : "Join tournament"}</button>`;
@@ -273,7 +283,8 @@ function renderRoster(tournament) {
     <h2>Entries</h2>
     <p>${settingsLabel(tournament.settings)}</p>
     ${tournament.settings.playMode === "online" ? "" : `<p>Boards available · ${Number(tournament.settings.boardCount ?? 1)}</p>`}
-    <p>${testMode ? "Join with your own account to test the player view alongside the dummy entrants." : "Each player joins using their own site account."}</p>
+    <p>${tournament.settings.playMode === "online" ? "Each player joins using their own site account." : "Players can enter by name. Sign in to mark matches in the app."}</p>
+    ${manage && tournament.settings.playMode !== "online" ? '<button class="tournamentEntryButton tournamentEntryJoin" type="button" data-players>Add players</button>' : ""}
     ${combined ? `<p>${qualifiers} qualify for a ${bracketSize(qualifiers)}-player main bracket.
       ${tournament.settings.plate ? "The remaining players enter the Plate." : ""}</p>` : ""}
     ${entryControls(tournament)}
@@ -328,6 +339,21 @@ let selectedMatches = "fixtures";
 let photos = {};
 let photoRequest;
 let openRosterId;
+let rosterNames = [];
+let rosterProfiles;
+let rosterFeedback = "";
+let rosterSaving = false;
+
+function loadRosterProfiles() {
+  rosterProfiles ??= Promise.allSettled([
+    window.PlayerData.fetchPublicPlayerProfiles(),
+    fetch("data/player-profile.json").then(response => response.json())
+  ]).then(sources => {
+    rosterNames = [...new Set(sources.flatMap(source => Object.keys(source.value ?? {})))]
+      .sort((a, b) => a.localeCompare(b));
+    if (openRosterId) renderPlayerList(findTournament(openRosterId.id, openRosterId.isTest));
+  });
+}
 
 function loadPhotos() {
   const playerData = window.PlayerData;
@@ -421,22 +447,74 @@ function renderPlayerList(tournament) {
     ? { ...tournament, results: { ...tournament.results, ...simulatedResults } }
     : tournament;
   const statuses = tournament.status === "open" ? new Map() : rosterStatuses(tournamentView(preview));
+  const input = $("tournamentRosterName");
+  const draftName = input?.value ?? "";
+  const hadFocus = input && document.activeElement === input;
+  const canAdd = canManage(user) && tournament.settings.playMode !== "online" && tournament.status !== "complete";
   dialog.classList.remove("tournamentNoticeDialog");
   $("tournamentDialogTitle").textContent = `Players joined (${entries.length})`;
   $("tournamentDialogBody").innerHTML = `<p class="tournamentHint">${escape(tournament.title)}</p>
+    ${canAdd ? `<form id="tournamentRosterForm" class="tournamentRosterForm">
+      <label for="tournamentRosterName">Player name</label>
+      <div class="tournamentRosterFields">
+        <input id="tournamentRosterName" name="player" list="tournamentRosterNames" value="${escape(draftName)}" placeholder="First name and surname" maxlength="100" required>
+        <datalist id="tournamentRosterNames">${rosterNames.map(name => `<option value="${escape(name)}"></option>`).join("")}</datalist>
+        <button class="tournamentEntryButton tournamentEntryJoin" type="submit" ${rosterSaving ? "disabled" : ""}>Add player</button>
+      </div>
+      <p class="tournamentHint">Choose an existing profile or type a new player’s name.</p>
+      <p id="tournamentRosterFeedback" role="status">${escape(rosterFeedback)}</p>
+    </form>` : ""}
     ${entries.length ? `<ul class="tournamentPlayerList">${entries.map(([uid, name]) => {
       const status = statuses.get(uid);
-      return `<li>${avatar(uid, name)}<div class="tournamentRosterIdentity"><strong>${escape(name)}</strong>
+      return `<li>${avatar(uid, name)}<div class="tournamentRosterIdentity"><strong>${uid.startsWith("profile:")
+          ? `<a href="player-profile.html?name=${encodeURIComponent(name)}">${escape(name)}</a>`
+          : escape(name)}</strong>
         ${status ? `<span class="tournamentRosterStatus" data-tone="${status.tone}">${escape(status.label)}</span>` : ""}</div></li>`;
     }).join("")}</ul>` : "<p>No players have joined yet.</p>"}`;
+  if (hadFocus) $("tournamentRosterName")?.focus({ preventScroll: true });
 }
 
 function showPlayerList(tournament, tournamentId) {
-  openRosterId = { id: tournamentId, isTest: tournament.isTest };
+  rosterFeedback = "";
+  openRosterId = { id: tournamentId, isTest: tournament.isTest ?? testMode };
   renderPlayerList(tournament);
   if (!dialog.open) dialog.showModal();
   loadPhotos();
+  if (canManage(user) && tournament.settings.playMode !== "online") loadRosterProfiles();
 }
+
+dialog.addEventListener("submit", async event => {
+  if (event.target.id !== "tournamentRosterForm") return;
+  event.preventDefault();
+  if (rosterSaving || !openRosterId) return;
+  rosterSaving = true;
+  const roster = openRosterId;
+  const form = event.target;
+  const input = form.elements.player;
+  const name = input.value.trim();
+  const button = form.querySelector("button");
+  button.disabled = true;
+  try {
+    await rosterProfiles;
+    const existing = rosterNames.find(candidate => rosterNameKey(candidate) === rosterNameKey(name));
+    const rosterStore = roster.isTest && !testMode ? testStore : store;
+    await rosterStore.addInPersonPlayer(roster.id, user, existing || name, Boolean(existing));
+    if (openRosterId !== roster) return;
+    rosterFeedback = `${existing || name} added.`;
+    const currentInput = $("tournamentRosterName");
+    if (currentInput?.value.trim() === name) currentInput.value = "";
+    currentInput?.focus();
+  } catch (error) {
+    if (openRosterId !== roster) return;
+    rosterFeedback = tournamentError(error);
+  } finally {
+    rosterSaving = false;
+    const activeButton = $("tournamentRosterForm")?.querySelector("button");
+    if (activeButton) activeButton.disabled = false;
+    const feedback = $("tournamentRosterFeedback");
+    if (openRosterId === roster && feedback) feedback.textContent = rosterFeedback;
+  }
+});
 
 playerCount.addEventListener("click", () => {
   if (current && id) showPlayerList(current, id);
@@ -461,7 +539,7 @@ const shownOutcomes = new Set();
 
 function showTournamentOutcome() {
   if (!current || !currentView || !hasJoined(current) || document.querySelector("dialog[open]")) return;
-  const uid = user.uid;
+  const uid = myEntrantId(current);
   const view = currentView;
   const outcomes = [];
   if (view.groups.length && view.groupsDone) {
@@ -652,13 +730,14 @@ function renderDraw(tournament, view) {
   const inPerson = tournament.settings.playMode !== "online";
   const slot = uid => uid === null ? "Bye" : uid === undefined ? "TBD" : name(uid);
   const entrant = hasJoined(tournament);
-  const isYou = uid => entrant && user.uid === uid;
-  const myFixtures = entrant ? fixtures.filter(({ match }) => match.a === user.uid || match.b === user.uid) : [];
+  const myPlayer = myEntrantId(tournament);
+  const isYou = uid => entrant && myPlayer === uid;
+  const myFixtures = entrant ? fixtures.filter(({ match }) => match.a === myPlayer || match.b === myPlayer) : [];
   const myUpcoming = myFixtures.filter(({ match }) => !match.result);
-  const won = entrant && (view.winners.includes(user.uid) || view.plateWinner === user.uid);
+  const won = entrant && (view.winners.includes(myPlayer) || view.plateWinner === myPlayer);
   const out = entrant && !won && (view.complete ||
-    (qualified.size > 0 && !qualified.has(user.uid) && !view.plateRounds.length) ||
-    myFixtures.some(({ match }) => match.roundSize && match.result && match.winner !== user.uid));
+    (qualified.size > 0 && !qualified.has(myPlayer) && !view.plateRounds.length) ||
+    myFixtures.some(({ match }) => match.roundSize && match.result && match.winner !== myPlayer));
 
   function fixtureStatus({ match, available }) {
     if (match.result) return "complete";
@@ -710,7 +789,7 @@ function renderDraw(tournament, view) {
       return "";
     }
     if (!byMatch.get(match.id)?.available) return "";
-    const shared = participant && ![match.a, match.b].some(uid => /^dummy-\d+$/.test(uid));
+    const shared = participant && ![match.a, match.b].some(uid => /^(dummy-\d+$|profile:|guest:)/.test(uid));
     const chalk = inPerson && (manage || entrant || tournament.markers?.[user.uid]);
     return [
       shared ? link("shared", inPerson ? "Score on both phones" : "Invite opponent") : "",
@@ -822,12 +901,12 @@ function renderDraw(tournament, view) {
       <p class="tournamentKicker">Online tournament</p><strong>Starts in <span data-start-countdown>${Number.isFinite(remaining) ? countdownLabel(remaining) : "…"}</span></strong>
     </div></section>` : ""}
     ${entrant ? `<section class="tournamentPlayerSummary" aria-label="Your tournament status">
-      <div class="tournamentPlayerSummaryHeading">${avatar(user.uid, tournament.entries[user.uid])}<strong>${name(user.uid)}</strong>
+      <div class="tournamentPlayerSummaryHeading">${avatar(myPlayer, tournament.entries[myPlayer])}<strong>${name(myPlayer)}</strong>
         <span class="tournamentPlayerState${out ? " tournamentPlayerOut" : ""}">${won ? "Winner" : out ? "Out" : "Alive"}</span></div>
       ${myUpcoming.length ? `<h2>My upcoming matches</h2>
         <ol class="tournamentPersonalFixtures">${myUpcoming.map((fixture, index) => {
           const { match, board, stage } = fixture;
-          const opponent = match.a === user.uid ? match.b : match.a;
+          const opponent = match.a === myPlayer ? match.b : match.a;
           const status = fixtureStatus(fixture);
           const position = queuePositions.get(match.id);
           const actions = scoreLinks(match);
@@ -848,7 +927,7 @@ function renderDraw(tournament, view) {
       ${simulatedResults ? '<button type="button" class="tournamentEntryButton" data-simulation="undo">Clear last result</button><button type="button" class="tournamentEntryButton" data-simulation="clear">Clear simulated results</button>' : ""}
       <p class="tournamentHint">${simulatedResults ? `${Object.keys(simulatedResults).length} simulated in this preview.` : "Preview results for every entrant, including yourself. Nothing is saved."}</p>
     </div>` : ""}
-    ${inPerson && user?.status === "Active" && !entrant && !view.complete ? `<div class="tournamentMarkerAction">
+    ${inPerson && user?.status === "Active" && !Object.hasOwn(tournament.entries, user.uid) && !view.complete ? `<div class="tournamentMarkerAction">
       <button type="button" class="tournamentEntryButton tournamentEntryView" data-action="${tournament.markers?.[user.uid] ? "leave-marker" : "marker"}">
         ${tournament.markers?.[user.uid] ? "Leave marker role" : "Join as marker"}
       </button></div>` : ""}

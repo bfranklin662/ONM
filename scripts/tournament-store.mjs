@@ -1,4 +1,4 @@
-import { entryCapacity, fixtureSchedule, makeDraw, makeResult, matchSettings, maxDummyEntrants, tournamentStartTime, tournamentView, validateSettings } from "./tournament-engine.mjs";
+import { bracketSize, entryCapacity, fixtureSchedule, makeDraw, makeResult, matchSettings, maxDummyEntrants, tournamentStartTime, tournamentView, validateSettings } from "./tournament-engine.mjs";
 
 export const editableLegFields = ["groupLegs", "quarterFinalLegs", "semiFinalLegs", "finalLegs"];
 export const tournamentActivityTimeout = 90_000;
@@ -13,6 +13,53 @@ export function canDeleteTournament(tournament, user) {
 
 export function entryName(user) {
   return user.linkedPlayerName || user.firstName;
+}
+
+export function rosterNameKey(name) {
+  return name.trim().replace(/\s+/g, " ").normalize("NFKC").toLocaleLowerCase("en-GB");
+}
+
+export function addInPersonEntrant(tournament, entrantId, name) {
+  if (tournament.settings.playMode === "online" || !["open", "live"].includes(tournament.status)) {
+    throw new Error("Players can only be added to an open or live in-person tournament.");
+  }
+  name = name.trim().replace(/\s+/g, " ");
+  if (!name || name.length > 100) throw new Error("Enter a player name up to 100 characters.");
+  if (Object.hasOwn(tournament.entries, entrantId) ||
+      Object.values(tournament.entries).some(entry => rosterNameKey(entry) === rosterNameKey(name))) {
+    throw new Error("This player is already in the tournament.");
+  }
+  const entries = { ...tournament.entries, [entrantId]: name };
+  if (tournament.status === "open") return { entries };
+
+  const { draw, settings, results = {}, activeMatches = {}, matchSessions = {} } = tournament;
+  const protectedIds = new Set([...Object.keys(results), ...Object.keys(activeMatches), ...Object.keys(matchSessions)]);
+  const nextDraw = { ...draw, order: [...draw.order, entrantId] };
+  if (settings.structure === "knockout") {
+    if (draw.order.length >= draw.bracketSize) {
+      if (protectedIds.size) throw new Error("There is no spare knockout slot. The bracket cannot grow once scoring has started.");
+      nextDraw.bracketSize = bracketSize(nextDraw.order.length);
+    }
+  } else {
+    if ([...protectedIds].some(id => !id.startsWith("g"))) {
+      throw new Error("Late entries close when knockout scoring starts.");
+    }
+    const [[group, players]] = Object.entries(draw.groups).sort((a, b) => a[1].length - b[1].length);
+    nextDraw.groups = { ...draw.groups, [group]: [...players, entrantId] };
+  }
+  if (settings.structure === "knockout" && protectedIds.size) {
+    const before = tournamentView(tournament);
+    const after = tournamentView({ ...tournament, entries, draw: nextDraw });
+    const nextMatches = new Map(after.matches.map(match => [match.id, match]));
+    for (const match of before.matches) {
+      if (!protectedIds.has(match.id)) continue;
+      const next = nextMatches.get(match.id);
+      if (!next || next.a !== match.a || next.b !== match.b) {
+        throw new Error("The spare slot would change a match that has already started.");
+      }
+    }
+  }
+  return { entries, draw: nextDraw };
 }
 
 export function tournamentUrl(id, testMode = false, tab) {
@@ -142,6 +189,11 @@ export async function tournamentStore(testMode = false) {
         }
         return { entries };
       });
+    },
+    addInPersonPlayer(id, user, name, linked) {
+      if (!canManage(user)) throw new Error("Only an administrator can add players.");
+      const entrantId = linked ? `profile:${encodeURIComponent(rosterNameKey(name))}` : `guest:${crypto.randomUUID()}`;
+      return update(id, tournament => addInPersonEntrant(tournament, entrantId, name));
     },
     start(id, seeds) {
       return update(id, tournament => {

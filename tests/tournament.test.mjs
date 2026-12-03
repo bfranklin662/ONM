@@ -3,7 +3,7 @@ import assert from "node:assert/strict";
 import {
   countdownLabel, fixtureSchedule, groupPoints, makeDraw, makeResult, matchOutcome, matchSettings, simulateTournamentResults, tournamentStartTime, tournamentView, validateSettings, validDoubleInVisit, doubleInCheckout, statFields
 } from "../scripts/tournament-engine.mjs";
-import { scorerUrl, tournamentStore, tournamentUrl } from "../scripts/tournament-store.mjs";
+import { addInPersonEntrant, scorerUrl, tournamentStore, tournamentUrl } from "../scripts/tournament-store.mjs";
 import { pendingStarts } from "../scripts/tournament-notifications.mjs";
 
 const settings = {
@@ -362,4 +362,29 @@ test("dummy entrants and completed test results stay in the private tournament c
   await privateStore.deleteTournament(id, admin);
   await assert.rejects(privateStore.load(id), /not found/);
   assert.equal((await publicStore.load(id)).title, "Public");
+});
+
+test("late group entries append fixtures without changing any existing pairings", () => {
+  const data = tournament({ playMode: "inPerson", capacity: null, structure: "groups" }, 8);
+  const before = tournamentView(data);
+  const change = addInPersonEntrant(data, "guest:new", "New Player");
+  const after = tournamentView({ ...data, ...change });
+  assert.equal(change.entries["guest:new"], "New Player");
+  assert.equal(after.matches.filter(match => match.b === "guest:new").length, 4);
+  const previous = new Map(before.matches.map(match => [match.id, [match.a, match.b]]));
+  for (const match of after.matches.filter(match => previous.has(match.id))) {
+    assert.deepEqual([match.a, match.b], previous.get(match.id));
+  }
+  assert.throws(() => addInPersonEntrant({ ...data, matchSessions: { "k1-1": {} } }, "guest:new", "New Player"), /knockout scoring/);
+});
+
+test("knockout late entries can fill a bye but cannot change a match in play", () => {
+  const data = tournament({ playMode: "inPerson", capacity: null, structure: "knockout" }, 5);
+  const change = addInPersonEntrant(data, "guest:new", "New Player");
+  const before = tournamentView(data);
+  const after = tournamentView({ ...data, ...change });
+  const affected = before.matches.find(match => match.bye && after.matches.find(next => next.id === match.id && next.ready));
+  assert.ok(affected);
+  assert.throws(() => addInPersonEntrant({ ...data, matchSessions: { [affected.id]: {} } }, "guest:new", "New Player"), /already started/);
+  assert.throws(() => addInPersonEntrant(data, "guest:duplicate", " P1 "), /already in/);
 });
