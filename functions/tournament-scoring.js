@@ -48,7 +48,7 @@ function createTournamentScoring({ db, timestamp, fail }) {
       }
       const players = [match.a, match.b];
       const participant = players.includes(uid);
-      const canChalk = !online && (admin || Object.hasOwn(tournament.entries, uid) || tournament.markers?.[uid] === true);
+      const canChalk = engine.canMarkInPerson(tournament, user, uid);
       function publish(updated) {
         tx.set(sessionRef, updated);
         tx.update(ref, { matchSessions: { ...tournament.matchSessions, [matchId]: {

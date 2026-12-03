@@ -1,4 +1,4 @@
-import { bracketSize, countdownLabel, entryCapacity, fixtureSchedule, groupPoints, laterRoundLegs, matchSettings, maxBoards, maxDummyEntrants, playModes, simulateTournamentResults, structures, tournamentStartTime, tournamentView } from "./tournament-engine.mjs";
+import { bracketSize, canMarkInPerson, groupsCanBeRedrawn, countdownLabel, entryCapacity, fixtureSchedule, groupPoints, laterRoundLegs, matchSettings, maxBoards, maxDummyEntrants, playModes, simulateTournamentResults, structures, tournamentStartTime, tournamentView } from "./tournament-engine.mjs";
 import { canDeleteTournament, canEditInPersonRoster, canManage, firstKnockoutRoundFinished, editableLegFields, entryName, rosterNameKey, scorerUrl, tournamentActivityTimeout, tournamentError, tournamentStore, tournamentUrl } from "./tournament-store.mjs";
 
 const $ = id => document.getElementById(id);
@@ -203,14 +203,11 @@ function entryControls(tournament) {
   const url = tournamentUrl(tournament.id ?? id, tournament.isTest ?? testMode);
   const status = joined ? "Joined" : "Not joined";
   const entriesOpen = tournament.status === "open";
-  const marking = user && tournament.markers?.[user.uid];
+  const marking = user && (tournament.markers?.[user.uid] || Object.hasOwn(tournament.markerNames ?? {}, `profile:${encodeURIComponent(rosterNameKey(user.linkedPlayerName || ""))}`));
   const profileStatus = marking ? "Marker" : entriesOpen ? status : tournament.status === "live" ? "Playing" : "Played";
   const entrantName = !id && user ? (joined ? tournament.entries[myEntrantId(tournament)] : entryName(user)) : "";
-  const markerAction = user?.status === "Active" && !Object.hasOwn(tournament.entries, user.uid) && tournament.status !== "complete" &&
-    tournament.settings.playMode !== "online" ? `<button type="button" class="tournamentEntryButton tournamentEntryView"
-      data-action="${marking ? "leave-marker" : "marker"}" ${busy ? "disabled" : ""}>${marking ? "Leave marker role" : "Join as marker"}</button>` : "";
   let action = "";
-  if (tournament.settings.playMode !== "online" && !user && tournament.status !== "complete") {
+  if (id && tournament.settings.playMode !== "online" && !user && tournament.status !== "complete") {
     action = `<a class="tournamentEntryButton tournamentEntryView" href="auth.html?redirect=${encodeURIComponent(url)}">Sign in to mark</a>`;
   } else if (entriesOpen && !marking && (!joined || id) && (tournament.settings.playMode === "online" || myEntrantId(tournament) === user?.uid && joined)) {
     if (user?.status === "Active") {
@@ -234,7 +231,6 @@ function entryControls(tournament) {
     </div>` : ""}
     <div class="tournamentEntryLinks">
       ${action}
-      ${markerAction}
       ${tournament.id && !id ? `<a class="tournamentEntryButton tournamentEntryView tournamentLobbyView" href="${url}" aria-label="View ${escape(tournament.title)}">View <span aria-hidden="true">→</span></a>` : ""}
     </div>
   </div>`;
@@ -296,9 +292,10 @@ function renderRoster(tournament) {
   const seed = manage && tournament.settings.drawMode === "ability";
   const combined = tournament.settings.structure === "combined";
   const qualifiers = combined ? tournament.settings.qualifiers : 4;
-  const minimum = qualifiers + (tournament.settings.plate ? tournament.settings.platePlaces ?? 2 : 0);
-  return `<section class="tournamentPanel">
-    <h2>${tournament.settings.playMode === "online" ? "Entries" : "Tournament setup"}</h2>
+  const inPerson = tournament.settings.playMode !== "online";
+  const minimum = inPerson ? 4 : qualifiers + (tournament.settings.plate ? tournament.settings.platePlaces ?? 2 : 0);
+  return `${inPerson ? "" : `<section class="tournamentPanel">
+    <h2>Entries</h2>
     <p>${settingsLabel(tournament.settings)}</p>
     ${tournament.settings.playMode === "online" ? "" : `<p>Boards available · ${Number(tournament.settings.boardCount ?? 1)}</p>`}
     <p>${tournament.settings.playMode === "online" ? "Each player joins using their own site account." : "Players can enter by name. Sign in to mark matches in the app."}</p>
@@ -306,7 +303,7 @@ function renderRoster(tournament) {
       ${plateDescription(tournament.settings)}</p>` : ""}
     ${entryControls(tournament)}
     ${joined ? '<p class="tournamentHint">The Matches tab will appear once the draw starts.</p>' : ""}
-  </section>
+  </section>`}
   ${manage ? `<section class="tournamentPanel tournamentAdmin">
     <h2>Start tournament</h2>
     ${seed ? `<p class="tournamentHint">Assign ability seeds before starting. Seed 1 is strongest.
@@ -357,6 +354,7 @@ let photos = {};
 let photoRequest;
 let openRosterId;
 let rosterNames = [];
+let rosterAliases = new Map();
 let rosterProfiles;
 let rosterDraft;
 let rosterSaving = false;
@@ -365,16 +363,21 @@ let tournamentSection = params.get("tab") === "players" ? "players" : "tournamen
 
 function resetRosterDraft() {
   const original = { ...current.entries };
-  const rows = Object.entries(original).map(([entrantId, name]) => ({ entrantId, name }));
-  while (rows.length < (current.status === "open" ? 6 : Object.keys(original).length + 1)) rows.push({ name: "" });
-  rosterDraft = { original, rows, dirty: false };
+  const originalMarkers = { ...current.markerNames };
+  const rows = [
+    ...Object.entries(original).map(([entrantId, name]) => ({ entrantId, name })),
+    ...Object.entries(originalMarkers).map(([entrantId, name]) => ({ entrantId, name, markerOnly: true }))
+  ];
+  const minimum = current.status === "open" ? 6 : rows.length + 1;
+  while (rows.length < minimum) rows.push({ name: "" });
+  rosterDraft = { original, originalMarkers, rows, dirty: false };
 }
 
 function renderRosterEditor() {
   const live = current.status === "live";
-  const closed = current.status === "complete" || firstKnockoutRoundFinished(current);
+  const entriesClosed = current.status === "complete" || firstKnockoutRoundFinished(current);
   if (!rosterDraft?.dirty && !rosterSaving) resetRosterDraft();
-  const editable = !closed && !rosterSaving;
+  const editable = current.status !== "complete" && !rosterSaving;
   return `<section class="tournamentPanel tournamentRosterEditor">
     <form id="tournamentRosterForm">
       <div class="tournamentCreateHeading"><h2>Enter players</h2>
@@ -383,37 +386,65 @@ function renderRosterEditor() {
           <button type="button" class="tournamentEntryButton" data-roster-minus aria-label="Remove last editable row">−</button>
         </div>` : ""}
       </div>
-      <div class="tournamentRosterGrid">${rosterDraft.rows.map((row, index) => `
-        <div class="tournamentRosterRow">
-          <label for="tournament-entrant-${index}">Player ${index + 1}</label>
+      <div class="tournamentRosterGrid">${rosterDraft.rows.map((row, index) => {
+        const locked = !editable || live && Object.hasOwn(rosterDraft.original, row.entrantId ?? "");
+        const newPlayer = isNewRosterName(row.name);
+        return `<div class="tournamentRosterRow${newPlayer ? " is-new-player" : ""}">
           <div class="tournamentRosterInput">
             <input id="tournament-entrant-${index}" data-roster-index="${index}" list="tournamentRosterNames"
-              value="${escape(row.name)}" placeholder="Player name" maxlength="100"
-              ${!editable || live && row.entrantId ? "readonly" : ""}>
-            ${editable && !(live && row.entrantId) ? `<button type="button" class="tournamentEntryButton" data-roster-remove="${index}" aria-label="Remove player ${index + 1}">×</button>` : ""}
+              aria-label="Player ${index + 1} name" value="${escape(row.name)}" placeholder="Player ${index + 1} name"
+              maxlength="100" autocomplete="off" ${locked ? "readonly" : ""}>
+            <span class="tournamentNewPlayer" ${newPlayer ? "" : "hidden"}>New player</span>
           </div>
-        </div>`).join("")}</div>
+          <label class="tournamentMarkerToggle"><input type="checkbox" data-marker-index="${index}"
+            ${row.markerOnly || entriesClosed && !locked ? "checked" : ""} ${locked || entriesClosed ? "disabled" : ""}>
+            <span>Marker only</span></label>
+        </div>`;
+      }).join("")}</div>
       <datalist id="tournamentRosterNames">${rosterNames.map(name => `<option value="${escape(name)}"></option>`).join("")}</datalist>
-      ${closed ? '<p class="tournamentHint">Late entries are closed.</p>' : `
-        <button type="submit" class="btn btnPrimary" ${rosterSaving ? "disabled" : ""}>${rosterSaving ? "Saving players…" : "Save players"}</button>
+      ${entriesClosed ? '<p class="tournamentHint">Player entries are closed.</p>' : ""}
+      ${current.status === "complete" ? "" : `
+        <button type="submit" class="btn btnPrimary tournamentRosterSubmit" ${rosterSaving ? "disabled" : ""}>${rosterSaving ? "Saving players…" : "Save players"}</button>
         ${rosterDraft.dirty && !rosterSaving ? '<button type="button" class="tournamentEntryButton" data-roster-reset>Discard edits</button>' : ""}
-        <p class="tournamentHint">Choose an existing profile or type a new player’s name. Empty fields are ignored.</p>`}
+        <p class="tournamentHint">Start typing a Monster’s name to find their profile. Use Marker only for anyone who won’t play.</p>`}
       <p id="tournamentRosterFeedback" role="status">${escape(rosterFeedback)}</p>
     </form>
   </section>`;
 }
 
 
+function isNewRosterName(name) {
+  return Boolean(name.trim() && rosterNames.length && !rosterAliases.has(rosterNameKey(name)));
+}
+
 function loadRosterProfiles() {
   rosterProfiles ??= Promise.allSettled([
     window.PlayerData.fetchPublicPlayerProfiles(),
-    fetch("data/player-profile.json").then(response => response.json())
-  ]).then(sources => {
-    rosterNames = [...new Set(sources.flatMap(source => Object.keys(source.value ?? {})))]
-      .sort((a, b) => a.localeCompare(b));
+    fetch("data/player-profile.json").then(response => response.json()),
+    window.ONMFirebase.currentFirebaseUser().then(account => account && window.ONMFirebase.post({
+      action: "getMatchPlayerDirectory", userId: account.userId, email: account.email
+    }))
+  ]).then(([profiles, local, directory]) => {
+    const names = new Set([...Object.keys(profiles.value ?? {}), ...Object.keys(local.value ?? {})]);
+    rosterAliases = new Map([...names].map(name => [rosterNameKey(name), name]));
+    for (const player of directory.value?.players ?? []) {
+      if (!player.fullName || !player.publicName) continue;
+      names.add(player.fullName);
+      rosterAliases.set(rosterNameKey(player.fullName), player.publicName);
+      rosterAliases.set(rosterNameKey(player.publicName), player.publicName);
+    }
+    rosterNames = [...names].sort((a, b) => a.localeCompare(b));
     const options = $("tournamentRosterNames");
     if (options) options.innerHTML = rosterNames.map(name => `<option value="${escape(name)}"></option>`).join("");
+    content.querySelectorAll("[data-roster-index]").forEach(updateRosterNameBadge);
   });
+}
+
+function updateRosterNameBadge(input) {
+  const row = input.closest(".tournamentRosterRow");
+  const isNew = isNewRosterName(input.value);
+  row.classList.toggle("is-new-player", isNew);
+  row.querySelector(".tournamentNewPlayer").hidden = !isNew;
 }
 
 function loadPhotos() {
@@ -517,7 +548,9 @@ function renderPlayerList(tournament) {
           ? `<a href="player-profile.html?name=${encodeURIComponent(name)}">${escape(name)}</a>`
           : escape(name)}</strong>
         ${status ? `<span class="tournamentRosterStatus" data-tone="${status.tone}">${escape(status.label)}</span>` : ""}</div></li>`;
-    }).join("")}</ul>` : "<p>No players have joined yet.</p>"}`;
+    }).join("")}</ul>` : "<p>No players have joined yet.</p>"}
+    ${Object.keys(tournament.markerNames ?? {}).length ? `<h3>Markers</h3><ul class="tournamentPlayerList">${Object.entries(tournament.markerNames).map(([uid, name]) =>
+      `<li>${avatar(uid, name)}<strong>${escape(name)}</strong></li>`).join("")}</ul>` : ""}`;
 }
 
 function showPlayerList(tournament, tournamentId) {
@@ -627,6 +660,8 @@ rulesButton.addEventListener("click", () => {
       <div class="tournamentFields tournamentRuleFields">
         ${settings.playMode !== "online" ? `<label>Number of boards
           <input name="boardCount" type="number" min="1" max="${maxBoards}" value="${Number(settings.boardCount ?? 1)}" required></label>` : ""}
+        ${groupsCanBeRedrawn(current) ? `<label>Maximum players per group
+          <input name="groupSize" type="number" min="3" max="8" value="${settings.groupSize}" required></label>` : ""}
         <label>Match format<select name="gameType">
           <option value="bestOf"${settings.gameType === "bestOf" ? " selected" : ""}>Best of</option>
           <option value="firstTo"${settings.gameType === "firstTo" ? " selected" : ""}>First to</option>
@@ -802,7 +837,7 @@ function renderDraw(tournament, view) {
     }
     if (!byMatch.get(match.id)?.available) return "";
     const shared = participant && ![match.a, match.b].some(uid => /^(dummy-\d+$|profile:|guest:)/.test(uid));
-    const chalk = inPerson && (manage || entrant || tournament.markers?.[user.uid]);
+    const chalk = canMarkInPerson(tournament, user, user.uid);
     return [
       shared ? link("shared", inPerson ? "Score on both phones" : "Invite opponent") : "",
       chalk ? link("chalk", participant ? "Score for both" : "Mark match") : ""
@@ -852,7 +887,7 @@ function renderDraw(tournament, view) {
   if (tab === "bracket") {
     const plate = selectedBracket === "plate" && view.plateRounds.length > 0;
     const rounds = plate ? view.plateRounds : view.rounds;
-    const mainEntrants = tournament.settings.qualifiers ?? view.players.length;
+    const mainEntrants = view.mainCount;
     const entrantTotal = plate ? view.plateCount : mainEntrants;
     panel = `${view.plateRounds.length ? `<div class="tournamentTabs tournamentBracketSwitch" role="group" aria-label="Select bracket">
         <button type="button" data-bracket="main" aria-pressed="${!plate}"><svg viewBox="0 0 24 24" aria-hidden="true">${tabIcons.bracket}</svg><span>Main tournament</span></button>
@@ -864,7 +899,7 @@ function renderDraw(tournament, view) {
     const advancing = qualified.size ? qualified : projected;
     const plateAdvancing = new Set(qualified.size ? view.plateQualified : view.projectedPlateQualified);
     const showPlate = plateAdvancing.size > 0;
-    const mainPlaces = tournament.settings.qualifiers;
+    const mainPlaces = view.mainCount;
     const path = uid => advancing.has(uid) ? "Main" : plateAdvancing.has(uid) ? "Plate" : "";
     panel = `<div class="tournamentSectionHeading">
       ${view.rounds.length ? `<p class="tournamentQualificationCounts"><span class="tournamentProgressMain">${Number(mainPlaces)} to Main</span>
@@ -939,10 +974,8 @@ function renderDraw(tournament, view) {
       ${simulatedResults ? '<button type="button" class="tournamentEntryButton" data-simulation="undo">Clear last result</button><button type="button" class="tournamentEntryButton" data-simulation="clear">Clear simulated results</button>' : ""}
       <p class="tournamentHint">${simulatedResults ? `${Object.keys(simulatedResults).length} simulated in this preview.` : "Preview results for every entrant, including yourself. Nothing is saved."}</p>
     </div>` : ""}
-    ${inPerson && user?.status === "Active" && !Object.hasOwn(tournament.entries, user.uid) && !view.complete ? `<div class="tournamentMarkerAction">
-      <button type="button" class="tournamentEntryButton tournamentEntryView" data-action="${tournament.markers?.[user.uid] ? "leave-marker" : "marker"}">
-        ${tournament.markers?.[user.uid] ? "Leave marker role" : "Join as marker"}
-      </button></div>` : ""}
+    ${inPerson && !user && !view.complete ? `<a class="tournamentEntryButton tournamentEntryView tournamentMarkerAction"
+      href="auth.html?redirect=${encodeURIComponent(tournamentUrl(id, testMode))}">Sign in to mark</a>` : ""}
     <div class="tournamentTabs" role="tablist" aria-label="Tournament views">
       ${tabs.map(key => `<button id="tournament-tab-${key}" type="button" role="tab" data-tab="${key}"
         aria-selected="${tab === key}" aria-controls="tournamentView" tabindex="${tab === key ? 0 : -1}">
@@ -1151,7 +1184,7 @@ content.addEventListener("click", event => {
         if (add) rows.push({ name: "" });
         else {
           const index = remove ? Number(remove.dataset.rosterRemove) :
-            rows.findLastIndex(row => current.status === "open" || !row.entrantId);
+            rows.findLastIndex(row => current.status === "open" || !row.entrantId || row.markerOnly);
           if (index >= 0) rows.splice(index, 1);
         }
         rosterDraft.dirty = true;
@@ -1167,7 +1200,7 @@ content.addEventListener("click", event => {
     const { settings } = current;
     $("tournamentDialogTitle").textContent = "Group qualification";
     $("tournamentDialogBody").innerHTML = `<p>Players are ranked within each group by points, then leg difference, then three-dart average.</p>
-      ${settings.structure === "combined" ? `<p>The main tournament takes ${Number(settings.qualifiers)} players. Higher group positions are taken first.
+      ${settings.structure === "combined" ? `<p>The main tournament takes ${Number(currentView?.mainCount ?? settings.qualifiers)} players. Higher group positions are taken first.
         If there are more players at the cutoff position than spaces, those spaces go to the players with the best points per match, then leg difference per match, then average.
         Depending on the draw, some third-place finishers can qualify.</p>
         <p>Lighter green rows mark main-tournament places.${settings.plate ? " The dotted line separates those places from the Plate." : ""} Positions shown during play are provisional.</p>`
@@ -1270,6 +1303,11 @@ for (const root of [content, dialog]) {
 content.addEventListener("input", event => {
   if (event.target.dataset.rosterIndex !== undefined) {
     rosterDraft.rows[Number(event.target.dataset.rosterIndex)].name = event.target.value;
+    updateRosterNameBadge(event.target);
+    rosterDraft.dirty = true;
+  }
+  if (event.target.dataset.markerIndex !== undefined) {
+    rosterDraft.rows[Number(event.target.dataset.markerIndex)].markerOnly = event.target.checked;
     rosterDraft.dirty = true;
   }
   if (event.target.form?.id === "tournamentDrawForm") seedInputs.set(event.target.name, event.target.value);
@@ -1281,9 +1319,9 @@ content.addEventListener("submit", async event => {
     if (rosterSaving || !canEditInPersonRoster(current, user)) return;
     const draft = rosterDraft;
     const live = current.status === "live";
-    const additions = draft.rows.filter(row => !row.entrantId && row.name.trim()).length;
-    if (live && !additions) return;
-    if (live && !window.confirm(`Add ${additions} late ${additions === 1 ? "player" : "players"} and update the tournament fixtures?`)) return;
+    const entriesClosed = firstKnockoutRoundFinished(current);
+    const additions = draft.rows.filter(row => !Object.hasOwn(draft.original, row.entrantId ?? "") && !row.markerOnly && !entriesClosed && row.name.trim()).length;
+    if (live && additions && !window.confirm(`Add ${additions} late ${additions === 1 ? "player" : "players"} and update the tournament fixtures?`)) return;
     rosterSaving = true;
     rosterFeedback = "";
     render();
@@ -1291,10 +1329,13 @@ content.addEventListener("submit", async event => {
       await loadRosterProfiles();
       const rows = draft.rows.filter(row => row.name.trim()).map(row => {
         if (row.entrantId && draft.original[row.entrantId] === row.name) return row;
-        const profile = rosterNames.find(name => rosterNameKey(name) === rosterNameKey(row.name));
-        return { name: profile || row.name, linked: Boolean(profile) };
+        const profile = rosterAliases.get(rosterNameKey(row.name));
+        const name = profile || row.name;
+        const oldName = draft.original[row.entrantId] ?? draft.originalMarkers[row.entrantId];
+        return { name, entrantId: oldName === name ? row.entrantId : undefined,
+          linked: Boolean(profile), markerOnly: row.markerOnly || entriesClosed };
       });
-      await store.saveInPersonRoster(id, user, draft.original, rows);
+      await store.saveInPersonRoster(id, user, draft.original, draft.originalMarkers, rows);
       rosterDraft.dirty = false;
       rosterFeedback = "Players saved.";
     } catch (error) {

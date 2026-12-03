@@ -511,16 +511,44 @@ html.tournamentPage {
 
 .tournamentSectionTabs { margin-bottom: 12px; }
 .tournamentRosterEditor h2 { margin: 0; }
-.tournamentRosterGrid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 12px; margin: 14px 0; }
-.tournamentRosterActions, .tournamentRosterInput { display: flex; align-items: center; gap: 6px; }
-.tournamentRosterInput input { flex: 1; width: 0; }
-.tournamentRosterActions button, .tournamentRosterInput button {
-  min-width: 40px; min-height: 40px; padding: 0; font-size: 1.15rem;
+.tournamentRosterEditor { padding: 11px; background: #12241c; border-radius: 16px; }
+.tournamentRosterGrid { display: grid; gap: 10px; margin: 12px 0; }
+.tournamentRosterActions { display: flex; align-items: center; gap: 8px; }
+.tournamentRosterActions .tournamentEntryButton {
+  width: 38px; min-height: 38px; padding: 0; border-radius: 11px;
+  background: #101e18; font-size: 1.15rem;
 }
+.tournamentRosterRow { display: flex; align-items: center; gap: 8px; }
+.tournamentRosterInput { position: relative; flex: 1; min-width: 0; }
+.tournamentRosterInput input {
+  min-height: 54px; padding: 10px 14px; border-radius: 13px;
+  background: #0e1d17; border: 1px solid #2d4036; color: #f0f6f2;
+}
+.tournamentRosterInput input::placeholder { color: #88939d; }
+.tournamentRosterRow.is-new-player input { padding-right: 86px; border-color: #ffd740; background: #292a18; }
+.tournamentNewPlayer {
+  position: absolute; right: 8px; top: 50%; transform: translateY(-50%);
+  border-radius: 999px; padding: 4px 7px; background: #ffd740; color: #17140a;
+  font-size: .68rem; font-weight: 900; pointer-events: none;
+}
+.tournament .tournamentMarkerToggle {
+  display: flex; flex-direction: column; align-items: center; justify-content: center;
+  gap: 3px; flex: 0 0 60px; color: #b8c9bf; font-size: .67rem;
+}
+.tournament .tournamentMarkerToggle input {
+  appearance: none; display: grid; align-items: center; width: 32px; height: 18px;
+  min-height: 18px; padding: 2px; margin: 0; border-radius: 999px;
+  border: 1px solid #567265; background: #263b31; cursor: pointer;
+}
+.tournamentMarkerToggle input::before {
+  content: ""; width: 12px; height: 12px; border-radius: 50%; background: #c2d4c8;
+}
+.tournament .tournamentMarkerToggle input:checked { background: #ffd740; border-color: #ffd740; }
+.tournamentMarkerToggle input:checked::before { justify-self: end; background: #17140a; }
+.tournamentMarkerToggle input:disabled { opacity: .65; cursor: default; }
+.tournamentRosterSubmit { width: 100%; min-height: 54px; border-radius: 13px; }
 #tournamentRosterFeedback:empty { display: none; }
-@media (max-width: 520px) {
-  .tournamentRosterGrid { grid-template-columns: minmax(0, 1fr); }
-}
+.tournamentLobbyCard .tournamentEntryFooter { flex-direction: row; align-items: center; flex-wrap: nowrap; }
 
 .tournamentCreateHeading { display: flex; justify-content: space-between; align-items: center; gap: 12px; }
 .tournamentCreateHeading h2 { margin: 0; }

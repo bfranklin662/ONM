@@ -1,7 +1,7 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import {
-  countdownLabel, fixtureSchedule, groupPoints, makeDraw, makeResult, matchOutcome, matchSettings, simulateTournamentResults, tournamentStartTime, tournamentView, validateSettings, validDoubleInVisit, doubleInCheckout, statFields
+  canMarkInPerson, countdownLabel, groupDraw, groupsCanBeRedrawn, fixtureSchedule, groupPoints, makeDraw, makeResult, matchOutcome, matchSettings, simulateTournamentResults, tournamentStartTime, tournamentView, validateSettings, validDoubleInVisit, doubleInCheckout, statFields
 } from "../scripts/tournament-engine.mjs";
 import { addInPersonEntrant, canEditInPersonRoster, firstKnockoutRoundFinished, scorerUrl, tournamentStore, tournamentUrl } from "../scripts/tournament-store.mjs";
 import { pendingStarts } from "../scripts/tournament-notifications.mjs";
@@ -410,4 +410,26 @@ test("the in-person roster belongs to the creator and late entry closes after th
   data.results = simulateTournamentResults(data, () => 0.5, 1);
   assert.equal(firstKnockoutRoundFinished(data), true);
   assert.throws(() => addInPersonEntrant(data, "guest:late", "Late Player"), /first knockout round finished/);
+});
+
+test("an in-person combined tournament can start with four players and adapt its brackets", () => {
+  const options = { playMode: "inPerson", capacity: null, qualifiers: 8, plate: true, platePlaces: 4 };
+  const four = tournament(options, 4);
+  assert.equal(tournamentView(four).mainCount, 4);
+  assert.equal(tournamentView(four).plateCount, 0);
+  assert.equal(tournamentView({ ...four, results: simulateTournamentResults(four, () => 0.5) }).complete, true);
+  const six = tournament(options, 6);
+  assert.equal(tournamentView(six).mainCount, 4);
+  assert.equal(tournamentView(six).plateCount, 2);
+});
+
+test("groups can be resized before scoring and marker-only profiles can chalk", () => {
+  const data = tournament({ playMode: "inPerson", capacity: null, qualifiers: 4 }, 8);
+  assert.equal(groupsCanBeRedrawn(data), true);
+  assert.deepEqual(groupDraw(data.draw.order, 8).groups["1"], data.draw.order);
+  assert.equal(groupsCanBeRedrawn({ ...data, matchSessions: { "g1-0-1": {} } }), false);
+  const marker = { status: "Active", linkedPlayerName: "Jill Jones" };
+  assert.equal(canMarkInPerson(data, marker, "jill"), false);
+  assert.equal(canMarkInPerson({ ...data, markerNames: { "profile:jill%20jones": "Jill Jones" } }, marker, "jill"), true);
+  assert.equal(Object.keys(data.entries).length, 8);
 });

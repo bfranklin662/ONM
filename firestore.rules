@@ -192,8 +192,9 @@ service cloud.firestore {
         let changed = request.resource.data.diff(resource.data).affectedKeys();
         return resource.data.createdBy == request.auth.uid &&
           resource.data.settings.get("playMode", "inPerson") == "inPerson" && after is map &&
-          ((resource.data.status == "open" && changed.hasOnly(["entries"])) ||
-           (resource.data.status == "live" && changed.hasOnly(["entries", "draw"]) &&
+          request.resource.data.get("markerNames", {}) is map &&
+          ((resource.data.status == "open" && changed.hasOnly(["entries", "markerNames"])) ||
+           (resource.data.status == "live" && changed.hasOnly(["entries", "draw", "markerNames"]) &&
             after.diff(before).removedKeys().size() == 0 && after.diff(before).changedKeys().size() == 0 &&
             request.resource.data.draw.order.size() - resource.data.draw.order.size() == after.size() - before.size() &&
             request.resource.data.draw.order.hasAll(resource.data.draw.order)));
@@ -222,10 +223,18 @@ service cloud.firestore {
         let bestOf = settings.gameType == "bestOf";
         let groupOnly = settings.structure == "groups";
         let boards = settings.get("boardCount", 1);
+        let fields = settings.diff(resource.data.settings).affectedKeys();
+        let keys = request.resource.data.diff(resource.data).affectedKeys();
         return resource.data.status in ["open", "live"] &&
-          request.resource.data.diff(resource.data).affectedKeys().hasOnly(["settings"]) &&
-          settings.diff(resource.data.settings).affectedKeys()
-            .hasOnly(["boardCount", "gameType", "legsCount", "groupLegs", "quarterFinalLegs", "semiFinalLegs", "finalLegs", "firstThrow"]) &&
+          (fields.hasAny(["groupSize"]) ?
+            (settings.structure != "knockout" && settings.groupSize is int && settings.groupSize >= 3 && settings.groupSize <= 8 &&
+             resource.data.results.size() == 0 && resource.data.get("activeMatches", {}).size() == 0 &&
+             resource.data.get("matchSessions", {}).size() == 0 &&
+             (resource.data.status == "open" ? keys.hasOnly(["settings"]) :
+               (keys.hasOnly(["settings", "draw"]) && request.resource.data.draw.order == resource.data.draw.order))) :
+            keys.hasOnly(["settings"])) &&
+          fields
+            .hasOnly(["boardCount", "gameType", "legsCount", "groupLegs", "quarterFinalLegs", "semiFinalLegs", "finalLegs", "firstThrow", "groupSize"]) &&
           (resource.data.status == "open" || !settings.diff(resource.data.settings).affectedKeys().hasAny(["firstThrow"])) &&
           settings.get("firstThrow", "bull") in ["bull", "coin", "random"] &&
           settings.gameType in ["bestOf", "firstTo"] &&
