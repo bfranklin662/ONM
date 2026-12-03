@@ -78,9 +78,12 @@ export function validateSettings(settings) {
   if (structure === "combined" && !integerIn(qualifiers, 4, entryCapacity(settings) ?? Number.MAX_SAFE_INTEGER)) {
     throw new Error("Choose between 4 and the player limit for knockout qualifiers.");
   }
+  if (settings.platePlaces !== undefined && (!settings.plate || !integerIn(settings.platePlaces, 2, 512))) {
+    throw new Error("Choose between 2 and 512 Plate places.");
+  }
   const limit = entryCapacity(settings);
-  if (settings.plate && limit !== null && qualifiers + 2 > limit) {
-    throw new Error("Leave room for at least two Plate players within the player limit.");
+  if (settings.plate && limit !== null && qualifiers + (settings.platePlaces ?? 2) > limit) {
+    throw new Error("Leave room for the Plate players within the player limit.");
   }
 }
 
@@ -104,8 +107,8 @@ export function makeDraw(tournament, random = Math.random) {
   if (settings.structure === "combined" && settings.qualifiers > players.length) {
     throw new Error("There are fewer entrants than knockout places.");
   }
-  if (settings.plate && players.length - settings.qualifiers < 2) {
-    throw new Error("The Plate needs at least two players who do not qualify for the main bracket.");
+  if (settings.plate && players.length - settings.qualifiers < (settings.platePlaces ?? 2)) {
+    throw new Error("There are too few entrants to fill the main and Plate places.");
   }
   if (settings.drawMode === "ability") {
     players.sort((a, b) => (seeds[a] ?? Infinity) - (seeds[b] ?? Infinity));
@@ -239,13 +242,16 @@ export function tournamentView(tournament) {
   const groupsDone = groups.every(group => group.matches.every(match => match.result));
   let rounds = [];
   let plateRounds = [];
+  let plateQualified = [];
+  let projectedPlateQualified = [];
+  let plateCount = 0;
   let qualified = [];
   let projectedQualified = [];
   const groupOrigins = {};
   if (settings.structure === "knockout") {
     rounds = knockoutRounds(draw.bracketSize ?? settings.capacity ?? bracketSize(draw.order.length), draw.order, results);
   } else if (settings.structure === "combined") {
-    let plateOrder;
+    plateCount = settings.plate ? settings.platePlaces ?? (draw.order.length - settings.qualifiers) : 0;
     let mainOrder;
     const savedKnockout = Object.entries(results).filter(([id]) => /^[kp]/.test(id));
     const keepOldPairings = savedKnockout.some(([, result]) => result.pairingVersion !== 1);
@@ -269,9 +275,10 @@ export function tournamentView(tournament) {
       if (groupsDone) {
         qualified = ranked.slice(0, settings.qualifiers);
         mainOrder = qualified;
-        plateOrder = ranked.slice(settings.qualifiers);
+        plateQualified = ranked.slice(settings.qualifiers, settings.qualifiers + plateCount);
       } else {
         projectedQualified = ranked.slice(0, settings.qualifiers);
+        projectedPlateQualified = ranked.slice(settings.qualifiers, settings.qualifiers + plateCount);
       }
     }
     const slots = groups.flatMap((group, groupIndex) =>
@@ -293,8 +300,11 @@ export function tournamentView(tournament) {
         prefix, groupsDone ? [] : order.map(openingSlotLabel));
     };
     rounds = bracket(settings.qualifiers, mainOrder, projectedSlots.slice(0, settings.qualifiers), "k");
-    if (settings.plate) plateRounds = bracket(draw.order.length - settings.qualifiers, plateOrder,
-      projectedSlots.slice(settings.qualifiers), "p");
+    if (settings.platePlaces !== undefined) {
+      plateRounds = knockoutRounds(bracketSize(plateCount), groupsDone ? plateQualified : null, results, "p");
+    } else if (settings.plate) {
+      plateRounds = bracket(plateCount, plateQualified, projectedSlots.slice(settings.qualifiers), "p");
+    }
   }
 
   const knockoutMatches = [...rounds.flat(), ...plateRounds.flat()];
@@ -304,7 +314,7 @@ export function tournamentView(tournament) {
     : groupsDone ? groups.map(group => group.rows[0].id) : [];
   const plateWinner = plateRounds.at(-1)?.[0].winner;
   return {
-    groups, groupsDone, groupOrigins, rounds, plateRounds, winners, plateWinner, qualified, projectedQualified, players: Object.values(players),
+    groups, groupsDone, groupOrigins, rounds, plateRounds, winners, plateWinner, qualified, projectedQualified, plateQualified, projectedPlateQualified, plateCount, players: Object.values(players),
     matches: [...groups.flatMap(group => group.matches), ...knockoutMatches],
     complete: winners.length > 0 && (!plateRounds.length || Boolean(plateWinner))
   };
@@ -346,7 +356,7 @@ export function fixtureSchedule(view, settings) {
     }
   }
   scheduleBracket(view.rounds, entrants, "");
-  scheduleBracket(view.plateRounds, view.players.length - entrants, "Plate · ");
+  scheduleBracket(view.plateRounds, view.plateCount, "Plate · ");
   fixtures.sort((a, b) => (a.wave ?? 0) - (b.wave ?? 0) || (a.board ?? 0) - (b.board ?? 0));
   const queuedBoards = new Set();
   const queuedPlayers = new Set();

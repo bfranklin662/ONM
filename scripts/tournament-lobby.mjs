@@ -66,8 +66,9 @@ function showSettingsToast() {
   settingsToastTimeout = setTimeout(() => { toast.textContent = ""; }, 4000);
 }
 
-function setCreateForm(open, label = open ? "Hide tournament settings" : createLabel, status = "") {
+function setCreateForm(open, label = createLabel, status = "") {
   form.hidden = !open;
+  setupButton.hidden = open;
   setupButton.textContent = label;
   setupButton.setAttribute("aria-expanded", String(open));
   accessMessage.textContent = status;
@@ -79,6 +80,11 @@ function showCreateError(error) {
     : "Could not check tournament access with Firebase. Try again.";
   setCreateForm(false, "Retry tournament access", status);
 }
+
+$("cancelTournamentCreate").addEventListener("click", () => {
+  setCreateForm(false);
+  setupButton.focus();
+});
 
 setupButton.addEventListener("click", async () => {
   if (!canManage(user)) return;
@@ -93,7 +99,7 @@ setupButton.addEventListener("click", async () => {
     await store.checkCreateAccess();
     if (user !== account) return;
     setCreateForm(true);
-    fields.playMode.focus();
+    form.querySelector("[name=playMode]:checked, [name=playMode]")?.focus();
   } catch (error) {
     if (user === account) showCreateError(error);
   } finally {
@@ -132,7 +138,12 @@ function updateFields() {
     : "All matches finish on a double. Entries open as soon as you create the tournament.";
   toggleField("boardField", playMode === "inPerson");
   toggleField("startDelayField", playMode === "online");
-  const platePlaces = combined && fields.plate.checked ? 2 : 0;
+  const plate = combined && fields.plate.checked;
+  const fixedPlate = plate && fields.plateMode.value === "fixed";
+  toggleField("plateModeField", plate);
+  toggleField("platePlacesField", fixedPlate);
+  fields.platePlaces.max = capacity === null ? 512 : Math.min(512, capacity - Number(fields.qualifiers.value));
+  const platePlaces = plate ? (fixedPlate ? Number(fields.platePlaces.value) : 2) : 0;
   fields.dummyCount.min = (combined ? Number(fields.qualifiers.value) : 4) + platePlaces - 1;
   fields.dummyCount.max = capacity ?? maxDummyEntrants;
   const bestOf = fields.gameType.value === "bestOf";
@@ -151,6 +162,13 @@ function updateFields() {
   const size = bracketSize(qualifiers);
   $("bracketHint").hidden = !combined || qualifiers < 4 || !size || (capacity !== null && qualifiers + platePlaces > capacity);
   $("bracketHint").textContent = size ? `${size}-player knockout grid · ${size - qualifiers} opening byes` : "";
+}
+
+function plateDescription(settings) {
+  if (!settings.plate) return "";
+  return settings.platePlaces
+    ? ` The next ${settings.platePlaces} players qualify for the Plate.`
+    : " Everyone who misses the main bracket qualifies for the Plate.";
 }
 
 function settingsLabel(settings) {
@@ -278,7 +296,7 @@ function renderRoster(tournament) {
   const seed = manage && tournament.settings.drawMode === "ability";
   const combined = tournament.settings.structure === "combined";
   const qualifiers = combined ? tournament.settings.qualifiers : 4;
-  const minimum = qualifiers + (tournament.settings.plate ? 2 : 0);
+  const minimum = qualifiers + (tournament.settings.plate ? tournament.settings.platePlaces ?? 2 : 0);
   return `<section class="tournamentPanel">
     <h2>Entries</h2>
     <p>${settingsLabel(tournament.settings)}</p>
@@ -286,7 +304,7 @@ function renderRoster(tournament) {
     <p>${tournament.settings.playMode === "online" ? "Each player joins using their own site account." : "Players can enter by name. Sign in to mark matches in the app."}</p>
     ${manage && tournament.settings.playMode !== "online" ? '<button class="tournamentEntryButton tournamentEntryJoin" type="button" data-players>Add players</button>' : ""}
     ${combined ? `<p>${qualifiers} qualify for a ${bracketSize(qualifiers)}-player main bracket.
-      ${tournament.settings.plate ? "The remaining players enter the Plate." : ""}</p>` : ""}
+      ${plateDescription(tournament.settings)}</p>` : ""}
     ${entryControls(tournament)}
     ${joined ? '<p class="tournamentHint">The Matches tab will appear once the draw starts.</p>' : ""}
   </section>
@@ -395,7 +413,7 @@ function remainingPlayers(view, total) {
   }
   if (!view.groupsDone) return { main: `${total}/${total}` };
   const main = `${survivors(view.rounds, view.qualified.length)}/${total}`;
-  const plateTotal = total - view.qualified.length;
+  const plateTotal = view.plateCount;
   const plate = view.plateRounds.length ? `${survivors(view.plateRounds, plateTotal)}/${plateTotal}` : null;
   return { main, plate };
 }
@@ -416,7 +434,7 @@ function rosterStatuses(view) {
         else set(uid, `Group ${group.name} · Place ${index + 1}`, "finished");
       } else if (!view.groupsDone) set(uid, "Awaiting group results");
       else if (qualified.has(uid)) set(uid, "Qualified for main bracket");
-      else if (view.plateRounds.length) set(uid, "Qualified for Plate");
+      else if (view.plateQualified.includes(uid)) set(uid, "Qualified for Plate");
       else set(uid, "Out in group stage", "finished");
     });
   }
@@ -544,7 +562,7 @@ function showTournamentOutcome() {
   const outcomes = [];
   if (view.groups.length && view.groupsDone) {
     if (view.rounds.length && view.qualified.includes(uid)) outcomes.push(["groups", "Group stage complete", "You’ve qualified for the main competition."]);
-    else if (view.plateRounds.length) outcomes.push(["groups", "Group stage complete", "You’ve qualified for the Plate."]);
+    else if (view.plateQualified.includes(uid)) outcomes.push(["groups", "Group stage complete", "You’ve qualified for the Plate."]);
     else if (!view.winners.includes(uid)) outcomes.push(["groups", "Group stage complete", "You’re out of the tournament."]);
   }
   if (view.plateWinner === uid) outcomes.push(["winner", "You won the Plate!", "Congratulations on winning the Plate."]);
@@ -599,7 +617,7 @@ infoButton.addEventListener("click", () => {
     `<div><dt>${escape(label)}</dt><dd>${escape(value)}</dd></div>`).join("")}</dl>
     <p class="tournamentNoticeInstructions">All legs finish on a double.</p>
     ${settings.structure !== "knockout" ? '<p class="tournamentNoticeInstructions">Group standings are ranked by points, leg difference, then three-dart average. Wins earn 3 points and draws earn 1.</p>' : ""}
-    ${settings.structure === "combined" ? `<p class="tournamentNoticeInstructions">${Number(settings.qualifiers)} players progress to the main knockout.${settings.plate ? " The remaining players enter the Plate." : ""}</p>` : ""}`;
+    ${settings.structure === "combined" ? `<p class="tournamentNoticeInstructions">${Number(settings.qualifiers)} players progress to the main knockout.${plateDescription(settings)}</p>` : ""}`;
   dialog.showModal();
 });
 
@@ -736,7 +754,7 @@ function renderDraw(tournament, view) {
   const myUpcoming = myFixtures.filter(({ match }) => !match.result);
   const won = entrant && (view.winners.includes(myPlayer) || view.plateWinner === myPlayer);
   const out = entrant && !won && (view.complete ||
-    (qualified.size > 0 && !qualified.has(myPlayer) && !view.plateRounds.length) ||
+    (qualified.size > 0 && !qualified.has(myPlayer) && !view.plateQualified.includes(myPlayer)) ||
     myFixtures.some(({ match }) => match.roundSize && match.result && match.winner !== myPlayer));
 
   function fixtureStatus({ match, available }) {
@@ -841,7 +859,7 @@ function renderDraw(tournament, view) {
     const plate = selectedBracket === "plate" && view.plateRounds.length > 0;
     const rounds = plate ? view.plateRounds : view.rounds;
     const mainEntrants = tournament.settings.qualifiers ?? view.players.length;
-    const entrantTotal = plate ? view.players.length - mainEntrants : mainEntrants;
+    const entrantTotal = plate ? view.plateCount : mainEntrants;
     panel = `${view.plateRounds.length ? `<div class="tournamentTabs tournamentBracketSwitch" role="group" aria-label="Select bracket">
         <button type="button" data-bracket="main" aria-pressed="${!plate}"><svg viewBox="0 0 24 24" aria-hidden="true">${tabIcons.bracket}</svg><span>Main tournament</span></button>
         <button type="button" data-bracket="plate" aria-pressed="${plate}"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="9"/><circle cx="12" cy="12" r="5"/></svg><span>Plate</span></button>
@@ -850,13 +868,13 @@ function renderDraw(tournament, view) {
       ${bracketDiagram(rounds, entrantTotal, match => matchCard(match, true), player)}`;
   } else if (tab === "groups") {
     const advancing = qualified.size ? qualified : projected;
-    const hasPlate = view.plateRounds.length > 0;
-    const showPlate = advancing.size > 0 && hasPlate;
+    const plateAdvancing = new Set(qualified.size ? view.plateQualified : view.projectedPlateQualified);
+    const showPlate = plateAdvancing.size > 0;
     const mainPlaces = tournament.settings.qualifiers;
-    const path = uid => advancing.has(uid) ? "Main" : showPlate ? "Plate" : "";
+    const path = uid => advancing.has(uid) ? "Main" : plateAdvancing.has(uid) ? "Plate" : "";
     panel = `<div class="tournamentSectionHeading">
       ${view.rounds.length ? `<p class="tournamentQualificationCounts"><span class="tournamentProgressMain">${Number(mainPlaces)} to Main</span>
-        <span class="tournamentProgressPlate">${hasPlate ? view.players.length - mainPlaces : 0} to Plate</span></p>` : ""}
+        <span class="tournamentProgressPlate">${view.plateCount} to Plate</span></p>` : ""}
       <button type="button" class="tournamentEntryButton tournamentInfo" data-group-info aria-haspopup="dialog" aria-label="Group qualification rules">i</button></div>
       ${projected.size ? `<p class="tournamentHint">${showPlate ? "Main and Plate positions are" : "Main tournament positions are"} provisional until the group stage finishes.</p>` : ""}
       <div class="tournamentGroups">${view.groups.map(group => {
@@ -866,7 +884,7 @@ function renderDraw(tournament, view) {
         return `<article class="tournamentGroup">
         <h3>Group ${escape(group.name)}</h3>
         ${advancing.size ? `<p class="tournamentQualificationCounts"><span class="tournamentProgressMain">${groupMain} Main</span>
-          <span class="tournamentProgressPlate">${hasPlate ? group.rows.length - groupMain : 0} Plate</span></p>` : ""}
+          <span class="tournamentProgressPlate">${group.rows.filter(row => plateAdvancing.has(row.id)).length} Plate</span></p>` : ""}
         ${table(`Group ${escape(group.name)} standings`, ["Player", "P", "W", ...(draws ? ["D"] : []), "L", "+/-", "Avg", "Pts"],
           group.rows.map(row => [name(row.id) + (path(row.id) ? ` <span class="tournamentProgress tournamentProgress${path(row.id)}">${path(row.id)}</span>` : ""),
             row.played, row.wins, ...(draws ? [row.draws] : []), row.played - row.wins - row.draws,
@@ -1063,6 +1081,8 @@ form.addEventListener("submit", event => {
     structure,
     capacity: fields.playMode.value === "inPerson" ? null : Number(structure === "knockout" ? fields.bracket.value : fields.capacity.value),
     ...(structure === "combined" ? { plate: fields.plate.checked } : {}),
+    ...(structure === "combined" && fields.plate.checked && fields.plateMode.value === "fixed"
+      ? { platePlaces: fields.platePlaces.valueAsNumber } : {}),
     groupSize: structure === "knockout" ? null : Number(fields.groupSize.value),
     qualifiers: structure === "combined" ? Number(fields.qualifiers.value) : null,
     gameType: fields.gameType.value,

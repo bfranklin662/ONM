@@ -151,7 +151,7 @@ export async function tournamentStore(testMode = false) {
       if (!title || title.length > 100) throw new Error("Enter a tournament name of up to 100 characters.");
       let entries = {};
       if (testMode) {
-        const minimum = (settings.qualifiers ?? 4) + (settings.plate ? 2 : 0) - 1;
+        const minimum = (settings.qualifiers ?? 4) + (settings.plate ? settings.platePlaces ?? 2 : 0) - 1;
         const maximum = entryCapacity(settings) ?? maxDummyEntrants;
         if (!Number.isInteger(dummyCount) || dummyCount < minimum || dummyCount > maximum) {
           throw new Error(`Choose between ${minimum} and ${maximum} dummy entrants.`);

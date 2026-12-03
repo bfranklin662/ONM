@@ -37,7 +37,7 @@
   <meta property="og:image:width" content="1200">
   <meta property="og:image:height" content="630">
   <meta property="og:image:alt" content="Oche Ness Monsters club logo on a dark green background">
-  <link rel="stylesheet" href="styles/tournament.css?v=20261203-in-person-roster">
+  <link rel="stylesheet" href="styles/tournament.css?v=20261203-plate-format">
 </head>
 
 <body>
@@ -107,13 +107,20 @@
         aria-controls="tournamentForm" aria-expanded="false" aria-describedby="tournamentAccessMessage">Create a tournament</button>
       <p id="tournamentAccessMessage" class="tournamentMessage" role="status"></p>
       <form id="tournamentForm" hidden>
-        <label class="tournamentFormat">Where will players compete?
-          <select name="playMode" required>
-            <option value="">Choose Online or In person</option>
-            <option value="online">Online</option>
-            <option value="inPerson">In person</option>
-          </select>
-        </label>
+        <div class="tournamentCreateHeading"><h2>Create a tournament</h2><button type="button" id="cancelTournamentCreate" class="tournamentEntryButton">Cancel</button></div>
+        <fieldset class="tournamentFormat">
+          <legend>Where will players compete?</legend>
+          <div class="tournamentFormatOptions">
+            <label><input type="radio" name="playMode" value="inPerson" required>
+              <svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="9"/><circle cx="12" cy="12" r="5"/><circle cx="12" cy="12" r="1"/></svg>
+              In person
+            </label>
+            <label><input type="radio" name="playMode" value="online" required>
+              <svg viewBox="0 0 24 24" aria-hidden="true"><rect x="3" y="4" width="18" height="13" rx="2"/><path d="M8 21h8m-4-4v4"/></svg>
+              Online
+            </label>
+          </div>
+        </fieldset>
         <fieldset id="tournamentSettings" class="tournamentSettings" hidden disabled>
           <legend class="tournamentHint" id="tournamentFormatHint"></legend>
           <div class="tournamentFields">
@@ -154,7 +161,13 @@
               <input type="number" name="qualifiers" min="4" value="8" required>
             </label>
             <label id="plateField" class="wide tournamentCheck" hidden>
-              <input name="plate" type="checkbox"> Add a Plate knockout for players who miss the main bracket
+              <input name="plate" type="checkbox"> Add a Plate knockout
+            </label>
+            <label id="plateModeField" hidden>Who qualifies for the Plate?
+              <select name="plateMode"><option value="all">Everyone who misses the main bracket</option><option value="fixed">A fixed number of players</option></select>
+            </label>
+            <label id="platePlacesField" hidden>Plate places
+              <input type="number" name="platePlaces" min="2" max="512" value="4" required>
             </label>
             <p id="bracketHint" class="wide tournamentHint" hidden></p>
             <label>Match format
@@ -230,7 +243,7 @@
   <script src="scripts/session.js?v=20261028-avatar-fill"></script>
   <script src="scripts/profile.js?v=20261117-trophy"></script>
   <script type="module" defer src="scripts/firebase-live.js"></script>
-  <script type="module" src="scripts/tournament-lobby.mjs?v=20261203-in-person-roster"></script>
+  <script type="module" src="scripts/tournament-lobby.mjs?v=20261203-plate-format"></script>
 
   <script>
     function toggleSidebar() {

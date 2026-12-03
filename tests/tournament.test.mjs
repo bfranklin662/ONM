@@ -388,3 +388,15 @@ test("knockout late entries can fill a bye but cannot change a match in play", (
   assert.throws(() => addInPersonEntrant({ ...data, matchSessions: { [affected.id]: {} } }, "guest:new", "New Player"), /already started/);
   assert.throws(() => addInPersonEntrant(data, "guest:duplicate", " P1 "), /already in/);
 });
+
+test("a fixed Plate takes the next ranked players and schedules only that field", () => {
+  const data = tournament({ capacity: 16, qualifiers: 8, plate: true, platePlaces: 3 });
+  assert.equal(tournamentView(data).plateCount, 3);
+  const results = simulateTournamentResults(data, () => 0.5);
+  const view = tournamentView({ ...data, results });
+  assert.equal(view.plateQualified.length, 3);
+  assert.equal(view.plateQualified.some(id => view.qualified.includes(id)), false);
+  assert.equal(view.plateRounds.flat().filter(match => match.result).length, 2);
+  assert.equal(view.complete, true);
+  assert.throws(() => validateSettings({ ...data.settings, platePlaces: 9 }), /player limit/);
+});
