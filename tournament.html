@@ -37,7 +37,7 @@
   <meta property="og:image:width" content="1200">
   <meta property="og:image:height" content="630">
   <meta property="og:image:alt" content="Oche Ness Monsters club logo on a dark green background">
-  <link rel="stylesheet" href="styles/tournament.css?v=20261203-roster-nickname">
+  <link rel="stylesheet" href="styles/tournament.css?v=20261203-league-knockout-plate">
 </head>
 
 <body>
@@ -146,9 +146,9 @@
               <select name="structure">
                 <option value="knockout">Knockout</option>
                 <option value="league">Round-robin league</option>
-                <option value="leagueFinal">Round-robin league + final four</option>
+                <option value="leagueFinal" selected>Round-robin league + knockout</option>
                 <option value="groups">Groups (round-robin)</option>
-                <option value="combined" selected>Groups &amp; Knockout</option>
+                <option value="combined">Groups &amp; Knockout</option>
               </select>
             </label>
             <p class="wide tournamentHint" id="structureHint"></p>
@@ -176,7 +176,8 @@
             <label id="platePlacesField" hidden>Plate places
               <input type="number" name="platePlaces" min="2" max="512" value="4" required>
             </label>
-            <div class="tournamentBonusOptions wide">
+            <div class="tournamentBonusOptions wide" role="group" aria-labelledby="additionalPointsLabel">
+            <span id="additionalPointsLabel" class="tournamentBonusHeading">Additional points</span>
             <label id="bonus180Field" class="tournamentCheck tournamentBonusOption" hidden><input type="checkbox" name="bonus180"> +1 per 180</label>
             <label id="bonusBullField" class="tournamentCheck tournamentBonusOption" hidden><input type="checkbox" name="bonusBull"> +1 per bullseye checkout</label>
             </div>
@@ -253,7 +254,7 @@
   <script src="scripts/session.js?v=20261028-avatar-fill"></script>
   <script src="scripts/profile.js?v=20261117-trophy"></script>
   <script type="module" defer src="scripts/firebase-live.js"></script>
-  <script type="module" src="scripts/tournament-lobby.mjs?v=20261203-competition-accolades"></script>
+  <script type="module" src="scripts/tournament-lobby.mjs?v=20261203-league-knockout-plate"></script>
 
   <script>
     function toggleSidebar() {

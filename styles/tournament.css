@@ -636,6 +636,7 @@ html.tournamentPage {
 }
 .tournamentBonusOptions { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 8px; }
 .tournamentBonusOptions:not(:has(label:not([hidden]))) { display: none; }
+.tournamentBonusHeading { grid-column: 1 / -1; font-weight: 600; }
 
 .tournamentScoringLinks [data-skip-fixture] { flex: 0 0 auto; min-width: 56px; }
 .tournamentScoringLinks:has([data-skip-fixture]) a { flex: 1 1 0; min-width: 0; }

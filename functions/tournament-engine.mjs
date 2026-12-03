@@ -69,15 +69,15 @@ export function validateSettings(settings) {
       throw new Error("Choose valid legs for the knockout rounds. Best of needs an odd number.");
     }
   }
-  if (settings.singleGroup === true && (structure === "knockout" || settings.plate ||
+  if (settings.singleGroup === true && (structure === "knockout" ||
       (structure === "combined" && qualifiers !== 4))) {
-    throw new Error("A round-robin league can finish in the table or have a final-four knockout.");
+    throw new Error("A round-robin league can finish in the table or have a knockout for the top four.");
   }
   if (structure !== "knockout" && settings.singleGroup !== true && !integerIn(groupSize, 3, 8)) {
     throw new Error("Choose a group size between 3 and 8.");
   }
   if (settings.plate !== undefined && (typeof settings.plate !== "boolean" || (settings.plate && structure !== "combined"))) {
-    throw new Error("The Plate requires Groups & Knockout.");
+    throw new Error("The Plate requires a group or league stage followed by a knockout.");
   }
   if (structure === "combined" && !integerIn(qualifiers, 4, entryCapacity(settings) ?? Number.MAX_SAFE_INTEGER)) {
     throw new Error("Choose between 4 and the player limit for knockout qualifiers.");
@@ -115,7 +115,8 @@ export function makeDraw(tournament, random = Math.random, previewOrder) {
   if (settings.playMode !== "inPerson" && settings.structure === "combined" && settings.qualifiers > players.length) {
     throw new Error("There are fewer entrants than knockout places.");
   }
-  if (settings.playMode !== "inPerson" && settings.plate && players.length - settings.qualifiers < (settings.platePlaces ?? 2)) {
+  if ((settings.playMode !== "inPerson" || settings.singleGroup) && settings.plate &&
+      players.length - settings.qualifiers < (settings.platePlaces ?? 2)) {
     throw new Error("There are too few entrants to fill the main and Plate places.");
   }
   if (settings.drawMode === "ability") {
