@@ -1471,7 +1471,15 @@ content.addEventListener("focusout", event => {
   const wrap = event.target.closest(".tournamentRosterInput");
   if (!wrap || wrap.contains(event.relatedTarget)) return;
   wrap.querySelector(".tournamentNameSuggestions").hidden = true;
-  wrap.querySelector("input").setAttribute("aria-expanded", "false");
+  const input = wrap.querySelector("input");
+  input.setAttribute("aria-expanded", "false");
+  const publicName = rosterAliases.get(rosterNameKey(input.value));
+  const fullName = publicName && rosterIdentities.get(rosterNameKey(publicName))?.fullName;
+  if (!input.readOnly && fullName && input.value !== fullName) {
+    input.value = fullName;
+    rosterDraft.rows[Number(input.dataset.rosterIndex)].name = fullName;
+    updateRosterNameBadge(input);
+  }
 });
 content.addEventListener("keydown", event => {
   const wrap = event.target.closest(".tournamentRosterInput");
@@ -1531,8 +1539,9 @@ content.addEventListener("submit", async event => {
       await loadRosterProfiles();
       const rows = draft.rows.filter(row => row.name.trim()).map(row => {
         if (row.entrantId && draft.original[row.entrantId] &&
-            fullRosterName(current, row.entrantId, draft.original[row.entrantId]) === row.name) {
-          return { ...row, name: draft.original[row.entrantId], fullName: row.name };
+            (live || fullRosterName(current, row.entrantId, draft.original[row.entrantId]) === row.name)) {
+          return { ...row, name: draft.original[row.entrantId],
+            fullName: fullRosterName(current, row.entrantId, draft.original[row.entrantId]) };
         }
         const profile = rosterAliases.get(rosterNameKey(row.name));
         const name = profile || row.name;
