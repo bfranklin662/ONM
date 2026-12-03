@@ -640,3 +640,28 @@ html.tournamentPage {
 
 .tournamentMoreFixtures summary { color: #b9dcc8; cursor: pointer; padding: 9px 0 4px; }
 .tournamentMoreFixtures[open] .tournamentPersonalFixtures { margin-top: 5px; }
+
+.tournamentTabs[aria-label="Tournament views"] { margin-bottom: 6px; }
+#tournamentView { margin-bottom: 8px; padding: clamp(4px, 1vw, 9px); }
+#tournamentView :is(.tournamentFixtures, .tournamentGroups) { gap: 6px; }
+#tournamentView :is(.tournamentFixture, .tournamentGroup) { padding: clamp(6px, 1.6vw, 10px); }
+#tournamentView .tournamentMatchFilters { margin-bottom: 6px; }
+.tournamentRosterRow [data-withdraw] {
+  display: grid; place-items: center; flex: 0 0 36px; min-height: 40px; padding: 0;
+  border-color: #98625d; background: #442a29; color: #ffaaa2; font-size: 1.25rem; line-height: 1;
+}
+.tournamentRosterIdentity { flex: 1; justify-items: stretch; }
+.tournamentRosterNameLine, .tournamentRosterNicknameLine {
+  display: flex; align-items: center; gap: 6px; min-width: 0;
+}
+.tournamentRosterEdit { margin-inline-start: auto; min-height: 30px; padding: 3px 8px; white-space: nowrap; }
+.tournamentRosterGroup {
+  margin-inline-start: auto; flex: none; border-radius: 999px; padding: 3px 8px;
+  background: #254d3b; color: #dbf0e3; font-size: .72rem; font-weight: 750;
+}
+.tournamentMoreFixtures summary, .tournamentShowLess {
+  display: block; width: 100%; text-align: center; padding: 8px;
+  color: #b9dcc8; background: transparent; border: 0; cursor: pointer;
+}
+.tournamentMoreFixtures summary::after { content: "⌄"; margin-inline-start: 6px; }
+.tournamentMoreFixtures[open] summary { display: none; }

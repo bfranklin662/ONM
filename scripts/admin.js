@@ -1114,6 +1114,13 @@
   function openRequestedMatchEditor(pickTeam) {
     const params = new URLSearchParams(window.location.search);
     const type = params.get("edit");
+    if (type === "player") {
+      const player = state.players.find(item => item.playerKey === params.get("id"));
+      document.querySelector('[data-admin-tab="players"]')?.click();
+      if (player) openPlayerEditor(player);
+      else showToast("This player could not be found.", true);
+      return;
+    }
     if (!["fixture", "result"].includes(type)) return;
     const matches = requestedMatchCandidates(type === "fixture" ? state.fixtures : state.results, params, type);
     if (matches.length !== 1) { showToast(matches.length ? "More than one match fits this link. Choose the correct match in the list." : "This match could not be found. Refresh and choose it from the list.", true); return; }

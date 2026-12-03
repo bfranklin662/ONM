@@ -417,7 +417,7 @@ function resetRosterDraft() {
     ...Object.entries(original).map(([entrantId, name]) => ({ entrantId, name: fullRosterName(current, entrantId, name) })),
     ...Object.entries(originalMarkers).map(([entrantId, name]) => ({ entrantId, name: fullRosterName(current, entrantId, name), markerOnly: true }))
   ];
-  const minimum = current.status === "open" ? 6 : rows.length + 1;
+  const minimum = current.status === "open" ? 6 : rows.length;
   while (rows.length < minimum) rows.push({ name: "" });
   rosterDraft = { original, originalMarkers, rows, dirty: false };
 }
@@ -443,11 +443,11 @@ function renderRosterEditor() {
           </div>
           <label class="tournamentMarkerToggle"><input type="checkbox" data-marker-index="${index}"
             ${row.markerOnly || entriesClosed && !locked ? "checked" : ""} ${locked || entriesClosed ? "disabled" : ""}>
-            <span>Marker only</span></label>
+            <span>Non player</span></label>
           ${!locked ? `<button type="button" class="tournamentEntryButton" data-roster-remove="${index}" aria-label="Remove ${escape(row.name.trim() || `player row ${index + 1}`)}">×</button>` : ""}
           ${live && row.entrantId && Object.hasOwn(rosterDraft.original, row.entrantId) ? (
             Object.hasOwn(current.withdrawn ?? {}, row.entrantId) ? '<span class="tournamentHint">Withdrawn</span>' :
-              `<button type="button" class="tournamentEntryButton" data-withdraw="${escape(row.entrantId)}">Withdraw</button>`
+              `<button type="button" class="tournamentEntryButton" data-withdraw="${escape(row.entrantId)}" aria-label="Withdraw ${escape(row.name)}">×</button>`
           ) : ""}
         </div>`;
       }).join("")}</div>
@@ -457,7 +457,7 @@ function renderRosterEditor() {
       ${current.status === "complete" ? "" : `
         <button type="submit" class="btn btnPrimary tournamentRosterSubmit" ${rosterSaving ? "disabled" : ""}>${rosterSaving ? "Saving players…" : "Save players"}</button>
         ${rosterDraft.dirty && !rosterSaving ? '<button type="button" class="tournamentEntryButton" data-roster-reset>Discard edits</button>' : ""}
-        <p class="tournamentHint">Start typing a Monster’s name to find their profile. Use Marker only for anyone who won’t play.</p>`}
+        <p class="tournamentHint">Start typing a Monster’s name to find their profile. Use Non player for anyone who won’t play.</p>`}
       <p id="tournamentRosterFeedback" role="status">${escape(rosterFeedback)}</p>
     </form>
   </section>`;
@@ -586,8 +586,8 @@ function rosterStatuses(view) {
   for (const group of view.groups) {
     const done = group.matches.every(match => match.result);
     group.rows.forEach(({ id: uid }, index) => {
-      if (!done) set(uid, `Playing in Group ${group.name}`);
-      else if (!view.rounds.length) {
+      if (!done) return;
+      if (!view.rounds.length) {
         if (index === 0) set(uid, "Group winner", "winner");
         else if (index === 1) set(uid, "Group runner-up", "finished");
         else set(uid, `Group ${group.name} · Place ${index + 1}`, "finished");
@@ -623,7 +623,10 @@ function renderPlayerList(tournament) {
   const preview = id && simulatedResults
     ? { ...tournament, results: { ...tournament.results, ...simulatedResults } }
     : tournament;
-  const statuses = tournament.status === "open" ? new Map() : rosterStatuses(tournamentView(preview));
+  const view = tournament.status === "open" ? null : tournamentView(preview);
+  const statuses = rosterStatuses(view);
+  const groups = new Map((view?.groups ?? []).flatMap(group => group.rows.map(row => [row.id, group.name])));
+  const ownEntry = myEntrantId(tournament);
   dialog.classList.remove("tournamentNoticeDialog");
   $("tournamentDialogTitle").textContent = `Players joined (${entries.length})`;
   $("tournamentDialogBody").innerHTML = `<p class="tournamentHint">${escape(tournament.title)}</p>
@@ -631,11 +634,21 @@ function renderPlayerList(tournament) {
       const status = Object.hasOwn(tournament.withdrawn ?? {}, uid) ? { label: "Withdrawn", tone: "out" } : statuses.get(uid);
       const first = fullRosterName(tournament, uid, name).split(/\s+/)[0];
       const nickname = rosterIdentities.get(rosterNameKey(name))?.nickname;
-      return `<li>${avatar(uid, name)}<div class="tournamentRosterIdentity"><strong>${uid.startsWith("profile:")
-          ? `<a href="player-profile.html?name=${encodeURIComponent(name)}">${escape(first)}</a>`
-          : escape(first)}</strong>
-        ${nickname ? `<span class="tournamentRosterNickname">"${escape(nickname.replace(/^["“]|["”]$/g, ""))}"</span>` : ""}
-        ${status ? `<span class="tournamentRosterStatus" data-tone="${status.tone}">${escape(status.label)}</span>` : ""}</div></li>`;
+      const group = groups.get(uid);
+      const hasProfile = uid.startsWith("profile:") || rosterAliases.has(rosterNameKey(name));
+      const profileUrl = `player-profile.html?name=${encodeURIComponent(name)}`;
+      const canEditProfile = hasProfile && (canManage(user) || ownEntry === uid);
+      return `<li>${avatar(uid, name)}<div class="tournamentRosterIdentity">
+        <div class="tournamentRosterNameLine">
+          <strong>${hasProfile ? `<a href="${profileUrl}">${escape(first)}</a>` : escape(first)}</strong>
+          ${canEditProfile ? `<a class="tournamentEntryButton tournamentRosterEdit" href="${profileUrl}">${ownEntry === uid ? "Edit yourself" : "Edit player"}</a>` : ""}
+        </div>
+        ${status ? `<span class="tournamentRosterStatus" data-tone="${status.tone}">${escape(status.label)}</span>` : ""}
+        ${nickname || group ? `<div class="tournamentRosterNicknameLine">
+          ${nickname ? `<span class="tournamentRosterNickname">"${escape(nickname.replace(/^["“]|["”]$/g, ""))}"</span>` : ""}
+          ${group ? `<span class="tournamentRosterGroup">Group ${escape(group)}</span>` : ""}
+        </div>` : ""}
+      </div></li>`;
     }).join("")}</ul>` : "<p>No players have joined yet.</p>"}
     ${Object.keys(tournament.markerNames ?? {}).length ? `<h3>Markers</h3><ul class="tournamentPlayerList">${Object.entries(tournament.markerNames).map(([uid, name]) =>
       `<li>${avatar(uid, name)}<strong>${escape(name)}</strong></li>`).join("")}</ul>` : ""}`;
@@ -1133,6 +1146,7 @@ function renderDraw(tournament, view) {
         ${myUpcoming.length > 3 ? `<details class="tournamentMoreFixtures" data-section="personal-upcoming">
           <summary>More upcoming matches</summary>
           <ol class="tournamentPersonalFixtures" start="4">${myUpcoming.slice(3).map(fixture => personalFixture(fixture, -1)).join("")}</ol>
+          <button type="button" class="tournamentShowLess">Show less <span aria-hidden="true">⌃</span></button>
         </details>` : ""}`
         : `<p>${won || out ? "No remaining matches" : "Awaiting your next fixture"}</p>`}
     </section>` : ""}
@@ -1332,6 +1346,13 @@ content.addEventListener("pointerdown", event => {
   if (event.target.closest("[data-roster-option]")) event.preventDefault();
 });
 content.addEventListener("click", event => {
+  const showLess = event.target.closest(".tournamentShowLess");
+  if (showLess) {
+    const more = showLess.closest("details");
+    more.open = false;
+    more.querySelector("summary").focus();
+    return;
+  }
   const skip = event.target.closest("[data-skip-fixture]");
   if (skip && current && canManage(user)) {
     action(skip, () => store.skipFixture(id, user, skip.dataset.skipFixture));
@@ -1367,7 +1388,7 @@ content.addEventListener("click", event => {
   const withdrawal = event.target.closest("[data-withdraw]");
   if (withdrawal && canEditInPersonRoster(current, user)) {
     const player = withdrawal.dataset.withdraw;
-    if (window.confirm(`Withdraw ${current.entries[player]}? Their remaining games will be forfeited.`)) {
+    if (window.confirm(`Are you sure you want to pull ${current.entries[player]} out of the competition? Their remaining games will be forfeited.`)) {
       action(withdrawal, () => store.withdrawPlayer(id, user, player));
     }
     return;

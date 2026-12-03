@@ -102,7 +102,11 @@ function initProfileAccountDetails(name, profileData) {
           document.title = `Player Profile - ${fullName}`;
         }).catch(() => {});
         if (imageButton) imageButton.hidden = !isOwnPage;
-        showPlayerAccountLink(isOwnPage);
+        const canAdminEdit = ["admin", "owner"].includes(account.role);
+        const editLink = document.getElementById("editPlayerProfileBtn");
+        if (editLink) editLink.href = isOwnPage ? "account.html" :
+          `admin.html?edit=player&id=${encodeURIComponent(profileData.playerKey)}`;
+        showPlayerAccountLink(isOwnPage || canAdminEdit);
         let linked = isOwnPage;
         if (!linked) {
           const directory = await window.ONMFirebase.post({ action: "getLinkedPlayers" });
