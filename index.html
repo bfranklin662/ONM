@@ -7,7 +7,7 @@
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <link rel="stylesheet" href="styles/index.css?v=20261023-home-bot">
   <link rel="stylesheet" href="styles/header.css">
-  <link rel="stylesheet" href="styles/games.css?v=20261123-home-games">
+  <link rel="stylesheet" href="styles/games.css?v=20261203-live-tournament">
   <link rel="stylesheet" href="styles/result-photos.css?v=20261124-match-indicator">
   <link rel="stylesheet" href="styles/fixtures.css?v=20261125-next-pill">
   <link rel="stylesheet" href="styles/profile.css?v=20261014-admin-link" />
@@ -83,6 +83,15 @@
     </nav>
 
   <main class="home-shell">
+    <div class="liveTournamentStatus" aria-live="polite">
+      <a class="liveTournamentBanner" data-live-tournament href="tournament.html" hidden>
+        <span class="liveTournamentBadge">Live</span>
+        <strong data-live-tournament-title></strong>
+        <span class="liveTournamentAction">View <span aria-hidden="true">→</span></span>
+      </a>
+    </div>
+
+
 
 
 
@@ -423,5 +432,5 @@
 <script src="scripts/home-sections.js?v=20261123-club-about" defer></script>
 <script type="module" src="scripts/firebase-live.js"></script>
 <script src="scripts/monster-bot-data.js?v=20261027-trophy-backfill" defer></script>
-<script src="scripts/games.js?v=20261117-play-diagrams" defer></script>
+<script src="scripts/games.js?v=20261203-live-tournament" defer></script>
 </html>

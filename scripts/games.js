@@ -19,3 +19,28 @@ async function initGamesPageLeagueStats(){
 }
 async function initGamesPage(){if(window.ONMSession?.init)await window.ONMSession.init();initGamesPageLeagueStats();}
 if(window.ONMLiveDarts)initGamesPage();else window.addEventListener("onmLiveDartsReady",initGamesPage,{once:true});
+
+async function showLiveTournament() {
+  const banner = document.querySelector("[data-live-tournament]");
+  if (!banner || !window.ONMFirebase) return;
+  const title = banner.querySelector("[data-live-tournament-title]");
+  try {
+    const { tournamentStore, tournamentUrl } = await import("./tournament-store.mjs?v=20261203-board-queues");
+    const store = await tournamentStore();
+    store.watchLive(tournaments => {
+      if (!tournaments.length) {
+        banner.hidden = true;
+        return;
+      }
+      const name = tournaments.length === 1
+        ? tournaments[0].title || "Tournament in progress"
+        : `${tournaments.length} tournaments in progress`;
+      banner.href = tournamentUrl(tournaments.length === 1 ? tournaments[0].id : undefined);
+      if (title.textContent !== name) title.textContent = name;
+      banner.hidden = false;
+    }, () => { banner.hidden = true; });
+  } catch {
+    banner.hidden = true;
+  }
+}
+void showLiveTournament();
