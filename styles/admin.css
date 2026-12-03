@@ -469,3 +469,30 @@ body { margin:0; min-height:100vh; background:radial-gradient(1200px 800px at 20
 .pickTeamSelectionFooter { flex-wrap: wrap; }
 .pickTeamSelectionFooter label { display: inline-flex; align-items: center; gap: 6px; }
 .pickTeamSelectionFooter select { max-width: 100%; padding: 5px; color: inherit; background: #142e25; border: 1px solid #456857; border-radius: 5px; }
+
+#tournamentSettingsBack { margin-inline-start: auto; margin-inline-end: 8px; }
+#tournamentSettingsBack[hidden],
+.adminEditor:not(:has(.adminForm[data-editor-type="player"])) #tournamentSettingsBack { display: none; }
+
+@media (max-width: 760px) {
+  .adminTabs { flex-wrap: nowrap; gap: 2px; padding: 4px; margin-bottom: 8px; }
+  .adminTab { flex: 1 1 0; min-width: 0; min-height: 44px; padding: 4px 2px; font-size: clamp(10px, 2.7vw, 13px); }
+  .adminIntro { gap: 5px; margin-bottom: 10px; }
+  #fixturesPanel .adminToolbar { padding: 8px; gap: 4px; }
+  #fixturesPanel .adminFilters { display: grid; grid-template-columns: auto minmax(0, 1fr); gap: 6px; }
+  #fixturesPanel .adminFilters :is(input, select) { min-height: 36px; padding: 5px 7px; }
+  #fixturesPanel .adminToolbar .btn { padding: 6px 9px; min-height: 34px; font-size: .75rem; }
+  .adminMatchTimeline { max-height: clamp(180px, calc(100svh - 310px), 600px); }
+  .adminMatchTimeline .adminMatchTable { min-width: 0; font-size: clamp(10px, 2.7vw, 13px); }
+  .adminMatchTimeline :is(th, td) { padding: 5px 2px; }
+  .adminMatchTimeline th { font-size: .85em; }
+  .adminMatchTimeline th:nth-child(1) { width: 19%; }
+  .adminMatchTimeline th:nth-child(2) { width: 30%; }
+  .adminMatchTimeline th:nth-child(3) { width: 15%; }
+  .adminMatchTimeline th:nth-child(4) { width: 14%; }
+  .adminMatchTimeline th:nth-child(5) { width: 22%; }
+  .adminMatchTimeline .adminRowActions { margin: 0; justify-content: center; gap: 2px; flex-wrap: nowrap; }
+  .adminMatchTimeline .adminSmallBtn { min-width: 28px; min-height: 32px; padding: 2px; font-size: 15px; }
+  .adminMatchTimeline :is(.adminScoreBox, .adminNextFixture) { padding: 2px 3px; font-size: 1em; }
+  #tournamentSettingsBack { padding: 5px; font-size: .75rem; }
+}
