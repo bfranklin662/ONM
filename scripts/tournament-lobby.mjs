@@ -638,25 +638,28 @@ function renderPlayerList(tournament) {
       const group = groups.get(uid);
       const hasProfile = uid.startsWith("profile:") || rosterAliases.has(rosterNameKey(name));
       const profileUrl = `player-profile.html?name=${encodeURIComponent(name)}`;
+      const returnParams = { tournament: tournament.id || openRosterId.id };
+      if (tournament.isTest ?? testMode) returnParams.test = "1";
+      if (id && selectedTab) returnParams.tab = selectedTab;
       let editUrl = "";
       if (hasProfile && canManage(user)) {
         const target = identity?.playerKey ? { id: identity.playerKey } : { name };
-        editUrl = `admin.html?${new URLSearchParams({ edit: "player", ...target })}`;
+        editUrl = `admin.html?${new URLSearchParams({ edit: "player", ...target, ...returnParams })}`;
       } else if (hasProfile && ownEntry === uid) {
-        editUrl = "account.html";
+        editUrl = `account.html?${new URLSearchParams(returnParams)}`;
       }
       return `<li>${avatar(uid, name)}<div class="tournamentRosterIdentity">
         <div class="tournamentRosterNameLine">
           <strong>${hasProfile ? `<a href="${profileUrl}">${escape(first)}</a>` : escape(first)}</strong>
-          ${editUrl ? `<a class="tournamentEntryButton tournamentRosterEdit" href="${escape(editUrl)}" aria-label="Edit ${escape(first)}">
-            ${rulesButton.querySelector("svg").outerHTML}</a>` : ""}
         </div>
-        ${status ? `<span class="tournamentRosterStatus" data-tone="${status.tone}">${escape(status.label)}</span>` : ""}
         ${nickname || group ? `<div class="tournamentRosterNicknameLine">
           ${nickname ? `<span class="tournamentRosterNickname">"${escape(nickname.replace(/^["“]|["”]$/g, ""))}"</span>` : ""}
           ${group ? `<span class="tournamentRosterGroup">Group ${escape(group)}</span>` : ""}
         </div>` : ""}
-      </div></li>`;
+        ${status ? `<span class="tournamentRosterStatus" data-tone="${status.tone}">${escape(status.label)}</span>` : ""}
+      </div>
+      ${editUrl ? `<a class="tournamentEntryButton tournamentRosterEdit" href="${escape(editUrl)}" aria-label="Edit ${escape(first)}">
+        ${rulesButton.querySelector("svg").outerHTML}</a>` : ""}</li>`;
     }).join("")}</ul>` : "<p>No players have joined yet.</p>"}
     ${Object.keys(tournament.markerNames ?? {}).length ? `<h3>Markers</h3><ul class="tournamentPlayerList">${Object.entries(tournament.markerNames).map(([uid, name]) =>
       `<li>${avatar(uid, name)}<strong>${escape(name)}</strong></li>`).join("")}</ul>` : ""}`;
