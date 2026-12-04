@@ -251,12 +251,21 @@ function entryControls(tournament) {
   </div>`;
 }
 
-function winnerMarkup(tournament, view) {
+function winnerMarkup(tournament, view, showHighlights = false) {
   if (!view) return "";
   const names = players => players.map(uid => escape(tournament.entries[uid])).join(" · ");
   const label = view.winners.length > 1 ? "Group winners" : "Tournament winner";
+  const highlights = showHighlights ? [
+    ["Highest checkouts", "highestOut"], ["Bull-outs", "bullOuts"], ["180s", "oneEightys"]
+  ].map(([title, key]) => {
+    const rows = view.players.filter(row => row[key] > 0)
+      .sort((a, b) => b[key] - a[key] || tournament.entries[a.id].localeCompare(tournament.entries[b.id]));
+    if (!rows.length) return "";
+    const picks = key === "highestOut" ? rows.filter((row, index) => index < 3 || row[key] === rows[2]?.[key]) : rows;
+    return `<span><strong>${title}</strong> ${picks.map(row => `${names([row.id])} (${row[key]})`).join(" · ")}</span>`;
+  }).join("") : "";
   return `${view.winners.length ? `<span><strong>${label}</strong> ${names(view.winners)}</span>` : ""}
-    ${view.plateWinner ? `<span><strong>Plate winner</strong> ${names([view.plateWinner])}</span>` : ""}`.trim();
+    ${view.plateWinner ? `<span><strong>Plate winner</strong> ${names([view.plateWinner])}</span>` : ""}${highlights}`.trim();
 }
 
 function renderLobby() {
@@ -967,9 +976,10 @@ function renderDraw(tournament, view) {
   const platePlaces = bracketPlacings(view.plateRounds);
   const finished = tournament.status === "complete" || view.complete;
   const outcome = (uid, placing) => {
-    if (placing?.stage && placing.place !== 2) return `Knocked out in ${placing.stage.toLowerCase()}`;
-    if (placing?.place === 2) return "Runner-up";
-    if (placing?.place === 1 || view.winners.includes(uid)) return "Winner";
+    const plate = platePlaces.has(uid) ? "Plate " : "";
+    if (placing?.place === 1 || view.winners.includes(uid)) return plate ? "Plate winner" : "Winner";
+    if (placing?.place === 2) return plate ? "Plate runner-up" : "Runner-up";
+    if (placing?.stage) return plate ? plate + placing.stage.toLowerCase() : placing.stage;
     if (placing?.place) return placing.place === 3 ? "Third place" : "Fourth place";
     return view.groups.length ? "Group stage" : "Withdrawn";
   };
@@ -1077,10 +1087,10 @@ function renderDraw(tournament, view) {
         ${statusPill(status, board)}
       </div>
       ${matchCard(match)}
-      ${actions || skip || promote || manual || release || clearStats ? `<div class="tournamentScoringLinks">${actions}${skip}${promote}${manual}${release}${clearStats}</div>` : ""}
-      ${result && !result.forfeit && !result.manual ? `<details data-section="${match.id}"><summary>Match stats</summary>
+      ${actions || skip || promote || manual || release ? `<div class="tournamentScoringLinks">${actions}${skip}${promote}${manual}${release}</div>` : ""}
+      ${result && !result.forfeit && !result.manual ? `<div class="tournamentMatchStatsRow"><details data-section="${match.id}"><summary>Match stats</summary>
         ${table("Match statistics", ["Player", ...statHeaders], [[name(a), ...statValues(result.left)], [name(b), ...statValues(result.right)]])}
-      </details>` : ""}
+      </details>${clearStats}</div>` : ""}
     </article>`;
   }
 
@@ -1163,18 +1173,16 @@ function renderDraw(tournament, view) {
     const byName = (a, b) => tournament.entries[a.id].localeCompare(tournament.entries[b.id]);
     const legDifference = row => row.legsFor - row.legsAgainst;
     const average = row => row.dartsThrown ? row.totalScored / row.dartsThrown : 0;
-    const stats = (title, players, places) => table(title,
-      [...(places ? ["Place"] : []), "Player", "P", "W", ...(finished ? ["Finish"] : []), ...statHeaders],
-      [...players].sort((a, b) => (places ? places.get(a.id).place - places.get(b.id).place ||
-          legDifference(b) - legDifference(a) || average(b) - average(a) : 0) || byName(a, b))
-        .map((row, index) => [...(places ? [index + 1] : []), name(row.id), row.played, row.wins,
-          ...(finished ? [outcome(row.id, places?.get(row.id))] : []), ...statValues(row)]));
-    const other = view.players.filter(row => !mainPlaces.has(row.id) && !platePlaces.has(row.id));
-    panel = finished && (mainPlaces.size || platePlaces.size) ? `
-      ${mainPlaces.size ? `<h3>Main bracket</h3>${stats("Main bracket placings", view.players.filter(row => mainPlaces.has(row.id)), mainPlaces)}` : ""}
-      ${platePlaces.size ? `<h3>Plate</h3>${stats("Plate placings", view.players.filter(row => platePlaces.has(row.id)), platePlaces)}` : ""}
-      ${other.length ? `<h3>Other entrants</h3>${stats("Other entrants", other)}` : ""}`
-      : stats("Tournament statistics", view.players);
+    const placing = row => mainPlaces.get(row.id) ?? platePlaces.get(row.id);
+    const tier = row => mainPlaces.has(row.id) ? 0 : platePlaces.has(row.id) ? 1 : 2;
+    const ranked = finished && (mainPlaces.size > 0 || platePlaces.size > 0);
+    const rows = [...view.players].sort((a, b) => (ranked ? tier(a) - tier(b) ||
+      (placing(a)?.place ?? Infinity) - (placing(b)?.place ?? Infinity) ||
+      legDifference(b) - legDifference(a) || average(b) - average(a) : 0) || byName(a, b));
+    panel = table("Tournament statistics", [...(ranked ? ["Place"] : []), "Player", "Played", "W",
+      ...(finished ? ["Finish"] : []), ...statHeaders],
+      rows.map((row, index) => [...(ranked ? [index + 1] : []), name(row.id), row.played, row.wins,
+        ...(finished ? [outcome(row.id, placing(row))] : []), ...statValues(row)]));
   }
 
   function personalFixture(fixture, index) {
@@ -1200,8 +1208,8 @@ function renderDraw(tournament, view) {
     </div></section>` : ""}
     ${entrant ? `<section class="tournamentPlayerSummary" aria-label="Your tournament status">
       <div class="tournamentPlayerSummaryHeading">${avatar(myPlayer, tournament.entries[myPlayer])}<strong>${name(myPlayer)}</strong>
-        <span class="tournamentPlayerState${out ? " tournamentPlayerOut" : ""}">${won ? "Winner" : out ? "Out" : "Alive"}</span></div>
-      ${finished ? `<p>Played ${view.players.find(row => row.id === myPlayer)?.played ?? 0} · ${escape(outcome(myPlayer, mainPlaces.get(myPlayer) ?? platePlaces.get(myPlayer)))}</p>` : myUpcoming.length ? `<h2>My upcoming matches</h2>
+        <span class="tournamentPlayerState${out && !finished ? " tournamentPlayerOut" : ""}">${finished ? "Played" : won ? "Winner" : out ? "Out" : "Alive"}</span></div>
+      ${finished ? `<p>${view.players.find(row => row.id === myPlayer)?.played ?? 0} matches played · ${escape(outcome(myPlayer, mainPlaces.get(myPlayer) ?? platePlaces.get(myPlayer)))}</p>` : myUpcoming.length ? `<h2>My upcoming matches</h2>
         <ol class="tournamentPersonalFixtures">${myUpcoming.slice(0, 3).map(personalFixture).join("")}</ol>
         ${myUpcoming.length > 3 ? `<details class="tournamentMoreFixtures" data-section="personal-upcoming">
           <summary>Show more</summary>
@@ -1272,7 +1280,8 @@ function render() {
   currentView = current.status === "open" ? null : tournamentView(tournament);
   const totals = $("tournamentPlayerTotals");
   const { main, plate } = remainingPlayers(currentView, count);
-  totals.innerHTML = `<span>Players <strong>${main}</strong></span>${plate !== null && plate !== undefined ? `<span>Plate players <strong>${plate}</strong></span>` : ""}`;
+  const finished = current.status === "complete" || currentView?.complete;
+  totals.innerHTML = finished ? `<span>Entries <strong>${count}</strong></span>` : `<span>Players <strong>${main}</strong></span>${plate !== null && plate !== undefined ? `<span>Plate players <strong>${plate}</strong></span>` : ""}`;
   totals.hidden = false;
   if (current.status === "live" && !simulatedResults) {
     const now = Date.now();
@@ -1282,9 +1291,9 @@ function render() {
       .filter(time => time > now));
     if (Number.isFinite(expiry)) activityExpiry = setTimeout(render, expiry - now);
   }
-  winnerPanel.innerHTML = winnerMarkup(tournament, currentView);
+  winnerPanel.innerHTML = winnerMarkup(tournament, currentView, finished);
   winnerPanel.hidden = !winnerPanel.innerHTML;
-  const rosterAccess = canEditInPersonRoster(current, user);
+  const rosterAccess = !finished && canEditInPersonRoster(current, user);
   const editingRoster = rosterAccess && tournamentSection === "players";
   const activeRosterField = document.activeElement?.dataset.rosterIndex;
   const selection = activeRosterField === undefined ? null :
