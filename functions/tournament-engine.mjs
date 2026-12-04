@@ -280,6 +280,9 @@ export function tournamentView(tournament) {
         if (settings.bonus180) row.bonus180 = (row.bonus180 ?? 0) + stats.oneEightys;
         if (settings.bonusBull) row.bonusBull = (row.bonusBull ?? 0) + stats.bullOuts;
       }
+      if (Number.isSafeInteger(stats.fastestLeg) && stats.fastestLeg > 0) {
+        row.fastestLeg = Math.min(row.fastestLeg ?? Infinity, stats.fastestLeg);
+      }
       for (const field of statFields) {
         row[field] = field === "highestOut" ? Math.max(row[field], stats[field]) : row[field] + stats[field];
       }
@@ -662,6 +665,13 @@ export function makeResult(settings, winnerIndex, players, submissionId) {
     if (!Number.isSafeInteger(value) || value < 0) throw new Error("Invalid match statistics.");
     return [field, value];
   })));
+  [left, right].forEach((stats, index) => {
+    const legDarts = players[index].legDarts;
+    if (!Array.isArray(legDarts) || legDarts.length !== stats.legs || !legDarts.length ||
+        !legDarts.every(darts => Number.isSafeInteger(darts) && darts > 0) ||
+        legDarts.reduce((sum, darts) => sum + darts, 0) > stats.dartsThrown) return;
+    stats.fastestLeg = Math.min(...legDarts);
+  });
   return { winnerIndex, left, right, submissionId, standingsVersion: 2, pairingVersion: 1 };
 }
 

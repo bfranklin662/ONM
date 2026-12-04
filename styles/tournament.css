@@ -693,3 +693,6 @@ html.tournamentPage {
 .tournamentMatchStatsRow > details[open] { grid-column: 1 / -1; grid-row: 1; }
 .tournamentMatchStatsRow > button { grid-column: 2; grid-row: 1; justify-self: end; }
 .tournamentMatchStatsRow > details[open] > summary { margin-inline-end: 10rem; }
+
+.tournamentRankedStats tr > :first-child { width: 1%; min-width: 0; max-width: none; padding-inline: 5px; text-align: center; white-space: nowrap; }
+.tournamentRankedStats tbody th[scope="row"] { text-align: left; }

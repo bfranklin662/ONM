@@ -1,4 +1,4 @@
-import { bracketSize, deferFixture, entryCapacity, fixtureSchedule, groupDraw, groupsCanBeRedrawn, makeDraw, makeResult, matchSettings, maxDummyEntrants, tournamentStartTime, tournamentView, validateSettings } from "./tournament-engine.mjs?v=20261204-tournament-placings";
+import { bracketSize, deferFixture, entryCapacity, fixtureSchedule, groupDraw, groupsCanBeRedrawn, makeDraw, makeResult, matchSettings, maxDummyEntrants, tournamentStartTime, tournamentView, validateSettings } from "./tournament-engine.mjs?v=20261204-tournament-checkouts";
 
 export const editableLegFields = ["groupLegs", "quarterFinalLegs", "semiFinalLegs", "finalLegs"];
 export const tournamentActivityTimeout = 90_000;
@@ -156,6 +156,15 @@ export async function tournamentStore(testMode = false) {
     },
     watchTournament(id, next, error) {
       return sdk.onSnapshot(reference(id), snapshot => next(snapshot.exists() ? snapshot.data() : null), error);
+    },
+    async loadHistoricalLegs(id) {
+      const matches = sdk.collection(db, "dartMatches");
+      const snapshot = await sdk.getDocs(sdk.query(matches, sdk.where("tournamentId", "==", id)));
+      const prefix = `TOURNAMENT-${id}-`;
+      return Object.fromEntries(snapshot.docs.filter(doc => doc.id.startsWith(prefix)).map(doc => {
+        const { playerOneBestLeg, playerTwoBestLeg } = doc.data();
+        return [doc.id.slice(prefix.length), [playerOneBestLeg, playerTwoBestLeg]];
+      }));
     },
     async load(id) {
       const snapshot = await sdk.getDocFromServer(reference(id));
