@@ -4925,6 +4925,8 @@ body.tournament-scorer.scorer-fullscreen .scorerCard {
 .tournament-scorer .keypad { height: 100%; grid-template-rows: repeat(4, minmax(0, 1fr)); }
 .tournament-scorer .keypad button { min-height: 0; font-size: clamp(21px, 6vw, 42px); }
 .tournament-scorer .deciderShell, .tournament-scorer .bullDeciderView { gap: 6px; }
+.tournament-scorer .deciderPlayerHalf { min-height: 76px; padding: 6px; }
 .tournament-scorer .bullBoard {
-  width: min(86%, 390px, calc(var(--tournament-fit-height) - 255px));
+  width: min(86%, 390px, calc(var(--tournament-fit-height) - 320px));
 }
+#releaseTournamentScorer[hidden] { display: none; }

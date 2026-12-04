@@ -175,7 +175,7 @@ function forfeitResult(match, withdrawn, settings) {
 
 function knockoutRounds(size, order, results, prefix = "k", openingLabels = [], withdrawn = {}, settings = {}) {
   const seeds = seedSlots(size);
-  let sources = seeds.map(seed => order ? order[seed - 1] ?? null : undefined);
+  let sources = seeds.map(seed => order ? seed <= order.length ? order[seed - 1] : null : undefined);
   const rounds = [];
   while (sources.length > 1) {
     const matches = [];
@@ -323,7 +323,7 @@ export function tournamentView(tournament) {
         const rows = legacyDraw ? [...group.rows].sort((a, b) => points(b) - points(a) ||
           legDifference(b) - legDifference(a) || b.legsFor - a.legsFor || a.drawIndex - b.drawIndex) : group.rows;
         return rows.map((row, place) => {
-          if (groupsDone) groupOrigins[row.id] = { group: group.name, place: place + 1 };
+          if (group.matches.every(match => match.result)) groupOrigins[row.id] = { group: group.name, place: place + 1 };
           return { ...row, place };
         });
       })
@@ -350,12 +350,14 @@ export function tournamentView(tournament) {
       ? { place: slot.place, groupIndex: groups.length, wildcard: index < mainCount }
       : slot);
     const bracket = (count, players, positions, prefix) => {
-      if (keepOldPairings) return knockoutRounds(bracketSize(count), players, results, prefix, [], withdrawn, settings);
+      if (keepOldPairings) return knockoutRounds(bracketSize(count), groupsDone ? players : null, results, prefix, [], withdrawn, settings);
       const order = crossoverOrder(positions, groups.length);
       const remaining = groupsDone && partial ? players.filter(id => groupOrigins[id].place === cutoff)
         .sort((a, b) => Number(groupOrigins[a].group) - Number(groupOrigins[b].group)) : [];
-      const confirmed = groupsDone ? order.map(entry => entry.group == null ? remaining.shift() :
-        players.find(id => groupOrigins[id].group === entry.group && groupOrigins[id].place === entry.place)) : null;
+      const confirmed = order.map(entry => entry.group == null
+        ? groupsDone ? remaining.shift() : undefined
+        : groupsDone ? players.find(id => groupOrigins[id]?.group === entry.group && groupOrigins[id]?.place === entry.place)
+          : groups.find(group => group.name === entry.group)?.rows.find(row => groupOrigins[row.id]?.place === entry.place)?.id);
       return knockoutRounds(bracketSize(count), confirmed, results,
         prefix, groupsDone ? [] : order.map(openingSlotLabel), withdrawn, settings);
     };
@@ -382,7 +384,7 @@ export function tournamentView(tournament) {
     matchSessions: tournament.matchSessions ?? {},
     groups, groupsDone, groupOrigins, rounds, plateRounds, winners, plateWinner, qualified, projectedQualified, plateQualified, projectedPlateQualified, mainCount, plateCount, players: Object.values(players),
     matches: [...groups.flatMap(group => group.matches), ...knockoutMatches],
-    complete: (rounds.length ? finalResolved(rounds) : groupsDone) && finalResolved(plateRounds)
+    complete: groupsDone && finalResolved(rounds) && finalResolved(plateRounds)
   };
 }
 
@@ -450,11 +452,13 @@ export function fixtureSchedule(view, settings) {
   }
   fixtures.sort((a, b) => a.phase - b.phase || deferOrder(a) - deferOrder(b) ||
     a.wave - b.wave || (a.board ?? 0) - (b.board ?? 0));
+  const waitingForGroups = fixture => fixture.phase > 0 && view.groupsDone === false;
   if (!boardCount) {
     const queued = new Set();
     return fixtures.map(fixture => {
       const { match } = fixture;
       if (match.result) return fixture;
+      if (waitingForGroups(fixture)) return { ...fixture, available: false, waitingFor: "group stage" };
       const players = [match.a, match.b].filter(Boolean);
       const waitingFor = !match.ready ? "players" : players.some(id => queued.has(id)) ? "previous match" : null;
       players.forEach(id => queued.add(id));
@@ -468,7 +472,10 @@ export function fixtureSchedule(view, settings) {
   const ready = new Map(active.map(fixture => [fixture.match.id, fixture.board]));
   const played = new Map(view.players.map(player => [player.id, player.played]));
   const experience = ({ match }) => [played.get(match.a) ?? 0, played.get(match.b) ?? 0];
-  const pending = fixtures.filter(({ match }) => !match.result && match.ready && !ready.has(match.id))
+  const pending = fixtures.filter(fixture => {
+    const { match } = fixture;
+    return !waitingForGroups(fixture) && !match.result && match.ready && !ready.has(match.id);
+  })
     .sort((a, b) => {
       const deferred = deferOrder(a) - deferOrder(b);
       if (deferred) return deferred;
@@ -488,7 +495,7 @@ export function fixtureSchedule(view, settings) {
     if (!eligible(fixture)) continue;
     if (!occupiedBoards.has(fixture.board)) {
       reserve(fixture, fixture.board);
-    } else if (!priority(fixture)) {
+    } else if (deferOrder(fixture) <= 0) {
       // Offer a fair pairing any idle board before progressing to a less even pairing.
       for (let board = 1; board <= boardCount; board++) {
         if (occupiedBoards.has(board)) continue;
@@ -525,7 +532,7 @@ export function fixtureSchedule(view, settings) {
     const { match, board } = fixture;
     if (match.result) return fixture;
     if (ready.has(match.id)) return { ...fixture, board: ready.get(match.id), queueRank: queueRank.get(match.id), available: true, waitingFor: null };
-    const waitingFor = !match.ready ? "players" : occupiedBoards.has(board) ? "board" : "previous match";
+    const waitingFor = waitingForGroups(fixture) ? "group stage" : !match.ready ? "players" : occupiedBoards.has(board) ? "board" : "previous match";
     return { ...fixture, queueRank: queueRank.get(match.id), available: false, waitingFor };
   });
 }

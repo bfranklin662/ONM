@@ -39,10 +39,12 @@ function createTournamentScoring({ db, timestamp, fail }) {
       const fixture = view && engine.fixtureSchedule(view, tournament.settings).find(item => item.match.id === matchId);
       const match = fixture?.match;
       const validDevice = typeof deviceId === "string" && /^[a-f0-9-]{36}$/i.test(deviceId);
-      if (session?.mode === "chalk" && session.deviceId && session.deviceId !== deviceId) {
+      if (session?.mode === "chalk" && session.deviceId && session.deviceId !== deviceId &&
+          !(admin && ["release", "manualResult"].includes(action))) {
         throw fail("permission-denied", "This match is already assigned to another scoring device.");
       }
-      if (!online && session?.mode === "shared" && (uid !== session.owner || action !== "open")) {
+      if (!online && session?.mode === "shared" && (uid !== session.owner || action !== "open") &&
+          !(admin && action === "manualResult")) {
         throw fail("permission-denied", "The original scorer needs to reopen this match on one device.");
       }
       if (!online && mode === "shared" && !session) {
@@ -53,7 +55,7 @@ function createTournamentScoring({ db, timestamp, fail }) {
         return session;
       }
       if (tournament.status !== "live" || engine.tournamentStartTime(tournament) > Date.now() ||
-          !match?.ready || match.result || (!session && !fixture.available)) {
+          !match?.ready || match.result || (!session && !fixture.available && action !== "manualResult")) {
         throw fail("failed-precondition", "This match is waiting for its board or is no longer available.");
       }
       const players = [match.a, match.b];
@@ -66,8 +68,43 @@ function createTournamentScoring({ db, timestamp, fail }) {
           ...(updated.board ? { board: updated.board } : {})
         } } });
       }
+      if (action === "manualResult") {
+        if (!admin) throw fail("permission-denied", "Only tournament admins can enter a result.");
+        if (fixture.phase > 0 && !view.groupsDone) throw fail("failed-precondition", "Finish the group stage first.");
+        const format = session?.settings ?? engine.matchSettings(tournament.settings, match);
+        const legs = data.legs;
+        if (!Array.isArray(legs) || legs.length !== 2 || !legs.every(value => Number.isInteger(value) && value >= 0 && value <= 19)) {
+          throw fail("invalid-argument", "Enter the number of legs won by each player.");
+        }
+        const scores = legs.map(legs => ({ ...Object.fromEntries(engine.statFields.map(field => [field, 0])), legs }));
+        const winner = engine.matchOutcome(format, scores);
+        if (winner === null) throw fail("invalid-argument", "That score does not finish a match of this format.");
+        const { gameType, legsCount } = format;
+        const submissionId = require("node:crypto").randomUUID();
+        const result = { ...engine.makeResult(format, winner, scores, submissionId), format: { gameType, legsCount }, manual: true };
+        const results = { ...tournament.results, [matchId]: result };
+        const matchSessions = { ...tournament.matchSessions };
+        delete matchSessions[matchId];
+        const complete = engine.tournamentView({ ...tournament, results }).complete;
+        if (session) tx.delete(sessionRef);
+        tx.update(ref, { results, matchSessions, ...(complete ? { status: "complete", completedAt: timestamp() } : {}) });
+        return {};
+      }
+      if (action === "release") {
+        if (online || session?.mode !== "chalk" || (!admin && session.owner !== uid)) {
+          throw fail("permission-denied", "Only the scorer or a tournament admin can hand over this match.");
+        }
+        const { deviceId: previousDevice, ...saved } = session;
+        publish({ ...saved, owner: null, status: "released", revision: session.revision + 1 });
+        return {};
+      }
       if (action === "open") {
         if (session) {
+          if (session.status === "released" && mode === "chalk" && canChalk && validDevice) {
+            const claimed = { ...session, owner: uid, deviceId, status: "playing" };
+            publish(claimed);
+            return claimed;
+          }
           if (!online && session.mode === "shared") {
             const claimed = { ...session, mode: "chalk", status: "playing",
               ...(validDevice ? { deviceId } : {}), ...(fixture.board ? { board: fixture.board } : {}) };

@@ -1,5 +1,5 @@
-import { bracketSize, deferFixture, groupDraw, shuffle, qualificationCounts, canMarkInPerson, groupsCanBeRedrawn, countdownLabel, entryCapacity, fixtureSchedule, groupPoints, laterRoundLegs, matchSettings, maxBoards, maxDummyEntrants, playModes, simulateTournamentResults, structures, tournamentStartTime, tournamentView } from "./tournament-engine.mjs?v=20261203-league-knockout-plate";
-import { canDeleteTournament, canEditInPersonRoster, canManage, firstKnockoutRoundFinished, editableLegFields, entryName, rosterNameKey, scorerUrl, tournamentActivityTimeout, tournamentError, tournamentStore, tournamentUrl } from "./tournament-store.mjs?v=20261203-league-knockout-plate";
+import { bracketSize, deferFixture, groupDraw, shuffle, qualificationCounts, canMarkInPerson, groupsCanBeRedrawn, countdownLabel, entryCapacity, fixtureSchedule, groupPoints, laterRoundLegs, matchSettings, maxBoards, maxDummyEntrants, playModes, simulateTournamentResults, structures, tournamentStartTime, tournamentView } from "./tournament-engine.mjs?v=20261204-tournament-match-controls";
+import { canDeleteTournament, canEditInPersonRoster, canManage, firstKnockoutRoundFinished, editableLegFields, entryName, rosterNameKey, scorerUrl, tournamentActivityTimeout, tournamentError, tournamentStore, tournamentUrl } from "./tournament-store.mjs?v=20261204-tournament-match-controls";
 
 const $ = id => document.getElementById(id);
 const params = new URLSearchParams(location.search);
@@ -1003,7 +1003,8 @@ function renderDraw(tournament, view) {
     const participant = [match.a, match.b].includes(inPerson ? myPlayer : user.uid);
     const link = (mode, label) => `<a class="tournamentScore" href="${scorerUrl(id, match.id, testMode, mode)}">${label}</a>`;
     if (session) {
-      if (inPerson) return session.owner === user.uid ? link("chalk", "Resume scoring") : "";
+      if (inPerson) return session.owner === user.uid ? link("chalk", "Resume scoring") :
+        session.status === "released" && canMarkInPerson(tournament, user, user.uid) ? link("chalk", "Take over scoring") : "";
       if (session.mode === "shared" && participant) {
         return link("shared", session.status === "invited"
           ? session.owner === user.uid ? "View invite" : "Accept match"
@@ -1042,15 +1043,24 @@ function renderDraw(tournament, view) {
       ["previous match", null].includes(fixture.waitingFor) && !tournament.activeMatches?.[match.id] &&
       deferFixture(view, tournament.settings, match.id);
     const skip = canSkip ? `<button type="button" class="tournamentEntryButton" data-skip-fixture="${escape(match.id)}">Skip</button>` : "";
-    const details = [formatLabel, result?.forfeit ? "Forfeit" : result?.winnerIndex === -1 ? "Draw" : ""].filter(Boolean).join(" · ");
+    const canManageMatch = manage && !waitingForStart && !simulatedResults && match.ready && !result &&
+      !(fixture.phase > 0 && !view.groupsDone);
+    const session = tournament.matchSessions?.[match.id];
+    const promote = canManageMatch && inPerson && !session && !tournament.activeMatches?.[match.id] && status === "queued"
+      ? `<button type="button" class="tournamentEntryButton" data-prioritise-fixture="${escape(match.id)}">Move up</button>` : "";
+    const manual = canManageMatch
+      ? `<button type="button" class="tournamentEntryButton" data-manual-fixture="${escape(match.id)}">Enter result</button>` : "";
+    const release = canManageMatch && inPerson && session?.mode === "chalk" && session.status === "playing"
+      ? `<button type="button" class="tournamentEntryButton" data-release-fixture="${escape(match.id)}">Release scorer</button>` : "";
+    const details = [formatLabel, result?.manual ? "Result entered manually" : "", result?.forfeit ? "Forfeit" : result?.winnerIndex === -1 ? "Draw" : ""].filter(Boolean).join(" · ");
     return `<article class="tournamentFixture" data-fixture-status="${status}">
       <div class="tournamentFixtureMeta"><div class="tournamentFixtureStage"><strong>${escape(stage)}</strong>
         ${details ? `<span>${details}</span>` : ""}</div>
         ${statusPill(status, board)}
       </div>
       ${matchCard(match)}
-      ${actions || skip ? `<div class="tournamentScoringLinks">${actions}${skip}</div>` : ""}
-      ${result && !result.forfeit ? `<details data-section="${match.id}"><summary>Match stats</summary>
+      ${actions || skip || promote || manual || release ? `<div class="tournamentScoringLinks">${actions}${skip}${promote}${manual}${release}</div>` : ""}
+      ${result && !result.forfeit && !result.manual ? `<details data-section="${match.id}"><summary>Match stats</summary>
         ${table("Match statistics", ["Player", ...statHeaders], [[name(a), ...statValues(result.left)], [name(b), ...statValues(result.right)]])}
       </details>` : ""}
     </article>`;
@@ -1375,6 +1385,45 @@ content.addEventListener("click", event => {
     const more = showLess.closest("details");
     more.open = false;
     more.querySelector("summary").focus();
+    return;
+  }
+  const promote = event.target.closest("[data-prioritise-fixture]");
+  if (promote && current && canManage(user)) {
+    action(promote, () => store.prioritiseFixture(id, user, promote.dataset.prioritiseFixture));
+    return;
+  }
+  const release = event.target.closest("[data-release-fixture]");
+  if (release && current && canManage(user)) {
+    if (confirm("Release this match so another device can pick up scoring? Saved visits will be kept.")) {
+      action(release, () => store.scoring(id, "release", { matchId: release.dataset.releaseFixture }));
+    }
+    return;
+  }
+  const manual = event.target.closest("[data-manual-fixture]");
+  if (manual && current && canManage(user)) {
+    const match = currentView?.matches.find(match => match.id === manual.dataset.manualFixture);
+    if (!match?.ready || match.result) return;
+    $("tournamentDialogTitle").textContent = "Enter match result";
+    $("tournamentDialogBody").innerHTML = `<form id="tournamentManualResult">
+      <p>Enter the legs won by each player. Saving ends any active scoring session for this match.</p>
+      <div class="tournamentFields tournamentRuleFields">
+        ${[match.a, match.b].map(entrant => `<label>${escape(current.entries[entrant])}<input name="legs" type="number" inputmode="numeric" min="0" max="19" required></label>`).join("")}
+      </div><p id="tournamentManualError" role="alert"></p>
+      <button class="tournamentEntryButton tournamentEntryJoin" type="submit">Save result</button>
+    </form>`;
+    const form = $("tournamentManualResult");
+    form.addEventListener("submit", async event => {
+      event.preventDefault();
+      event.submitter.disabled = true;
+      try {
+        await store.scoring(id, "manualResult", { matchId: match.id, legs: new FormData(form).getAll("legs").map(Number) });
+        dialog.close();
+      } catch (error) {
+        if (form.isConnected) form.querySelector("[role=alert]").textContent = tournamentError(error);
+        event.submitter.disabled = false;
+      }
+    });
+    dialog.showModal();
     return;
   }
   const skip = event.target.closest("[data-skip-fixture]");

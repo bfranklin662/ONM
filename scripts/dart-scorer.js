@@ -3162,11 +3162,12 @@ els.bullBoard.addEventListener("click", event => {
   }
 
   const rect = els.bullBoard.getBoundingClientRect();
-  const x = event.clientX - rect.left;
-  const y = event.clientY - rect.top;
+  const scale = TOURNAMENT_MODE ? rect.width / els.bullBoard.offsetWidth : 1;
+  const x = (event.clientX - rect.left) / scale;
+  const y = (event.clientY - rect.top) / scale;
 
-  const centreX = rect.width / 2;
-  const centreY = rect.height / 2;
+  const centreX = rect.width / (2 * scale);
+  const centreY = rect.height / (2 * scale);
   const distance = Math.hypot(x - centreX, y - centreY);
 
   const playerIndex = onlineMatchId && MATCH_MODE === "online"
@@ -9028,7 +9029,7 @@ function showTournamentResult(match) {
 
 function applyTournamentSession(session) {
   const match = tournamentMatch;
-  if (!session) {
+  if (!session || (session.mode === "chalk" && session.owner !== match.uid)) {
     location.replace(match.back);
     return;
   }
@@ -9122,6 +9123,22 @@ document.getElementById("cancelTournamentInvite")?.addEventListener("click", asy
   }
 });
 
+document.getElementById("releaseTournamentScorer").addEventListener("click", async event => {
+  const match = tournamentMatch;
+  if (!match || match.write || match.pending) {
+    els.quitConfirmOverlay.querySelector(".modalBody > p").textContent = "Wait for the latest score to save before handing over.";
+    return;
+  }
+  event.target.disabled = true;
+  try {
+    await match.store.scoring(match.id, "release", { matchId: match.matchId });
+    location.replace(match.back);
+  } catch (error) {
+    els.quitConfirmOverlay.querySelector(".modalBody > p").textContent = error.message;
+    event.target.disabled = false;
+  }
+});
+
 async function initialiseTournamentMatch() {
   document.title = "Oche Ness Monsters | Tournament scorer";
   const notice = document.getElementById("tournamentScorerNotice");
@@ -9134,8 +9151,8 @@ async function initialiseTournamentMatch() {
     const matchId = params.get("match");
     const testMode = params.get("test") === "1";
     const [engine, { canManage, readTournamentDraft, tournamentDraftKey, tournamentStore, tournamentUrl }] = await Promise.all([
-      import("./tournament-engine.mjs?v=20261203-knockout-queues"),
-      import("./tournament-store.mjs?v=20261203-knockout-queues")
+      import("./tournament-engine.mjs?v=20261204-tournament-match-controls"),
+      import("./tournament-store.mjs?v=20261204-tournament-match-controls")
     ]);
     const back = tournamentUrl(id, testMode, "fixtures");
     link.href = back;
@@ -9164,6 +9181,7 @@ async function initialiseTournamentMatch() {
     els.cancelQuitBtn.textContent = "Keep scoring";
     els.deciderQuitBtn.title = "Return to lobby";
     els.gameSettingsBtn.classList.add("hidden");
+    document.getElementById("releaseTournamentScorer").hidden = session.mode !== "chalk";
     els.names.forEach((input, index) => {
       input.value = tournament.entries[entrants[index]];
       input.readOnly = true;
@@ -9183,7 +9201,7 @@ async function initialiseTournamentMatch() {
       }
     }, error => {
       document.getElementById("tournamentScoreStatus").textContent = error.message;
-      if (tournamentMatch.session.status === "invited") location.replace(back);
+      if (error.code === "permission-denied" || tournamentMatch.session.status === "invited") location.replace(back);
     });
   } catch (error) {
     spinner.hidden = true;
