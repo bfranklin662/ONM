@@ -1,5 +1,5 @@
-import { bracketPlacings, bracketSize, deferFixture, groupDraw, shuffle, qualificationCounts, canMarkInPerson, groupsCanBeRedrawn, countdownLabel, entryCapacity, fixtureSchedule, groupPoints, laterRoundLegs, matchSettings, maxBoards, maxDummyEntrants, playModes, simulateTournamentResults, structures, tournamentStartTime, tournamentView } from "./tournament-engine.mjs?v=20261204-tournament-placings";
-import { canDeleteTournament, canEditInPersonRoster, canManage, firstKnockoutRoundFinished, editableLegFields, entryName, rosterNameKey, scorerUrl, tournamentActivityTimeout, tournamentError, tournamentStore, tournamentUrl } from "./tournament-store.mjs?v=20261204-tournament-placings";
+import { bracketPlacings, bracketSize, deferFixture, groupDraw, shuffle, qualificationCounts, canMarkInPerson, groupsCanBeRedrawn, countdownLabel, entryCapacity, fixtureSchedule, groupPoints, laterRoundLegs, matchSettings, maxBoards, maxDummyEntrants, playModes, simulateTournamentResults, structures, tournamentStartTime, tournamentView } from "./tournament-engine.mjs?v=20261204-tournament-checkouts";
+import { canDeleteTournament, canEditInPersonRoster, canManage, firstKnockoutRoundFinished, editableLegFields, entryName, rosterNameKey, scorerUrl, tournamentActivityTimeout, tournamentError, tournamentStore, tournamentUrl } from "./tournament-store.mjs?v=20261204-tournament-checkouts";
 
 const $ = id => document.getElementById(id);
 const params = new URLSearchParams(location.search);
@@ -255,6 +255,9 @@ function winnerMarkup(tournament, view, showHighlights = false) {
   if (!view) return "";
   const names = players => players.map(uid => escape(tournament.entries[uid])).join(" · ");
   const label = view.winners.length > 1 ? "Group winners" : "Tournament winner";
+  const fastest = showHighlights ? Math.min(Infinity, ...view.players.map(row => row.fastestLeg ?? Infinity)) : Infinity;
+  const fastestLeg = Number.isFinite(fastest) ? `<span><strong>Fastest leg</strong> ${names(view.players
+    .filter(row => row.fastestLeg === fastest).map(row => row.id))} (${fastest} darts)</span>` : "";
   const highlights = showHighlights ? [
     ["Highest checkouts", "highestOut"], ["Bull-outs", "bullOuts"], ["180s", "oneEightys"]
   ].map(([title, key]) => {
@@ -265,7 +268,7 @@ function winnerMarkup(tournament, view, showHighlights = false) {
     return `<span><strong>${title}</strong> ${picks.map(row => `${names([row.id])} (${row[key]})`).join(" · ")}</span>`;
   }).join("") : "";
   return `${view.winners.length ? `<span><strong>${label}</strong> ${names(view.winners)}</span>` : ""}
-    ${view.plateWinner ? `<span><strong>Plate winner</strong> ${names([view.plateWinner])}</span>` : ""}${highlights}`.trim();
+    ${view.plateWinner ? `<span><strong>Plate winner</strong> ${names([view.plateWinner])}</span>` : ""}${fastestLeg}${highlights}`.trim();
 }
 
 function renderLobby() {
@@ -381,9 +384,10 @@ function renderRoster(tournament) {
 }
 
 function table(label, headers, rows, compact = false, rowClasses = []) {
-  return `<div class="tournamentTableWrap${compact ? " tournamentStandings" : " tournamentStatsTable"}" ${compact ? "" : 'tabindex="0" role="region"'} aria-label="${label}">
+  const ranked = headers[0] === "Place";
+  return `<div class="tournamentTableWrap${ranked ? " tournamentRankedStats" : ""}${compact ? " tournamentStandings" : " tournamentStatsTable"}" ${compact ? "" : 'tabindex="0" role="region"'} aria-label="${label}">
     <table><thead><tr>${headers.map(heading => `<th scope="col">${heading}</th>`).join("")}</tr></thead>
-    <tbody>${rows.map(([name, ...values], index) => `<tr${rowClasses[index] ? ` class="${rowClasses[index]}"` : ""}><th scope="row">${name}</th>${values.map(value => `<td>${escape(value)}</td>`).join("")}</tr>`).join("")}</tbody>
+    <tbody>${rows.map(([name, ...values], index) => `<tr${rowClasses[index] ? ` class="${rowClasses[index]}"` : ""}>${ranked ? `<td>${escape(name)}</td>` : `<th scope="row">${name}</th>`}${values.map((value, column) => ranked && column === 0 ? `<th scope="row">${value}</th>` : `<td>${escape(value)}</td>`).join("")}</tr>`).join("")}</tbody>
     </table></div>`;
 }
 
@@ -394,11 +398,13 @@ function average(points, darts) {
 function statValues(stats) {
   return [
     average(stats.totalScored, stats.dartsThrown), average(stats.firstNineScored, stats.firstNineDarts),
-    `${stats.checkoutHits}/${stats.checkoutAttempts}`, stats.highestOut || "—", stats.oneEightys, stats.bullOuts
+    `${stats.checkoutHits}/${stats.checkoutAttempts}`,
+    stats.checkoutAttempts ? `${(100 * stats.checkoutHits / stats.checkoutAttempts).toFixed(1)}%` : "—",
+    stats.fastestLeg ? `${stats.fastestLeg} darts` : "—", stats.highestOut || "—", stats.oneEightys, stats.bullOuts
   ];
 }
 
-const statHeaders = ["3-dart avg.", "First 9 avg.", "Checkouts", "Highest out", "180s", "Bull-outs"];
+const statHeaders = ["3-dart avg.", "First 9 avg.", "Checkouts", "Checkout %", "Fastest leg", "Highest out", "180s", "Bull-outs"];
 
 const tabLabels = { bracket: "Bracket", groups: "Groups", fixtures: "Matches", stats: "Stats" };
 const tabIcons = {
@@ -1277,7 +1283,14 @@ function render() {
   const tournament = simulatedResults
     ? { ...current, results: { ...current.results, ...simulatedResults } }
     : current;
-  currentView = current.status === "open" ? null : tournamentView(tournament);
+  const resultsWithLegs = Object.fromEntries(Object.entries(tournament.results ?? {}).map(([matchId, result]) => {
+    const legs = historicalLegs[matchId];
+    if (!legs || result.manual || result.forfeit) return [matchId, result];
+    const withLeg = (side, darts) => side?.legs > 0 && !side.fastestLeg &&
+      Number.isSafeInteger(darts) && darts > 0 && darts <= side.dartsThrown ? { ...side, fastestLeg: darts } : side;
+    return [matchId, { ...result, left: withLeg(result.left, legs[0]), right: withLeg(result.right, legs[1]) }];
+  }));
+  currentView = current.status === "open" ? null : tournamentView({ ...tournament, results: resultsWithLegs });
   const totals = $("tournamentPlayerTotals");
   const { main, plate } = remainingPlayers(currentView, count);
   const finished = current.status === "complete" || currentView?.complete;
@@ -1761,6 +1774,22 @@ content.addEventListener("submit", async event => {
   action(event.submitter, () => store.start(id, seeds, current.settings.structure === "knockout" ? undefined : previewOrder));
 });
 
+let historicalLegs = {};
+let historicalLegsRequested = false;
+
+function loadHistoricalLegs() {
+  if (!id || testMode || user?.status !== "Active" || historicalLegsRequested ||
+      !Object.values(current?.results ?? {}).some(result => !result.manual && !result.forfeit &&
+        [result.left, result.right].some(side => side?.legs > 0 && !side.fastestLeg))) return;
+  historicalLegsRequested = true;
+  const account = user;
+  store.loadHistoricalLegs(id).then(legs => {
+    if (user !== account) return;
+    historicalLegs = legs;
+    render();
+  }).catch(error => console.warn("Could not load historical tournament legs", error));
+}
+
 async function initialise() {
   fields.boardCount.max = maxBoards;
   updateFields();
@@ -1775,6 +1804,7 @@ async function initialise() {
         simulatedResults = null;
       }
       current = tournament;
+      loadHistoricalLegs();
       if (!loaded) message("");
       loaded = true;
       render();
@@ -1791,6 +1821,8 @@ async function initialise() {
     if (dialog.open) dialog.close();
     openRosterId = null;
     user = null;
+    historicalLegs = {};
+    historicalLegsRequested = false;
     setupButton.disabled = false;
     setCreateForm(false);
     render();
@@ -1809,6 +1841,7 @@ async function initialise() {
       const profile = account ? await window.ONMFirebase.loadOwnUser() : null;
       if ((account?.uid ?? null) !== (auth.currentUser?.uid ?? null)) return;
       user = profile;
+      loadHistoricalLegs();
       if (!id && user && !user.photoUrl) loadPhotos();
       render();
       if (testMode) {
