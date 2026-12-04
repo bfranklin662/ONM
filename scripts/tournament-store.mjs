@@ -1,4 +1,4 @@
-import { bracketSize, deferFixture, entryCapacity, fixtureSchedule, groupDraw, groupsCanBeRedrawn, makeDraw, makeResult, matchSettings, maxDummyEntrants, tournamentStartTime, tournamentView, validateSettings } from "./tournament-engine.mjs?v=20261203-league-knockout-plate";
+import { bracketSize, deferFixture, entryCapacity, fixtureSchedule, groupDraw, groupsCanBeRedrawn, makeDraw, makeResult, matchSettings, maxDummyEntrants, tournamentStartTime, tournamentView, validateSettings } from "./tournament-engine.mjs?v=20261204-tournament-match-controls";
 
 export const editableLegFields = ["groupLegs", "quarterFinalLegs", "semiFinalLegs", "finalLegs"];
 export const tournamentActivityTimeout = 90_000;
@@ -328,6 +328,22 @@ export async function tournamentStore(testMode = false) {
           if (tournament.draw) return { settings, draw: groupDraw(tournament.draw.order, settings.groupSize) };
         }
         return { settings };
+      });
+    },
+    prioritiseFixture(id, user, matchId) {
+      if (!canManage(user)) throw new Error("Only an administrator can prioritise a fixture.");
+      return update(id, tournament => {
+        const view = tournamentView(tournament);
+        const fixture = view && fixtureSchedule(view, tournament.settings).find(item => item.match.id === matchId);
+        if (tournament.status !== "live" || tournament.settings.playMode === "online" ||
+            !fixture?.match.ready || fixture.match.result || fixture.waitingFor === "group stage" ||
+            tournament.matchSessions?.[matchId] || tournament.activeMatches?.[matchId]) {
+          throw new Error("This fixture cannot be moved up right now.");
+        }
+        const deferredMatches = { ...view.deferredMatches };
+        const order = Math.min(0, ...Object.values(deferredMatches).map(entry => entry?.order ?? entry)) - 1;
+        deferredMatches[matchId] = { order };
+        return { deferredMatches };
       });
     },
     skipFixture(id, user, matchId) {
