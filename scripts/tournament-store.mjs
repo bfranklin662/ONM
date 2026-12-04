@@ -1,4 +1,4 @@
-import { bracketSize, deferFixture, entryCapacity, fixtureSchedule, groupDraw, groupsCanBeRedrawn, makeDraw, makeResult, matchSettings, maxDummyEntrants, tournamentStartTime, tournamentView, validateSettings } from "./tournament-engine.mjs?v=20261204-tournament-match-controls";
+import { bracketSize, deferFixture, entryCapacity, fixtureSchedule, groupDraw, groupsCanBeRedrawn, makeDraw, makeResult, matchSettings, maxDummyEntrants, tournamentStartTime, tournamentView, validateSettings } from "./tournament-engine.mjs?v=20261204-tournament-placings";
 
 export const editableLegFields = ["groupLegs", "quarterFinalLegs", "semiFinalLegs", "finalLegs"];
 export const tournamentActivityTimeout = 90_000;
@@ -295,7 +295,7 @@ export async function tournamentStore(testMode = false) {
         if (["structure", "singleGroup"].some(key => Object.hasOwn(changes, key)) && tournament.status !== "open") {
           throw new Error("The tournament structure is locked once the tournament starts.");
         }
-        for (const key of ["boardCount", "gameType", "legsCount", "firstThrow", "structure", "singleGroup", "bonus180", "bonusBull", "groupSize", "qualifiers", "plate", "platePlaces", ...editableLegFields]) {
+        for (const key of ["boardCount", "gameType", "legsCount", "firstThrow", "structure", "singleGroup", "bonus180", "bonusBull", "groupSize", "qualifiers", "plate", "platePlaces", "thirdPlacePlayoff", ...editableLegFields]) {
           if (!Object.hasOwn(changes, key)) continue;
           if (changes[key] === null && [...editableLegFields, "platePlaces"].includes(key)) delete settings[key];
           else settings[key] = changes[key];
@@ -322,6 +322,11 @@ export async function tournamentStore(testMode = false) {
         }
         if (settings.structure === "knockout") delete settings.groupLegs;
         if (!settings.plate) delete settings.platePlaces;
+        if (settings.structure === "groups") delete settings.thirdPlacePlayoff;
+        if ((tournament.results["third-place"] || tournament.matchSessions?.["third-place"]) &&
+            settings.thirdPlacePlayoff !== tournament.settings.thirdPlacePlayoff) {
+          throw new Error("The third-place playoff is already in play.");
+        }
         validateSettings(settings);
         if (tournament.status === "live" && settings.groupSize !== tournament.settings.groupSize) {
           if (!groupsCanBeRedrawn(tournament)) throw new Error("Group size is locked once scoring starts.");
