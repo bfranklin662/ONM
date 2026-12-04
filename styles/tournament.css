@@ -696,3 +696,42 @@ html.tournamentPage {
 
 .tournamentRankedStats tr > :first-child { width: 1%; min-width: 0; max-width: none; padding-inline: 5px; text-align: center; white-space: nowrap; }
 .tournamentRankedStats tbody th[scope="row"] { text-align: left; }
+
+
+.tournamentHeroTitle { min-width: 0; }
+.tournamentHeroTools { flex-shrink: 0; }
+.tournamentHero .tournamentWinners { display: grid; gap: 8px; margin-top: 10px; }
+.tournamentHonours, .tournamentHighlights { display: grid; gap: 8px; }
+.tournamentHonours { grid-template-columns: repeat(auto-fit, minmax(min(100%, 170px), 1fr)); }
+.tournamentHighlights { grid-template-columns: repeat(auto-fit, minmax(min(100%, 135px), 1fr)); }
+.tournamentHonourCard, .tournamentHighlightCard {
+  min-width: 0;
+  padding: 10px;
+  border: 1px solid #3d6150;
+  border-radius: 10px;
+  background: #10261d;
+}
+.tournamentHonourCard { display: flex; gap: 9px; align-items: center; border-color: #79653c; }
+.tournamentPlateHonour { border-color: #597d70; }
+.tournamentHonourIcon {
+  display: grid;
+  place-items: center;
+  flex: 0 0 34px;
+  height: 34px;
+  font-size: 1.3rem;
+}
+.tournamentPlateHonour .tournamentHonourIcon {
+  border: 3px double #a9ccc0;
+  border-radius: 50%;
+  color: #d2ebe3;
+  background: #203c32;
+}
+.tournamentHonourCopy { min-width: 0; }
+.tournamentHonourLabel { display: block; color: #b6ccbf; font-weight: 700; }
+.tournamentHonourPlayer { display: flex; align-items: center; gap: 6px; margin-top: 4px; overflow-wrap: anywhere; }
+.tournamentHonourPlayer .tournamentAvatar { flex: 0 0 28px; height: 28px; font-size: .7rem; }
+.tournamentHonourPlayer b { font-size: .93rem; }
+.tournamentHighlightCard ul { display: grid; gap: 3px; list-style: none; margin: 6px 0 0; padding: 0; }
+.tournamentHighlightCard li { display: flex; justify-content: space-between; gap: 6px; }
+.tournamentHighlightCard li span { color: #e1eee6; overflow-wrap: anywhere; }
+.tournamentHighlightCard li b { white-space: nowrap; }

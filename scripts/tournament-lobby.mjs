@@ -255,20 +255,38 @@ function winnerMarkup(tournament, view, showHighlights = false) {
   if (!view) return "";
   const names = players => players.map(uid => escape(tournament.entries[uid])).join(" · ");
   const label = view.winners.length > 1 ? "Group winners" : "Tournament winner";
-  const fastest = showHighlights ? Math.min(Infinity, ...view.players.map(row => row.fastestLeg ?? Infinity)) : Infinity;
-  const fastestLeg = Number.isFinite(fastest) ? `<span><strong>Fastest leg</strong> ${names(view.players
-    .filter(row => row.fastestLeg === fastest).map(row => row.id))} (${fastest} darts)</span>` : "";
-  const highlights = showHighlights ? [
+  const champion = view.plateWinner;
+  if (!showHighlights) {
+    return `${view.winners.length ? `<span><strong>${label}</strong> ${names(view.winners)}</span>` : ""}
+      ${champion ? `<span><strong>Plate winner</strong> ${names([champion])}</span>` : ""}`.trim();
+  }
+  function winnerCard(title, players, plate = false) {
+    if (!players.length) return "";
+    return `<div class="tournamentHonourCard${plate ? " tournamentPlateHonour" : ""}">
+      <span class="tournamentHonourIcon" aria-hidden="true">${plate ? "✦" : "🏆"}</span>
+      <div class="tournamentHonourCopy"><span class="tournamentHonourLabel">${title}</span>
+        ${players.map(uid => `<div class="tournamentHonourPlayer">${avatar(uid, tournament.entries[uid])}<b>${names([uid])}</b></div>`).join("")}
+      </div>
+    </div>`;
+  }
+  function statCard(title, rows, key, suffix = "") {
+    return rows.length ? `<div class="tournamentHighlightCard">
+      <span class="tournamentHonourLabel">${title}</span>
+      <ul>${rows.map(row => `<li><span>${names([row.id])}</span><b>${row[key]}${suffix}</b></li>`).join("")}</ul>
+    </div>` : "";
+  }
+  const fastest = Math.min(Infinity, ...view.players.map(row => row.fastestLeg ?? Infinity));
+  const highlights = statCard("Fastest leg", view.players.filter(row => row.fastestLeg === fastest), "fastestLeg", " darts") + [
     ["Highest checkouts", "highestOut"], ["Bull-outs", "bullOuts"], ["180s", "oneEightys"]
   ].map(([title, key]) => {
     const rows = view.players.filter(row => row[key] > 0)
       .sort((a, b) => b[key] - a[key] || tournament.entries[a.id].localeCompare(tournament.entries[b.id]));
-    if (!rows.length) return "";
     const picks = key === "highestOut" ? rows.filter((row, index) => index < 3 || row[key] === rows[2]?.[key]) : rows;
-    return `<span><strong>${title}</strong> ${picks.map(row => `${names([row.id])} (${row[key]})`).join(" · ")}</span>`;
-  }).join("") : "";
-  return `${view.winners.length ? `<span><strong>${label}</strong> ${names(view.winners)}</span>` : ""}
-    ${view.plateWinner ? `<span><strong>Plate winner</strong> ${names([view.plateWinner])}</span>` : ""}${fastestLeg}${highlights}`.trim();
+    return statCard(title, picks, key);
+  }).join("");
+  const winners = winnerCard(label, view.winners) + winnerCard("Plate winner", champion ? [champion] : [], true);
+  return `${winners ? `<div class="tournamentHonours">${winners}</div>` : ""}
+    ${highlights ? `<div class="tournamentHighlights">${highlights}</div>` : ""}`.trim();
 }
 
 function renderLobby() {
@@ -1305,6 +1323,7 @@ function render() {
     if (Number.isFinite(expiry)) activityExpiry = setTimeout(render, expiry - now);
   }
   winnerPanel.innerHTML = winnerMarkup(tournament, currentView, finished);
+  winnerPanel.querySelectorAll("img").forEach(img => img.addEventListener("error", () => { img.hidden = true; }, { once: true }));
   winnerPanel.hidden = !winnerPanel.innerHTML;
   const rosterAccess = !finished && canEditInPersonRoster(current, user);
   const editingRoster = rosterAccess && tournamentSection === "players";
