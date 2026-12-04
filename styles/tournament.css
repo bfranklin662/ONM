@@ -685,3 +685,9 @@ html.tournamentPage {
 }
 .tournamentMoreFixtures summary::after { content: "⌄"; margin-inline-start: 6px; }
 .tournamentMoreFixtures[open] summary { display: none; }
+
+.tournamentMatchStatsRow { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 4px 10px; align-items: start; }
+.tournamentMatchStatsRow > details:only-child { grid-column: 1 / -1; }
+.tournamentMatchStatsRow > details[open] { grid-column: 1 / -1; grid-row: 1; }
+.tournamentMatchStatsRow > button { grid-column: 2; grid-row: 1; justify-self: end; }
+.tournamentMatchStatsRow > details[open] > summary { margin-inline-end: 10rem; }
