@@ -38,6 +38,21 @@ function createTournamentScoring({ db, timestamp, fail }) {
       const view = engine.tournamentView(tournament);
       const fixture = view && engine.fixtureSchedule(view, tournament.settings).find(item => item.match.id === matchId);
       const match = fixture?.match;
+      if (action === "clearResultStats") {
+        if (!admin) throw fail("permission-denied", "Only tournament admins can correct results.");
+        const previous = tournament.results?.[matchId];
+        if (!match?.ready || !previous || previous.forfeit || previous.submissionId !== data.submissionId) {
+          throw fail("failed-precondition", "The saved result has changed. Refresh before correcting it.");
+        }
+        if (previous.manual) return {};
+        const legsOnly = side => ({ ...Object.fromEntries(engine.statFields.map(field => [field, 0])), legs: side.legs });
+        const updated = { ...previous, left: legsOnly(previous.left), right: legsOnly(previous.right), manual: true };
+        const matchRecord = db.collection("dartMatches").doc(`TOURNAMENT-${tournamentId}-${matchId}`);
+        tx.delete(matchRecord);
+        if (session) tx.delete(sessionRef);
+        tx.update(ref, { results: { ...tournament.results, [matchId]: updated } });
+        return {};
+      }
       const validDevice = typeof deviceId === "string" && /^[a-f0-9-]{36}$/i.test(deviceId);
       if (session?.mode === "chalk" && session.deviceId && session.deviceId !== deviceId &&
           !(admin && ["release", "manualResult"].includes(action))) {

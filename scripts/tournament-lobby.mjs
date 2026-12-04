@@ -1,5 +1,5 @@
-import { bracketSize, deferFixture, groupDraw, shuffle, qualificationCounts, canMarkInPerson, groupsCanBeRedrawn, countdownLabel, entryCapacity, fixtureSchedule, groupPoints, laterRoundLegs, matchSettings, maxBoards, maxDummyEntrants, playModes, simulateTournamentResults, structures, tournamentStartTime, tournamentView } from "./tournament-engine.mjs?v=20261204-tournament-match-controls";
-import { canDeleteTournament, canEditInPersonRoster, canManage, firstKnockoutRoundFinished, editableLegFields, entryName, rosterNameKey, scorerUrl, tournamentActivityTimeout, tournamentError, tournamentStore, tournamentUrl } from "./tournament-store.mjs?v=20261204-tournament-match-controls";
+import { bracketPlacings, bracketSize, deferFixture, groupDraw, shuffle, qualificationCounts, canMarkInPerson, groupsCanBeRedrawn, countdownLabel, entryCapacity, fixtureSchedule, groupPoints, laterRoundLegs, matchSettings, maxBoards, maxDummyEntrants, playModes, simulateTournamentResults, structures, tournamentStartTime, tournamentView } from "./tournament-engine.mjs?v=20261204-tournament-placings";
+import { canDeleteTournament, canEditInPersonRoster, canManage, firstKnockoutRoundFinished, editableLegFields, entryName, rosterNameKey, scorerUrl, tournamentActivityTimeout, tournamentError, tournamentStore, tournamentUrl } from "./tournament-store.mjs?v=20261204-tournament-placings";
 
 const $ = id => document.getElementById(id);
 const params = new URLSearchParams(location.search);
@@ -142,6 +142,7 @@ function updateFields() {
   toggleField("bonusBullField", singleGroup);
   toggleField("qualifierField", combined && !singleGroup);
   toggleField("plateField", combined);
+  toggleField("thirdPlaceField", structure !== "groups");
   toggleField("customField", fields.startScore.value === "custom");
   toggleField("dummyField", fields.testTournament.checked);
   $("tournamentSetupHint").textContent = fields.testTournament.checked
@@ -801,6 +802,10 @@ rulesButton.addEventListener("click", () => {
         ${canSetBonus && (current.status === "open" || settings.singleGroup) ? `
           <div class="tournamentBonusOptions wide" role="group" aria-labelledby="ruleAdditionalPointsLabel"><span id="ruleAdditionalPointsLabel" class="tournamentBonusHeading">Additional points</span><label data-rule-field="bonus" class="tournamentCheck tournamentBonusOption"><input type="checkbox" name="bonus180" ${settings.bonus180 ? "checked" : ""}> +1 per 180</label>
           <label data-rule-field="bonus" class="tournamentCheck tournamentBonusOption"><input type="checkbox" name="bonusBull" ${settings.bonusBull ? "checked" : ""}> +1 per bullseye checkout</label></div>` : ""}
+        ${current.status === "open" || settings.structure !== "groups" ? `<label data-rule-field="thirdPlace" class="tournamentCheck">
+          <input type="checkbox" name="thirdPlacePlayoff" ${settings.thirdPlacePlayoff ? "checked" : ""}
+            ${current.results["third-place"] || current.matchSessions?.["third-place"] ? "disabled" : ""}> Play a third-place playoff
+        </label>` : ""}
         <label>Match format<select name="gameType">
           <option value="bestOf"${settings.gameType === "bestOf" ? " selected" : ""}>Best of</option>
           <option value="firstTo"${settings.gameType === "firstTo" ? " selected" : ""}>First to</option>
@@ -832,6 +837,7 @@ function updateStructureRuleFields(form) {
     group: choice === "groups" || choice === "combined",
     bonus: choice === "league" || choice === "leagueFinal",
     bracket: choice === "combined",
+    thirdPlace: combined || choice === "knockout",
     plate: combined,
     platePlaces: combined && form.elements.plate.checked
   };
@@ -850,7 +856,7 @@ dialog.addEventListener("submit", async event => {
   if (busy || !canManage(user)) return;
   const changes = Object.fromEntries([...new FormData(event.target)].filter(([key]) => key !== "structureChoice").map(([key, value]) =>
     [key, ["gameType", "firstThrow"].includes(key) ? value : value === "" ? null : Number(value)]));
-  for (const key of ["bonus180", "bonusBull"]) {
+  for (const key of ["bonus180", "bonusBull", "thirdPlacePlayoff"]) {
     const checkbox = event.target.elements[key];
     if (checkbox && !checkbox.disabled) changes[key] = checkbox.checked;
   }
@@ -957,6 +963,16 @@ function renderDraw(tournament, view) {
   const byReadiness = (a, b) => fixturePriority[fixtureStatus(a)] - fixturePriority[fixtureStatus(b)] ||
     (a.queueRank ?? Infinity) - (b.queueRank ?? Infinity);
   const myUpcoming = myFixtures.filter(({ match }) => !match.result).sort(byReadiness);
+  const mainPlaces = bracketPlacings(view.rounds, view.thirdPlaceMatch);
+  const platePlaces = bracketPlacings(view.plateRounds);
+  const finished = tournament.status === "complete" || view.complete;
+  const outcome = (uid, placing) => {
+    if (placing?.stage && placing.place !== 2) return `Knocked out in ${placing.stage.toLowerCase()}`;
+    if (placing?.place === 2) return "Runner-up";
+    if (placing?.place === 1 || view.winners.includes(uid)) return "Winner";
+    if (placing?.place) return placing.place === 3 ? "Third place" : "Fourth place";
+    return view.groups.length ? "Group stage" : "Withdrawn";
+  };
   const won = entrant && (view.winners.includes(myPlayer) || view.plateWinner === myPlayer);
   const out = entrant && !won && (Object.hasOwn(tournament.withdrawn ?? {}, myPlayer) || view.complete ||
     (qualified.size > 0 && !qualified.has(myPlayer) && !view.plateQualified.includes(myPlayer)) ||
@@ -1052,6 +1068,8 @@ function renderDraw(tournament, view) {
       ? `<button type="button" class="tournamentEntryButton" data-manual-fixture="${escape(match.id)}">Enter result</button>` : "";
     const release = canManageMatch && inPerson && session?.mode === "chalk" && session.status === "playing"
       ? `<button type="button" class="tournamentEntryButton" data-release-fixture="${escape(match.id)}">Release scorer</button>` : "";
+    const clearStats = manage && !simulatedResults && result?.submissionId && !result.manual && !result.forfeit
+      ? `<button type="button" class="tournamentEntryButton" data-clear-fixture-stats="${escape(match.id)}">Remove match stats</button>` : "";
     const details = [formatLabel, result?.manual ? "Result entered manually" : "", result?.forfeit ? "Forfeit" : result?.winnerIndex === -1 ? "Draw" : ""].filter(Boolean).join(" · ");
     return `<article class="tournamentFixture" data-fixture-status="${status}">
       <div class="tournamentFixtureMeta"><div class="tournamentFixtureStage"><strong>${escape(stage)}</strong>
@@ -1059,7 +1077,7 @@ function renderDraw(tournament, view) {
         ${statusPill(status, board)}
       </div>
       ${matchCard(match)}
-      ${actions || skip || promote || manual || release ? `<div class="tournamentScoringLinks">${actions}${skip}${promote}${manual}${release}</div>` : ""}
+      ${actions || skip || promote || manual || release || clearStats ? `<div class="tournamentScoringLinks">${actions}${skip}${promote}${manual}${release}${clearStats}</div>` : ""}
       ${result && !result.forfeit && !result.manual ? `<details data-section="${match.id}"><summary>Match stats</summary>
         ${table("Match statistics", ["Player", ...statHeaders], [[name(a), ...statValues(result.left)], [name(b), ...statValues(result.right)]])}
       </details>` : ""}
@@ -1130,21 +1148,33 @@ function renderDraw(tournament, view) {
       </article>`;
       }).join("")}</div>`;
   } else if (tab === "fixtures") {
-    const showResults = selectedMatches === "results";
+    const showResults = finished || selectedMatches === "results";
     const visibleFixtures = fixtures.filter(fixture => Boolean(fixture.match.result) === showResults);
     if (!showResults) visibleFixtures.sort(byReadiness);
-    panel = `<div class="tournamentMatchFilters">
+    panel = `${finished ? "" : `<div class="tournamentMatchFilters">
       <div class="tournamentTabs tournamentBracketSwitch" role="group" aria-label="Match view">
         <button type="button" data-matches="fixtures" aria-pressed="${!showResults}"><svg viewBox="0 0 24 24" aria-hidden="true">${tabIcons.fixtures}</svg><span>Fixtures</span></button>
         <button type="button" data-matches="results" aria-pressed="${showResults}"><svg viewBox="0 0 24 24" aria-hidden="true"><rect x="5" y="4" width="14" height="16" rx="2"/><path d="m8 12 2 2 5-5"/></svg><span>Results</span></button>
       </div>
-      </div>
+      </div>`}
       ${visibleFixtures.length ? `<div class="tournamentFixtures">${visibleFixtures.map(fixtureCard).join("")}</div>`
         : `<p>${showResults ? "No results yet." : "No upcoming fixtures."}</p>`}`;
   } else {
-    panel = `${table("Tournament statistics", ["Player", "P", "W", ...statHeaders],
-        [...view.players].sort((a, b) => tournament.entries[a.id].localeCompare(tournament.entries[b.id]))
-          .map(row => [name(row.id), row.played, row.wins, ...statValues(row)]))}`;
+    const byName = (a, b) => tournament.entries[a.id].localeCompare(tournament.entries[b.id]);
+    const legDifference = row => row.legsFor - row.legsAgainst;
+    const average = row => row.dartsThrown ? row.totalScored / row.dartsThrown : 0;
+    const stats = (title, players, places) => table(title,
+      [...(places ? ["Place"] : []), "Player", "P", "W", ...(finished ? ["Finish"] : []), ...statHeaders],
+      [...players].sort((a, b) => (places ? places.get(a.id).place - places.get(b.id).place ||
+          legDifference(b) - legDifference(a) || average(b) - average(a) : 0) || byName(a, b))
+        .map((row, index) => [...(places ? [index + 1] : []), name(row.id), row.played, row.wins,
+          ...(finished ? [outcome(row.id, places?.get(row.id))] : []), ...statValues(row)]));
+    const other = view.players.filter(row => !mainPlaces.has(row.id) && !platePlaces.has(row.id));
+    panel = finished && (mainPlaces.size || platePlaces.size) ? `
+      ${mainPlaces.size ? `<h3>Main bracket</h3>${stats("Main bracket placings", view.players.filter(row => mainPlaces.has(row.id)), mainPlaces)}` : ""}
+      ${platePlaces.size ? `<h3>Plate</h3>${stats("Plate placings", view.players.filter(row => platePlaces.has(row.id)), platePlaces)}` : ""}
+      ${other.length ? `<h3>Other entrants</h3>${stats("Other entrants", other)}` : ""}`
+      : stats("Tournament statistics", view.players);
   }
 
   function personalFixture(fixture, index) {
@@ -1171,7 +1201,7 @@ function renderDraw(tournament, view) {
     ${entrant ? `<section class="tournamentPlayerSummary" aria-label="Your tournament status">
       <div class="tournamentPlayerSummaryHeading">${avatar(myPlayer, tournament.entries[myPlayer])}<strong>${name(myPlayer)}</strong>
         <span class="tournamentPlayerState${out ? " tournamentPlayerOut" : ""}">${won ? "Winner" : out ? "Out" : "Alive"}</span></div>
-      ${myUpcoming.length ? `<h2>My upcoming matches</h2>
+      ${finished ? `<p>Played ${view.players.find(row => row.id === myPlayer)?.played ?? 0} · ${escape(outcome(myPlayer, mainPlaces.get(myPlayer) ?? platePlaces.get(myPlayer)))}</p>` : myUpcoming.length ? `<h2>My upcoming matches</h2>
         <ol class="tournamentPersonalFixtures">${myUpcoming.slice(0, 3).map(personalFixture).join("")}</ol>
         ${myUpcoming.length > 3 ? `<details class="tournamentMoreFixtures" data-section="personal-upcoming">
           <summary>Show more</summary>
@@ -1190,7 +1220,7 @@ function renderDraw(tournament, view) {
     <div class="tournamentTabs" role="tablist" aria-label="Tournament views">
       ${tabs.map(key => `<button id="tournament-tab-${key}" type="button" role="tab" data-tab="${key}"
         aria-selected="${tab === key}" aria-controls="tournamentView" tabindex="${tab === key ? 0 : -1}">
-        <svg viewBox="0 0 24 24" aria-hidden="true">${tabIcons[key]}</svg><span>${key === "groups" && tournament.settings.singleGroup ? "Leaderboard" : tabLabels[key]}</span></button>`).join("")}
+        <svg viewBox="0 0 24 24" aria-hidden="true">${tabIcons[key]}</svg><span>${key === "fixtures" && finished ? "Results" : key === "groups" && tournament.settings.singleGroup ? "Leaderboard" : tabLabels[key]}</span></button>`).join("")}
     </div>
     <section id="tournamentView" class="tournamentPanel" role="tabpanel" aria-labelledby="tournament-tab-${tab}" tabindex="0">${panel}</section>`;
 }
@@ -1332,6 +1362,7 @@ form.addEventListener("submit", async event => {
     ...(fields.playMode.value === "online" ? { startDelayMinutes: fields.startDelayMinutes.valueAsNumber } : {}),
     ...(fields.playMode.value === "inPerson" ? { boardCount: fields.boardCount.valueAsNumber } : {}),
     structure,
+    ...(structure !== "groups" && fields.thirdPlacePlayoff.checked ? { thirdPlacePlayoff: true } : {}),
     ...(singleGroup ? { singleGroup: true, bonus180: fields.bonus180.checked, bonusBull: fields.bonusBull.checked } : {}),
     capacity: fields.playMode.value === "inPerson" ? null : Number(structure === "knockout" ? fields.bracket.value : fields.capacity.value),
     ...(structure === "combined" ? { plate: fields.plate.checked } : {}),
@@ -1385,6 +1416,15 @@ content.addEventListener("click", event => {
     const more = showLess.closest("details");
     more.open = false;
     more.querySelector("summary").focus();
+    return;
+  }
+  const clearStats = event.target.closest("[data-clear-fixture-stats]");
+  if (clearStats && current && canManage(user)) {
+    const matchId = clearStats.dataset.clearFixtureStats;
+    const result = current.results[matchId];
+    if (result?.submissionId && confirm("Remove this match’s dart stats and keep its final leg score?")) {
+      action(clearStats, () => store.scoring(id, "clearResultStats", { matchId, submissionId: result.submissionId }));
+    }
     return;
   }
   const promote = event.target.closest("[data-prioritise-fixture]");

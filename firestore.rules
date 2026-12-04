@@ -257,7 +257,11 @@ service cloud.firestore {
                (keys.hasOnly(["settings", "draw"]) && request.resource.data.draw.order == resource.data.draw.order))) :
             keys.hasOnly(["settings"])) &&
           fields
-            .hasOnly(["boardCount", "gameType", "legsCount", "groupLegs", "quarterFinalLegs", "semiFinalLegs", "finalLegs", "firstThrow", "groupSize", "qualifiers", "plate", "platePlaces", "structure", "singleGroup", "bonus180", "bonusBull"]) &&
+            .hasOnly(["boardCount", "gameType", "legsCount", "groupLegs", "quarterFinalLegs", "semiFinalLegs", "finalLegs", "firstThrow", "groupSize", "qualifiers", "plate", "platePlaces", "thirdPlacePlayoff", "structure", "singleGroup", "bonus180", "bonusBull"]) &&
+          (!fields.hasAny(["thirdPlacePlayoff"]) || (
+            settings.get("thirdPlacePlayoff", false) is bool &&
+            !resource.data.results.keys().hasAny(["third-place"]) &&
+            !resource.data.get("matchSessions", {}).keys().hasAny(["third-place"]))) &&
           (!fields.hasAny(["bonus180", "bonusBull"]) || (
             settings.get("bonus180", false) is bool && settings.get("bonusBull", false) is bool &&
             resource.data.results.size() == 0 && resource.data.get("matchSessions", {}).size() == 0 &&

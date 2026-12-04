@@ -369,7 +369,18 @@ export function tournamentView(tournament) {
     }
   }
 
-  const knockoutMatches = [...rounds.flat(), ...plateRounds.flat()];
+  const semifinalLosers = rounds.at(-2)?.map(match => match.result && match.result.winnerIndex >= 0
+    ? [match.b, match.a][match.result.winnerIndex] : undefined) ?? [];
+  let thirdPlaceMatch = null;
+  if (settings.thirdPlacePlayoff && semifinalLosers.length === 2 && semifinalLosers.every(Boolean)) {
+    const [a, b] = semifinalLosers;
+    const id = "third-place";
+    const result = results[id] ?? forfeitResult({ id, a, b, roundSize: 2 }, withdrawn, settings);
+    thirdPlaceMatch = { id, a, b, ready: true, roundSize: 2, result,
+      winner: result ? [a, b][result.winnerIndex] : undefined };
+  }
+
+  const knockoutMatches = [...rounds.flat(), ...plateRounds.flat(), ...(thirdPlaceMatch ? [thirdPlaceMatch] : [])];
   knockoutMatches.forEach(match => tally(match, players));
   const winners = rounds.length
     ? [rounds.at(-1)[0].winner].filter(Boolean)
@@ -382,10 +393,31 @@ export function tournamentView(tournament) {
   return {
     deferredMatches: tournament.deferredMatches ?? {},
     matchSessions: tournament.matchSessions ?? {},
-    groups, groupsDone, groupOrigins, rounds, plateRounds, winners, plateWinner, qualified, projectedQualified, plateQualified, projectedPlateQualified, mainCount, plateCount, players: Object.values(players),
+    groups, groupsDone, groupOrigins, rounds, plateRounds, thirdPlaceMatch, winners, plateWinner, qualified, projectedQualified, plateQualified, projectedPlateQualified, mainCount, plateCount, players: Object.values(players),
     matches: [...groups.flatMap(group => group.matches), ...knockoutMatches],
-    complete: groupsDone && finalResolved(rounds) && finalResolved(plateRounds)
+    complete: groupsDone && finalResolved(rounds) && finalResolved(plateRounds) && (!thirdPlaceMatch || Boolean(thirdPlaceMatch.result))
   };
+}
+
+export function knockoutStage(roundSize) {
+  return ({ 2: "Final", 4: "Semi-final", 8: "Quarter-final" })[roundSize] ?? `Round of ${roundSize}`;
+}
+
+export function bracketPlacings(rounds, thirdPlaceMatch) {
+  const places = new Map();
+  for (const match of rounds.flat()) {
+    if (!match.result || !match.winner) continue;
+    const loser = match.winner === match.a ? match.b : match.a;
+    places.set(loser, { place: match.roundSize / 2 + 1, stage: knockoutStage(match.roundSize) });
+  }
+  const winner = rounds.at(-1)?.[0].winner;
+  if (winner) places.set(winner, { place: 1 });
+  if (thirdPlaceMatch?.winner) {
+    const { a, b, winner } = thirdPlaceMatch;
+    places.set(winner, { place: 3 });
+    places.set(winner === a ? b : a, { place: 4 });
+  }
+  return places;
 }
 
 function roundRobinOrder(group) {
@@ -431,7 +463,7 @@ export function fixtureSchedule(view, settings) {
     let occupied = seedSlots(rounds[0].length * 2).map(seed => seed <= count);
     for (const round of rounds) {
       phase++;
-      const stage = prefix + (round.length === 1 ? "Final" : `Round of ${2 * round.length}`);
+      const stage = prefix + knockoutStage(2 * round.length);
       const playable = round.filter((_, index) => occupied[2 * index] && occupied[2 * index + 1]);
       playable.forEach((match, index) => {
         const assignment = boardCount
@@ -445,6 +477,10 @@ export function fixtureSchedule(view, settings) {
   }
   scheduleBracket(view.rounds, entrants, "");
   scheduleBracket(view.plateRounds, view.plateCount, "Plate · ");
+  if (view.thirdPlaceMatch) {
+    fixtures.push({ match: view.thirdPlaceMatch, stage: "Third-place playoff", phase: phase + 1, wave: nextWave,
+      ...(boardCount ? { board: 1 } : {}) });
+  }
   const priority = fixture => view.deferredMatches?.[fixture.match.id] ?? 0;
   const deferOrder = fixture => priority(fixture)?.order ?? priority(fixture);
   for (const fixture of fixtures) {
