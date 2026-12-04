@@ -167,6 +167,7 @@
             <label id="qualifierField" hidden>Players who qualify
               <input type="number" name="qualifiers" min="4" value="8" required>
             </label>
+            <label id="thirdPlaceField" class="wide tournamentCheck" hidden><input type="checkbox" name="thirdPlacePlayoff"> Play a third-place playoff</label>
             <label id="plateField" class="wide tournamentCheck" hidden>
               <input name="plate" type="checkbox"> Add a Plate knockout
             </label>
@@ -257,7 +258,7 @@
   <script src="scripts/session.js?v=20261028-avatar-fill"></script>
   <script src="scripts/profile.js?v=20261117-trophy"></script>
   <script type="module" defer src="scripts/firebase-live.js"></script>
-  <script type="module" src="scripts/tournament-lobby.mjs?v=20261204-tournament-match-controls"></script>
+  <script type="module" src="scripts/tournament-lobby.mjs?v=20261204-tournament-placings"></script>
 
   <script>
     function toggleSidebar() {
