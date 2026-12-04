@@ -4898,3 +4898,33 @@ body.casualMode #matchModeSwitch {
 @media (prefers-reduced-motion: reduce) {
   .tournamentLoadingSpinner { animation: none; }
 }
+
+
+/* Keep both the decider and the keypad inside the visual viewport. */
+body.tournament-scorer.scorer-fullscreen .wrap {
+  inset: var(--tournament-fit-top, 0) auto auto var(--tournament-fit-left, 0);
+  width: var(--tournament-fit-width, 100vw);
+  max-width: none;
+  height: var(--tournament-fit-height, 100dvh);
+  transform: scale(var(--tournament-fit-scale, 1));
+  transform-origin: top left;
+}
+body.tournament-scorer.scorer-fullscreen :is(.scorerCard, .startDeciderScreen) {
+  height: 100%;
+}
+body.tournament-scorer.scorer-fullscreen .scorerCard {
+  grid-template-rows: auto auto auto minmax(0, 1fr) !important;
+  gap: 5px;
+}
+.tournament-scorer .gameBar { margin-bottom: 0; }
+.tournament-scorer .scoreboard { margin-bottom: 7px; }
+.tournament-scorer .playerScoreCard { min-height: 0; padding: 7px; }
+.tournament-scorer .score { font-size: clamp(36px, calc(var(--tournament-fit-height) * .095), 82px); }
+.tournament-scorer .scoreControlsWrap { display: grid; grid-template-rows: auto minmax(0, 1fr); min-height: 0; }
+.tournament-scorer .scoreKeypadWrap, .tournament-scorer .keypad { min-height: 0; }
+.tournament-scorer .keypad { height: 100%; grid-template-rows: repeat(4, minmax(0, 1fr)); }
+.tournament-scorer .keypad button { min-height: 0; font-size: clamp(21px, 6vw, 42px); }
+.tournament-scorer .deciderShell, .tournament-scorer .bullDeciderView { gap: 6px; }
+.tournament-scorer .bullBoard {
+  width: min(86%, 390px, calc(var(--tournament-fit-height) - 255px));
+}
