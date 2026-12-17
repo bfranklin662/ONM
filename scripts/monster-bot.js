@@ -4,6 +4,19 @@
   const trophyIcon='<svg class="platinumTrophy" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M8 3h8v5a4 4 0 0 1-8 0V3Zm0 2H4v2a4 4 0 0 0 4 4m8-6h4v2a4 4 0 0 1-4 4m-4 1v5m-4 4h8m-7 0v-4h6v4"/></svg>';
   let match = null, undo = null, timer = null, user = null, progress = new Set(), storageKey = "", busy = false, ready = false;
   const allBots=E.ALL_LEVELS;
+  let testMode = false;
+  let lastTestResult = null;
+  let realProgress = new Set(), realScores = {};
+  const isCasualBotUnlocked = level => E.isUnlocked(level, testMode ? realProgress : progress, testMode ? realScores : bestScores, survivalBest());
+  const welcomeKey = () => storageKey + "-welcome-v1";
+  function showWelcome() {
+    const dialog = $("ladderWelcomeDialog");
+    if (!dialog.open) dialog.showModal();
+  }
+  function welcomeNewPlayer() {
+    if (!ready || !user || $("ladderPanel").hidden || progress.size || (!testMode && playerProfile.monsterBotStarted)) return;
+    try { if (!localStorage.getItem(welcomeKey())) showWelcome(); } catch {}
+  }
   let selectedTier = new URLSearchParams(window.location.search).get("tier") === "2" ? 2 : 1;
   function selectTier(tier) {
     selectedTier = tier;
@@ -20,11 +33,11 @@
   let pendingBullGame=null;
   const authUrl = mode => `auth.html?mode=${mode}&redirect=monster-bot.html`;
   const isFlawless = (level,format) => {const key=`${level}-${format}`;return progress.has(key)&&E.validWinningScore(key,bestScores[key])&&bestScores[key].lost===0;};
-  const canPlay = (level,format) => ready && user && allBots.some(p=>p.level===level) && E.isUnlocked(level,progress,bestScores,survivalBest()) && E.isFormatUnlocked(level,format,progress) && !isFlawless(level,format);
+  const canPlay = (level,format) => ready && user && !testMode && allBots.some(p=>p.level===level) && E.isUnlocked(level,progress,bestScores,survivalBest()) && E.isFormatUnlocked(level,format,progress) && !isFlawless(level,format);
   const casualUnlocked = () => ready && Boolean(user);
   function renderCasual() {
     $("casualTab").hidden=!casualUnlocked();
-    const bots=casualUnlocked()?allBots.filter(p=>E.isUnlocked(p.level,progress,bestScores,survivalBest())):[];
+    const bots=casualUnlocked()?allBots.filter(p=>isCasualBotUnlocked(p.level)):[];
     const selected=bots.find(p=>p.level===Number($("casualBot").value))||bots[0];
     if(selected)$("casualBot").value=String(selected.level);
     $("casualBotCount").textContent=`Bots unlocked: ${bots.length}`;
@@ -33,11 +46,12 @@
     $("casualLocked").hidden=Boolean(casualUnlocked());$("casualForm").hidden=!selected;
   }
   let unlockNoticeLevel=null;
-  const unlockQueueKey=()=>`onm-monster-bot-${user.uid}-unlocks`;
+  const unlockQueueKey=()=>storageKey+"-unlocks";
+  const tierAnnouncementKey=()=>testMode ? storageKey+"-tier2-announced" : `onm-tier2-announced-${user.uid}`;
   function showUnlockNotices(){
-    if(!ready||!user)return;
+    if(!ready||!user||$("ladderWelcomeDialog").open||$("ladderUnlockedDialog").open)return;
     try{
-      for(const intro of ["survival","tiers"]){
+      for(const intro of testMode ? [] : ["survival","tiers"]){
         if(localStorage.getItem(`onm-intro-${intro}-v1-${user.uid}`))continue;
         unlockNoticeLevel=intro;
         $("ladderUnlockedTitle").textContent=intro==="survival"?"New game mode unlocked":"New Monsters. New Tiers!";
@@ -46,7 +60,7 @@
         $("ladderUnlockedDialog").showModal();localStorage.setItem(`onm-intro-${intro}-v1-${user.uid}`,"1");return;
       }
     }catch{}
-    let queue=[];try{queue=JSON.parse(localStorage.getItem(unlockQueueKey())||"[]");if(E.tier2EntryUnlocked(progress,bestScores)&&!localStorage.getItem(`onm-tier2-announced-${user.uid}`)&&!queue.includes(11))queue.unshift(11);}catch{}
+    let queue=[];try{queue=JSON.parse(localStorage.getItem(unlockQueueKey())||"[]");if(E.tier2EntryUnlocked(progress,bestScores)&&!localStorage.getItem(tierAnnouncementKey())&&!queue.includes(11))queue.unshift(11);}catch{}
     const next=Array.isArray(queue)?queue.find(level=>Number.isInteger(level)&&level>1&&E.isUnlocked(level,progress,bestScores,survivalBest())):null;
     if(next){
       unlockNoticeLevel=next;const bot=allBots[next-1];
@@ -134,6 +148,7 @@
     try { return Object.fromEntries(Object.entries(JSON.parse(localStorage.getItem(key) || "{}")).filter(([k,v]) => E.validWinningScore(k,v))); } catch { return {}; }
   }
   async function syncAccount() {
+    if (testMode) return;
     const { db, firestoreSdk: sdk } = await window.ONMFirebase.ready;
     let syncedScores = bestScores;
     await sdk.runTransaction(db, async tx => {
@@ -173,6 +188,7 @@
     window.dispatchEvent?.(new Event("onm-mode-change"));
     $("leaderboardTab").setAttribute("aria-selected", String(board));
     if (board) { renderLeaderboard(); loadCommunity(Boolean(user)); }
+    else { welcomeNewPlayer(); showUnlockNotices(); }
   }
   function showCompletionList() {
     if (!completionKey) return;
@@ -223,6 +239,8 @@
     $("botProfileLink").setAttribute("aria-label",user?"My account":"Sign up or sign in");
     if(!ready||!user){$("completionYourAttempts").hidden=true;$("completionYourResult").hidden=true;}
     renderCasual();
+    $("ladderTestControls").hidden = !ready || !testMode;
+    $("undoLadderTestResult").disabled = !lastTestResult;
     const tier2Visible=ready&&user&&E.trophies(progress,bestScores,1)>=1;
     $("ladderTierTabs").hidden=!tier2Visible;$("ladderTierTwo").hidden=!tier2Visible;
     if(ready&&!tier2Visible)selectedTier=1;
@@ -244,7 +262,7 @@
         return E.validWinningScore(key,bestScores[key]) && bestScores[key].lost === 0;
       }).length;
       const previous=modes.get(p.level);
-      const selectedMode = previous&&!isFlawless(p.level,previous)?previous:E.MODES.find(mode=>!progress.has(`${p.level}-${mode}`))||E.MODES.find(mode=>!isFlawless(p.level,mode))||null;
+      const selectedMode = (previous&&(testMode||!isFlawless(p.level,previous)))?previous:E.MODES.find(mode=>!progress.has(`${p.level}-${mode}`))||E.MODES.find(mode=>!isFlawless(p.level,mode))||(testMode?1:null);
       const missingWin = selectedMode !== null && !E.isFormatUnlocked(p.level, selectedMode, progress)
         ? E.missingFormatWin(p.level, selectedMode, progress) : undefined;
       const replay = progress.has(`${p.level}-${selectedMode}`);
@@ -257,7 +275,11 @@
       return `<article class="botLevel ${gold ? "complete flawlessComplete" : beaten ? "beatenComplete" : ""} ${unlocked ? "unlocked" : "locked"}" id="bot-level-${p.level}" aria-labelledby="bot-title-${p.level}">
         <div class="botCardHeading">${avatar}<div><span class="levelNumber">Level ${E.localLevel(p.level)}</span><div class="levelTitle"><h3 id="bot-title-${p.level}">${p.name}</h3><div class="completionMedals"><span class="${wins.length ? "won beatenCount" : ""}">${wins.length ? `✓ Wins ${wins.length}/${E.MODES.length}` : unlocked ? "" : "🔒 Locked"}</span>${wins.length ? `<span class="gold flawlessCount">★ Flawless ${flawless}/${E.MODES.length}</span>` : ""}${gold?`<span class="monsterComplete"><span class="monsterMasterTrophy" role="img" aria-label="${p.name} mastery trophy: all five modes flawless" title="Monster Mastery · All five modes flawless">${trophyIcon}</span> Trophy 1</span>`:""}</div></div><span class="levelStats">${p.average}–${p.average + 5} average</span></div></div>
         <div class="modeMarks" role="group" aria-label="Match formats for ${p.name}">${E.MODES.map(mode => modeChip(p.level, mode, selectedMode)).join("")}</div>
-        ${selectedMode!==null && missingWin===undefined?`<div class="botCardControls pillPlayControls"><input id="bot-mode-${p.level}" type="hidden" value="${selectedMode}">${!user ? "" : `<button id="play-bot-${p.level}" type="button" class="primary" data-play-level="${p.level}" ${canPlay(p.level,selectedMode) ? "" : "disabled"}>${replay ? `Replay ${p.name} · ${E.modeLabel(selectedMode)}` : `Play ${p.name} · ${selectedMode===E.BULL_MODE ? "Bull or Bust" : `Best of ${selectedMode}`}`}</button>`}</div>`:""}
+        ${testMode && selectedMode!==null && missingWin===undefined ? `<div class="matchActions botCardControls">
+          <button type="button" class="primary" data-test-level="${p.level}" data-test-mode="${selectedMode}" data-test-result="win">Mark as won</button>
+          ${E.legsNeeded(selectedMode)>1 ? `<button type="button" class="secondary" data-test-level="${p.level}" data-test-mode="${selectedMode}" data-test-result="close-win">Win with a leg lost</button>` : ""}
+          <button type="button" class="secondary" data-test-level="${p.level}" data-test-mode="${selectedMode}" data-test-result="loss">Mark as lost</button>
+        </div>` : selectedMode!==null && missingWin===undefined?`<div class="botCardControls pillPlayControls"><input id="bot-mode-${p.level}" type="hidden" value="${selectedMode}">${!user ? "" : `<button id="play-bot-${p.level}" type="button" class="primary" data-play-level="${p.level}" ${canPlay(p.level,selectedMode) ? "" : "disabled"}>${replay ? `Replay ${p.name} · ${E.modeLabel(selectedMode)}` : `Play ${p.name} · ${selectedMode===E.BULL_MODE ? "Bull or Bust" : `Best of ${selectedMode}`}`}</button>`}</div>`:""}
         ${missingWin!==undefined ? `<p class="lockedHint" role="status">🔒 Beat ${p.name} ${E.modeLabel(missingWin)} to unlock ${E.modeLabel(selectedMode)}.</p>` : ""}
         ${requirements(p.level)}</article>`;
     }).join("");
@@ -284,41 +306,111 @@
       $("accountSpinner").hidden = true;
       renderLevels(); $("botLaunchSplash").hidden=true; loadCommunity(); return;
     }
-    storageKey = user ? `onm-monster-bot-${user.uid}` : "onm-monster-bot-guest";
+    testMode = E.isLadderTestAccount(user);
+    storageKey = user ? `onm-monster-bot-${user.uid}${testMode ? "-test" : ""}` : "onm-monster-bot-guest";
     playerProfile={};try{const cached=JSON.parse(localStorage.getItem("onmUser")||"null");if(user&&cached?.uid===user.uid)playerProfile=cached;}catch{}
     progress = new Set(user ? safeLoad(storageKey) : []);
     bestScores = user ? readScores(storageKey + "-scores") : {};
+    const realKey = `onm-monster-bot-${user?.uid}`;
+    realProgress = testMode ? new Set(safeLoad(realKey)) : progress;
+    realScores = testMode ? readScores(realKey + "-scores") : bestScores;
     if (user) {
       try {
         const { db, firestoreSdk: sdk } = await window.ONMBotData.withTimeout(window.ONMFirebase.ready);
         const snap = await window.ONMBotData.withTimeout(sdk.getDoc(sdk.doc(db, "users", user.uid)));
         playerProfile = snap.data() || {};
         window.ONMBotAttempts?.load(user.uid,playerProfile);
-        if(window.ONMBotAttempts&&Object.keys(window.ONMBotAttempts.counts(user.uid)).length){
+        if(!testMode&&window.ONMBotAttempts&&Object.keys(window.ONMBotAttempts.counts(user.uid)).length){
           window.ONMBotAttempts.sync(user.uid,db,sdk).then(()=>showCompletionList()).catch(()=>{});
         }
-        (snap.data()?.monsterBotWins || []).filter(k => validKeys.has(k)).forEach(k => progress.add(k));
-        for (const [key, score] of Object.entries(snap.data()?.monsterBotBestScores || {})) if (E.validWinningScore(key, score)) bestScores[key] = E.bestScore(bestScores[key], score);
+        (playerProfile.monsterBotWins || []).filter(k => validKeys.has(k)).forEach(k => realProgress.add(k));
+        for (const [key, score] of Object.entries(snap.data()?.monsterBotBestScores || {})) if (E.validWinningScore(key, score)) realScores[key] = E.bestScore(realScores[key], score);
         // Retry wins that were saved on this device while offline.
-        if (progress.size) window.ONMBotData.withTimeout(syncAccount(),5000).catch(()=>{
+        if (!testMode && progress.size) window.ONMBotData.withTimeout(syncAccount(),5000).catch(()=>{
           $("saveStatus").textContent = "Your saved progress is loaded. Account sync is unavailable; retry when connected.";
           $("saveStatus").hidden = false;
         });
-        $("saveStatus").textContent = "Signed in. Progress synced to your account.";
+        $("saveStatus").textContent = testMode ? "Signed in. Ladder test mode is active." : "Signed in. Progress synced to your account.";
       } catch {
-        $("saveStatus").textContent = "Your account progress could not be loaded. Please retry.";
-        $("saveStatus").hidden = false; $("retryAccount").hidden = false;
-        $("accountLoadingText").textContent = "Waiting for your saved progress. Please retry above.";
-        $("accountSpinner").hidden = true;
-        renderLevels(); $("botLaunchSplash").hidden=true; return;
+        if (!testMode) {
+          $("saveStatus").textContent = "Your account progress could not be loaded. Please retry.";
+          $("saveStatus").hidden = false; $("retryAccount").hidden = false;
+          $("accountLoadingText").textContent = "Waiting for your saved progress. Please retry above.";
+          $("accountSpinner").hidden = true;
+          renderLevels(); $("botLaunchSplash").hidden=true; return;
+        }
       }
     } else $("saveStatus").innerHTML = `No active sign-in was found in this browser. <a href="${authUrl("login")}">Sign in and return to the game</a> or <a href="${authUrl("register")}">sign up</a>.`;
     ready = true;
     renderLevels();
     $("botLaunchSplash").hidden=true;
+    welcomeNewPlayer();
     showUnlockNotices();
     loadCommunity(Boolean(user));
   }
+  function saveTestProgress() {
+    try {
+      localStorage.setItem(storageKey, JSON.stringify([...progress]));
+      localStorage.setItem(storageKey + "-scores", JSON.stringify(bestScores));
+    } catch {
+      $("saveStatus").textContent = "Test progress cannot be saved in this browser.";
+      $("saveStatus").hidden = false;
+    }
+  }
+  function setTestResult(level, format, result) {
+    if (!testMode || !ready || !E.isLadderTestAccount(user) ||
+        !E.isUnlocked(level, progress, bestScores, survivalBest()) ||
+        !E.isFormatUnlocked(level, format, progress) ||
+        !["win", "close-win", "loss"].includes(result) ||
+        (result === "close-win" && E.legsNeeded(format) < 2)) return;
+    let queue = [];
+    try { queue = JSON.parse(localStorage.getItem(unlockQueueKey()) || "[]"); } catch {}
+    if (!Array.isArray(queue)) queue = [];
+    let announced = null;
+    try { announced = localStorage.getItem(tierAnnouncementKey()); } catch {}
+    lastTestResult = { progress: [...progress], bestScores: { ...bestScores }, queue: [...queue], announced, selectedTier };
+    const unlocked = () => allBots.filter(bot => E.isUnlocked(bot.level, progress, bestScores, survivalBest())).map(bot => bot.level);
+    const before = new Set(unlocked());
+    const key = `${level}-${format}`;
+    if (result === "loss") {
+      progress.delete(key);
+      delete bestScores[key];
+    } else {
+      progress.add(key);
+      bestScores[key] = { won: E.legsNeeded(format), lost: result === "close-win" ? 1 : 0 };
+      modes.delete(level);
+    }
+    const after = unlocked();
+    queue = [...new Set([...queue.filter(level => after.includes(level)), ...after.filter(level => !before.has(level))])];
+    try {
+      localStorage.setItem(unlockQueueKey(), JSON.stringify(queue));
+      if (!after.includes(11)) localStorage.removeItem(tierAnnouncementKey());
+    } catch {}
+    saveTestProgress();
+    renderLevels();
+    launch(`dart-scorer.html?mode=bot&level=${level}&format=${format}&ladderPreview=${result}`, `Previewing ${botName(level)} · ${E.modeLabel(format)}`);
+  }
+  $("undoLadderTestResult").addEventListener("click", () => {
+    if (!testMode || !lastTestResult) return;
+    const previous = lastTestResult;
+    lastTestResult = null;
+    progress = new Set(previous.progress);
+    bestScores = previous.bestScores;
+    try {
+      localStorage.setItem(unlockQueueKey(), JSON.stringify(previous.queue));
+      if (previous.announced) localStorage.setItem(tierAnnouncementKey(), previous.announced);
+      else localStorage.removeItem(tierAnnouncementKey());
+    } catch {}
+    saveTestProgress();
+    selectTier(previous.selectedTier);
+  });
+  $("previewLadderWelcome").addEventListener("click", () => { if (testMode) showWelcome(); });
+  $("closeLadderWelcome").addEventListener("click", () => $("ladderWelcomeDialog").close());
+  $("ladderWelcomeDialog").addEventListener("close", () => {
+    if (!ready || !user) return;
+    try { localStorage.setItem(welcomeKey(), "1"); } catch {}
+    showUnlockNotices();
+  });
   async function saveWin(game) {
     if (!user) return;
     const key = `${game.level}-${game.bestOf}`;
@@ -451,13 +543,18 @@
     if (choice) {
       const level = Number(choice.dataset.chooseLevel), mode = Number(choice.dataset.chooseMode);
       if (!E.MODES.includes(mode)) return;
-      if(isFlawless(level,mode)){completionKey=`${level}-${mode}`;showCompletionList();$("completionDialog").showModal();return;}
+      if(!testMode&&isFlawless(level,mode)){completionKey=`${level}-${mode}`;showCompletionList();$("completionDialog").showModal();return;}
       modes.set(level,mode); renderLevels();
       $("bot-level-"+level)?.querySelector?.(`[data-choose-mode="${mode}"]`)?.focus({preventScroll:true});
       return;
     }
     const completion = event.target.closest("[data-community-key]");
     if (completion) { const key=completion.dataset.communityKey,[level,mode]=key.split("-").map(Number);if(!isFlawless(level,mode))return;completionKey=key;showCompletionList();$("completionDialog").showModal();return; }
+    const preview = event.target.closest("[data-test-result]");
+    if (preview) {
+      setTestResult(Number(preview.dataset.testLevel), Number(preview.dataset.testMode), preview.dataset.testResult);
+      return;
+    }
     const button = event.target.closest("[data-play-level]");
     if (button) {
       const level = Number(button.dataset.playLevel), format = Number($("bot-mode-" + level).value);
@@ -497,7 +594,7 @@
   $("bullStartDialog").addEventListener("cancel",()=>{pendingBullGame=null;});
   $("closeLadderUnlocked").addEventListener("click",()=>{
     if(typeof unlockNoticeLevel==="string")try{localStorage.setItem(`onm-intro-${unlockNoticeLevel}-v1-${user.uid}`,"1");}catch{}
-    if(unlockNoticeLevel===11)try{localStorage.setItem(`onm-tier2-announced-${user.uid}`,"1");}catch{}
+    if(unlockNoticeLevel===11)try{localStorage.setItem(tierAnnouncementKey(),"1");}catch{}
     let queue=[];try{queue=JSON.parse(localStorage.getItem(unlockQueueKey())||"[]");}catch{}
     try{localStorage.setItem(unlockQueueKey(),JSON.stringify(Array.isArray(queue)?queue.filter(level=>level!==unlockNoticeLevel):[]));}catch{}
     $("ladderUnlockedDialog").close();unlockNoticeLevel=null;showUnlockNotices();
@@ -532,11 +629,12 @@
   $("casualLegsUp").addEventListener("click",()=>adjustLegs(2));
   $("casualForm").addEventListener("submit",event=>{
     event.preventDefault();const level=Number($("casualBot").value),legs=Number($("casualLegs").value),start=Number($("casualStart").value)||501;
-    if(!casualUnlocked()||!Number.isSafeInteger(legs)||legs<1||legs%2!==1||![301,501,701].includes(start)||!allBots.some(p=>p.level===level&&E.isUnlocked(level,progress,bestScores,survivalBest()))){$("casualError").textContent="Choose an unlocked bot and an odd best-of length: 1, 3, 5, 7…";return;}
+    if(!casualUnlocked()||!Number.isSafeInteger(legs)||legs<1||legs%2!==1||![301,501,701].includes(start)||!allBots.some(p=>p.level===level&&isCasualBotUnlocked(level))){$("casualError").textContent="Choose an unlocked bot and an odd best-of length: 1, 3, 5, 7…";return;}
     launch(`dart-scorer.html?mode=bot&casual=1&level=${level}&format=1&legs=${legs}&start=${start}`,`Loading casual ${botName(level)} · BO${legs}`);
   });
   window.ONMMonsterLadder={returnToLadder:async(casual)=>{
     window.ONMBotLaunch?.close?.();if(casual)openCasual();else showTab(false);
+    if (testMode && !casual) { renderLevels(); return; }
     await loadProgress();
   }};
   $("retryLeaderboard").addEventListener("click", () => loadCommunity(Boolean(user)));
@@ -567,7 +665,8 @@
         }
         clearTimeout(timer); match = null; undo = null; busy = false; pendingCheckout = null;
         $("bullCheckoutDialog").close(); $("matchPanel").hidden = true; $("challengeSetup").hidden = false;
-        user = null; progress = new Set(); bestScores = {}; ready = false;
+        user = null; testMode = false; lastTestResult = null; progress = new Set(); bestScores = {}; ready = false;
+        $("ladderWelcomeDialog").close(); $("ladderUnlockedDialog").close();
         loadProgress();
       });
     } catch { /* A failed auth connection never enables guest play. */ }

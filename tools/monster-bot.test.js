@@ -782,3 +782,42 @@ test("soft finish pacing uses the actual starting score, including 301",()=>{
   for(const start of [301,501]){const random=seeded(31415);let wins=0;for(let n=0;n<10000;n++)wins+=E.botVisit(40,18,E.LEVELS[2],random,start).remaining===0;counts.push(wins);}
   assert.ok(counts[0]>counts[1]*2,`${counts}`);
 });
+
+test("Ladder test results unlock one format at a time and stay separate from account progress", async () => {
+  const previews = [];
+  const g = await gameHarness(new Map(), {
+    uid: "test-member", email: "nickhorne552@gmail.com", seedWins: ["1-1"],
+    launcher: { open: url => previews.push(url) }
+  });
+  const result = (mode, outcome) => g.element("botLevels").listeners.click({
+    target: { closest: selector => selector === "[data-test-result]" ?
+      { dataset: { testLevel: "1", testMode: String(mode), testResult: outcome } } : null }
+  });
+  assert.equal(g.element("ladderTestControls").hidden, false);
+  result(3, "win");
+  assert.equal(previews.length, 0);
+  result(1, "win");
+  assert.match(previews[0], /format=1&ladderPreview=win/);
+  assert.deepEqual(JSON.parse(g.stored.get("onm-monster-bot-test-member-test")), ["1-1"]);
+  result(3, "close-win");
+  assert.match(previews[1], /format=3&ladderPreview=close-win/);
+  result(3, "loss");
+  assert.deepEqual(JSON.parse(g.stored.get("onm-monster-bot-test-member-test")), ["1-1"]);
+  g.click("undoLadderTestResult");
+  assert.deepEqual(JSON.parse(g.stored.get("onm-monster-bot-test-member-test")), ["1-1", "1-3"]);
+  assert.equal(g.stored.has("onm-monster-bot-test-member"), false);
+  assert.deepEqual(g.writes, []);
+});
+
+test("first-time Ladder players see a welcome once and returning players skip it", async () => {
+  const stored = new Map();
+  const fresh = await gameHarness(stored, { uid: "new-player", email: "player@example.com" });
+  assert.equal(fresh.element("ladderWelcomeDialog").open, true);
+  assert.equal(fresh.element("ladderTestControls").hidden, true);
+  fresh.click("closeLadderWelcome");
+  fresh.element("ladderWelcomeDialog").listeners.close();
+  const returning = await gameHarness(stored, { uid: "new-player" });
+  assert.notEqual(returning.element("ladderWelcomeDialog").open, true);
+  const experienced = await gameHarness(new Map(), { uid: "experienced", seedWins: ["1-1"] });
+  assert.notEqual(experienced.element("ladderWelcomeDialog").open, true);
+});

@@ -71,6 +71,11 @@
   <section id="challengeSetup" aria-labelledby="challengeHeading">
     <div id="ladderPanel" role="tabpanel" aria-labelledby="ladderTab">
     <div id="ladderTierTabs" class="ladderTierTabs" role="tablist" aria-label="Ladder tiers" hidden><button id="ladderTierOne" type="button" role="tab" aria-selected="true">Tier 1</button><button id="ladderTierTwo" type="button" role="tab" aria-selected="false" hidden>Tier 2</button></div>
+    <section id="ladderTestControls" class="unlockRequirements" aria-label="Ladder test controls" hidden>
+      <h3>Ladder test mode</h3>
+      <p>Test wins are saved only in this browser. Mark as won awards a flawless win. Mark as lost removes that format’s test win.</p>
+      <div class="matchActions"><button id="undoLadderTestResult" type="button" class="secondary" disabled>Undo last test result</button><button id="previewLadderWelcome" type="button" class="secondary">Preview welcome</button></div>
+    </section>
     <h2 id="challengeHeading" class="srOnly">Choose your Monster</h2>
     <section id="guestLanding" class="guestLanding" aria-labelledby="guestLadderTitle" hidden>
       <div class="guestLadderPreview" aria-hidden="true"><div class="guestPreviewCard"><span>LEVEL 2 · LOCKED</span><img src="graphics/bots/croft-bot.png" alt=""><div class="guestPreviewPills"><i>BO1 ○</i><i>BO3 ○</i><i>BO5 ○</i><i>BO7 ○</i></div></div><div class="guestPreviewCard"><span>LEVEL 1 · BILLY BOT</span><img src="graphics/bots/billy-bot.png" alt=""><div class="guestPreviewPills"><i>BO1 ○</i><i>BO3 ○</i><i>BO5 ○</i><i>BO7 ○</i></div></div></div>
@@ -104,6 +109,13 @@
     <h3>Visit history</h3><ol id="visitHistory" class="visitHistory"></ol>
   </section>
 </main>
+<dialog id="ladderWelcomeDialog" class="completionDialog ladderUnlockedDialog" aria-labelledby="ladderWelcomeTitle">
+  <img src="graphics/bots/billy-bot.png" alt="" width="120" height="130">
+  <h2 id="ladderWelcomeTitle">Welcome to Monster Bot</h2>
+  <p>Start with Billy Bot in a one-leg match. Beat each format to unlock the next, and climb the Ladder to take on tougher Monsters.</p>
+  <p>Win without dropping a leg to earn a gold star. Earn all five stars on a bot to claim its trophy.</p>
+  <button id="closeLadderWelcome" type="button" class="primary">Start the Ladder</button>
+</dialog>
 <dialog id="ladderUnlockedDialog" class="completionDialog ladderUnlockedDialog" aria-labelledby="ladderUnlockedTitle"><p class="gold">NEW MONSTER UNLOCKED</p><img id="ladderUnlockedAvatar" alt="Your new Monster Bot" width="140" height="160"><h2 id="ladderUnlockedTitle"></h2><p id="ladderUnlockedDetail"></p><button id="closeLadderUnlocked" type="button" class="primary">Brilliant! Continue →</button></dialog>
 <section id="botLaunchSplash" class="botLaunchSplash monsterGameSplash" role="status" aria-live="polite" hidden>
   <img class="splashClubLogo" src="graphics/logoWText.png" alt="Oche Ness Monsters" width="140" height="62">
@@ -120,6 +132,6 @@
   <div class="matchActions"><button id="confirmBullStart" type="button" class="primary">Confirm and play <span aria-hidden="true">→</span></button><button id="cancelBullStart" type="button" class="secondary">Back to ladder</button></div>
 </dialog>
 <dialog id="bullCheckoutDialog" class="completionDialog" aria-labelledby="bullCheckoutTitle"><h2 id="bullCheckoutTitle">How did you check out?</h2><p>Only a Bullseye (50) finish wins Bull or Bust. Any other finish loses the challenge.</p><div class="matchActions"><button id="confirmBullCheckout" type="button" class="primary">Bullseye 🎯</button><button id="otherCheckout" type="button" class="secondary">Other finish — I lose</button></div></dialog>
-<script src="scripts/firebase-client.js?v=20261104-player-identity"></script><script src="scripts/monster-bot-data.js?v=20261027-trophy-backfill"></script><script src="scripts/monster-bot-attempts.js?v=20261027-tier2"></script><script src="scripts/monster-bot-engine.js?v=20261217-ladder-formats"></script><script src="scripts/dart-nick-clips.js?v=20261025-flow"></script><script src="scripts/monster-bot-launch.js?v=20261031-soft-chime"></script><script src="scripts/monster-bot.js?v=20261217-format-contrast"></script>
+<script src="scripts/firebase-client.js?v=20261104-player-identity"></script><script src="scripts/monster-bot-data.js?v=20261027-trophy-backfill"></script><script src="scripts/monster-bot-attempts.js?v=20261027-tier2"></script><script src="scripts/monster-bot-engine.js?v=20261217-ladder-test-controls"></script><script src="scripts/dart-nick-clips.js?v=20261025-flow"></script><script src="scripts/monster-bot-launch.js?v=20261031-soft-chime"></script><script src="scripts/monster-bot.js?v=20261217-ladder-test-controls"></script>
 <script src="scripts/monster-game-navigation.js?v=20261117-mode-player-panel"></script>
 <script src="/scripts/site-ui.js?v=20261125-header-nav"></script></body></html>
