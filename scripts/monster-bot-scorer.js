@@ -255,7 +255,7 @@
     exited = true;
     active = false; clearTimeout(timer); timer = null;
     clearTimeout(lossVoiceTimer); window.speechSynthesis?.cancel();
-    const destination=casual?"monster-bot.html#casual":"monster-bot.html";
+    const destination=casual?"monster-bot.html#casual":E.tierOf(level)===2?"monster-bot.html?tier=2#game":"monster-bot.html";
     window.parent?.ONMBotLaunch?.stop?.();
     if(survival){if(window.parent?.ONMMonsterSurvival)window.parent.ONMMonsterSurvival.returnFromGame();else window.location.href="monster-survival.html";return;}
     if(window.parent!==window&&window.parent?.ONMMonsterLadder?.returnToLadder)window.parent.ONMMonsterLadder.returnToLadder(casual);
