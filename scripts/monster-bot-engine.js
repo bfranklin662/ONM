@@ -198,7 +198,10 @@
     return level;
   }
   const bestScore = (current, next) => !current || next.lost < current.lost ? next : current;
-  const api = { MODES, STANDARD_MODES, BULL_MODE, modeLabel, legsNeeded, bullCheckoutPossible, possibleScore, COMMON_SCORES, BOT_EXCLUDED_SCORES, scoringDistribution, LEVELS, isUnlocked, isFormatUnlocked, missingFormatWin, highestUnlocked, goldStars, validWinningScore, bestScore, checkoutPossible, validateVisit, botVisit, simulate };
+  function isLadderTestAccount(user) {
+    return Boolean(user?.uid) && user.email?.toLowerCase() === "nickhorne552@gmail.com";
+  }
+  const api = { isLadderTestAccount, MODES, STANDARD_MODES, BULL_MODE, modeLabel, legsNeeded, bullCheckoutPossible, possibleScore, COMMON_SCORES, BOT_EXCLUDED_SCORES, scoringDistribution, LEVELS, isUnlocked, isFormatUnlocked, missingFormatWin, highestUnlocked, goldStars, validWinningScore, bestScore, checkoutPossible, validateVisit, botVisit, simulate };
   api.startScore = startScore;
   Object.assign(api,{TIER2_LEVELS,ALL_LEVELS,tierOf,localLevel,trophies,tierStars,tier2EntryUnlocked});
   if (typeof module !== "undefined" && module.exports) module.exports = api;
