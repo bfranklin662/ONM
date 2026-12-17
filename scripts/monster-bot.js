@@ -4,7 +4,16 @@
   const trophyIcon='<svg class="platinumTrophy" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M8 3h8v5a4 4 0 0 1-8 0V3Zm0 2H4v2a4 4 0 0 0 4 4m8-6h4v2a4 4 0 0 1-4 4m-4 1v5m-4 4h8m-7 0v-4h6v4"/></svg>';
   let match = null, undo = null, timer = null, user = null, progress = new Set(), storageKey = "", busy = false, ready = false;
   const allBots=E.ALL_LEVELS;
-  let selectedTier=1;
+  let selectedTier = new URLSearchParams(window.location.search).get("tier") === "2" ? 2 : 1;
+  function selectTier(tier) {
+    selectedTier = tier;
+    const url = new URL(window.location.pathname + window.location.search + window.location.hash, window.location.origin);
+    if (tier === 2) url.searchParams.set("tier", "2");
+    else url.searchParams.delete("tier");
+    window.history?.replaceState(null, "", url);
+    renderLevels();
+    $("botLevels").scrollTop = 0;
+  }
   const survivalBest=()=>{let deviceBest=0;try{deviceBest=Number(user&&localStorage.getItem(`onm-survival-best-${user.uid}`))||0;}catch{}return Math.max(playerProfile.monsterSurvivalCompleted?10:Number(playerProfile.monsterSurvivalBest)||0,deviceBest);};
   const validKeys = new Set(allBots.flatMap(p => E.MODES.map(mode => `${p.level}-${mode}`)));
   const modes = new Map();
@@ -118,7 +127,8 @@
   function modeChip(level, mode, selectedMode) {
     const key = `${level}-${mode}`, won = progress.has(key), score = bestScores[key];
     const flawless = won && E.validWinningScore(key,score) && score.lost === 0;
-    return `<button type="button" class="modePill ${flawless ? "gold" : won ? "won" : ""}" data-choose-level="${level}" data-choose-mode="${mode}" aria-pressed="${!flawless&&mode===selectedMode}" ${flawless?'aria-haspopup="dialog" ':""}aria-label="${E.modeLabel(mode)}, ${flawless ? "flawless win. View completions" : won ? "beaten" : "not beaten"}">${E.modeLabel(mode)} ${flawless ? "★" : won ? "✓" : "○"}</button>`;
+    const locked = !E.isFormatUnlocked(level, mode, progress);
+    return `<button type="button" class="modePill ${flawless ? "gold" : won ? "won" : ""}" data-choose-level="${level}" data-choose-mode="${mode}" aria-pressed="${!flawless&&mode===selectedMode}" ${flawless?'aria-haspopup="dialog" ':""}aria-label="${E.modeLabel(mode)}, ${flawless ? "flawless win. View completions" : won ? "beaten" : locked ? "locked. View requirement" : "not beaten"}">${E.modeLabel(mode)} ${flawless ? "★" : won ? "✓" : locked ? "🔒" : "○"}</button>`;
   }
   function readScores(key) {
     try { return Object.fromEntries(Object.entries(JSON.parse(localStorage.getItem(key) || "{}")).filter(([k,v]) => E.validWinningScore(k,v))); } catch { return {}; }
@@ -213,9 +223,9 @@
     $("botProfileLink").setAttribute("aria-label",user?"My account":"Sign up or sign in");
     if(!ready||!user){$("completionYourAttempts").hidden=true;$("completionYourResult").hidden=true;}
     renderCasual();
-    const tier2Visible=ready&&user&&E.tier2EntryUnlocked(progress,bestScores);
+    const tier2Visible=ready&&user&&E.trophies(progress,bestScores,1)>=1;
     $("ladderTierTabs").hidden=!tier2Visible;$("ladderTierTwo").hidden=!tier2Visible;
-    if(!tier2Visible)selectedTier=1;
+    if(ready&&!tier2Visible)selectedTier=1;
     renderPlayerSummary();
     $("ladderTierOne").setAttribute("aria-selected",String(selectedTier===1));$("ladderTierTwo").setAttribute("aria-selected",String(selectedTier===2));
     $("accountLoading").hidden = ready;
@@ -235,6 +245,8 @@
       }).length;
       const previous=modes.get(p.level);
       const selectedMode = previous&&!isFlawless(p.level,previous)?previous:E.MODES.find(mode=>!progress.has(`${p.level}-${mode}`))||E.MODES.find(mode=>!isFlawless(p.level,mode))||null;
+      const missingWin = selectedMode !== null && !E.isFormatUnlocked(p.level, selectedMode, progress)
+        ? E.missingFormatWin(p.level, selectedMode, progress) : undefined;
       const replay = progress.has(`${p.level}-${selectedMode}`);
       const beaten = wins.length === E.MODES.length;
       const gold = flawless === E.MODES.length;
@@ -245,8 +257,8 @@
       return `<article class="botLevel ${gold ? "complete flawlessComplete" : beaten ? "beatenComplete" : ""} ${unlocked ? "unlocked" : "locked"}" id="bot-level-${p.level}" aria-labelledby="bot-title-${p.level}">
         <div class="botCardHeading">${avatar}<div><span class="levelNumber">Level ${E.localLevel(p.level)}</span><div class="levelTitle"><h3 id="bot-title-${p.level}">${p.name}</h3><div class="completionMedals"><span class="${wins.length ? "won beatenCount" : ""}">${wins.length ? `✓ Wins ${wins.length}/${E.MODES.length}` : unlocked ? "" : "🔒 Locked"}</span>${wins.length ? `<span class="gold flawlessCount">★ Flawless ${flawless}/${E.MODES.length}</span>` : ""}${gold?`<span class="monsterComplete"><span class="monsterMasterTrophy" role="img" aria-label="${p.name} mastery trophy: all five modes flawless" title="Monster Mastery · All five modes flawless">${trophyIcon}</span> Trophy 1</span>`:""}</div></div><span class="levelStats">${p.average}–${p.average + 5} average</span></div></div>
         <div class="modeMarks" role="group" aria-label="Match formats for ${p.name}">${E.MODES.map(mode => modeChip(p.level, mode, selectedMode)).join("")}</div>
-        ${selectedMode!==null?`<div class="botCardControls pillPlayControls"><input id="bot-mode-${p.level}" type="hidden" value="${selectedMode}">${!user ? "" : `<button id="play-bot-${p.level}" type="button" class="primary" data-play-level="${p.level}" ${canPlay(p.level,selectedMode) ? "" : "disabled"}>${replay ? `Replay ${p.name} · ${E.modeLabel(selectedMode)}` : `Play ${p.name} · ${selectedMode===E.BULL_MODE ? "Bull or Bust" : `Best of ${selectedMode}`}`}</button>`}</div>`:""}
-        ${selectedMode===E.BULL_MODE && !E.isFormatUnlocked(p.level,E.BULL_MODE,progress) ? '<p class="lockedHint">🔒 Beat BO1, BO3, BO5 and BO7 on this bot first to unlock Bull or Bust.</p>' : ""}
+        ${selectedMode!==null && missingWin===undefined?`<div class="botCardControls pillPlayControls"><input id="bot-mode-${p.level}" type="hidden" value="${selectedMode}">${!user ? "" : `<button id="play-bot-${p.level}" type="button" class="primary" data-play-level="${p.level}" ${canPlay(p.level,selectedMode) ? "" : "disabled"}>${replay ? `Replay ${p.name} · ${E.modeLabel(selectedMode)}` : `Play ${p.name} · ${selectedMode===E.BULL_MODE ? "Bull or Bust" : `Best of ${selectedMode}`}`}</button>`}</div>`:""}
+        ${missingWin!==undefined ? `<p class="lockedHint" role="status">🔒 Beat ${p.name} ${E.modeLabel(missingWin)} to unlock ${E.modeLabel(selectedMode)}.</p>` : ""}
         ${requirements(p.level)}</article>`;
     }).join("");
     complete = E.LEVELS.filter(p => E.MODES.every(mode => progress.has(`${p.level}-${mode}`))).length;
@@ -509,8 +521,8 @@
   $("ladderTab").addEventListener("click", () => window.location.hash==="#casual"?openCasual():showTab(false));
   $("leaderboardTab").addEventListener("click", () => showTab(true));
   $("casualTab").addEventListener("click",openCasual);
-  $("ladderTierOne").addEventListener("click",()=>{selectedTier=1;renderLevels();$("botLevels").scrollTop=0;});
-  $("ladderTierTwo").addEventListener("click",()=>{if(!ready||!user||!E.tier2EntryUnlocked(progress,bestScores))return;selectedTier=2;renderLevels();$("botLevels").scrollTop=0;});
+  $("ladderTierOne").addEventListener("click",()=>selectTier(1));
+  $("ladderTierTwo").addEventListener("click",()=>{if(ready&&user&&E.trophies(progress,bestScores,1)>=1)selectTier(2);});
   $("casualBots").addEventListener("click",event=>{
     const button=event.target.closest("[data-casual-bot]");if(!button)return;
     $("casualBot").value=button.dataset.casualBot;renderCasual();
