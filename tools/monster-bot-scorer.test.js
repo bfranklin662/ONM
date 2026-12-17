@@ -1,6 +1,6 @@
 const test=require("node:test"),assert=require("node:assert/strict"),fs=require("node:fs"),vm=require("node:vm");
 const E=require("../scripts/monster-bot-engine");
-async function harness({format=1,level=1,account={uid:"member"},botFinish=false,seedWins=null,seedScores=null,profilePhoto=null,audioBlocked=false,introPlayed=false,casual=false,legs=3,start=501,completed=false,survival=false,authorized=true,survivalBest=0}={}){
+async function harness({format=1,level=1,account={uid:"member"},botFinish=false,seedWins=null,seedScores=null,profilePhoto=null,audioBlocked=false,introPlayed=false,casual=false,legs=3,start=501,completed=false,survival=false,authorized=true,survivalBest=0,ladderPreview}={}){
   const nodes=new Map(),timers=new Map(),writes=[],stored=new Map();let nextTimer=0,bullSelected=false,authChanged;
   const element=id=>{if(!nodes.has(id))nodes.set(id,{id,value:"",textContent:"",hidden:false,disabled:false,dataset:{},children:[],style:{setProperty(){}},setAttribute(){},appendChild(child){this.children.push(child);},remove(){},classList:{add(){},remove(){},toggle(){}},querySelector(){return element("kicker");},querySelectorAll(){return [];},before(){},after(){},blur(){},showModal(){this.open=true;},close(){this.open=false;},addEventListener(event,fn){(this.listeners ||= {})[event]=fn;}});return nodes.get(id);};
   const player=()=>({score:501,legs:0,totalScored:0,dartsThrown:0,currentLegDarts:0,firstNineScored:0,firstNineDarts:0,currentLegFirstNineScored:0,currentLegFirstNineDarts:0,highScore:0,checkoutHits:0,checkoutAttempts:0,highestOut:0,oneEightys:0,bullOuts:0,legDarts:[],lastScore:null});
@@ -23,6 +23,7 @@ async function harness({format=1,level=1,account={uid:"member"},botFinish=false,
     openCheckoutPrompt:config=>{ctx.pendingCheckoutPrompt=config;},closeCheckoutPrompt:()=>{ctx.pendingCheckoutPrompt=null;},getSelectedPromptValue:()=>3,
     buildLocalMatchStatsData:()=>({}),openMolVictoryScreen:()=>{ctx.resultOpened=true;ctx.window.ONMMonsterScorer.showResult();ctx.window.ONMMonsterScorer.showUnlock();}
   };
+  if (ladderPreview) ctx.params.set("ladderPreview", ladderPreview);
   if(survival){ctx.params.set("survival","1");ctx.params.set("run","test-run");ctx.survivalResults=[];ctx.survivalReturns=[];ctx.window.parent={ONMMonsterSurvival:{authorize:(id,current,uid)=>authorized&&id==="test-run"&&current===level&&uid===account?.uid,recordAttempt:attempt=>(ctx.survivalAttempts ||= []).push(attempt),recordResult:result=>ctx.survivalResults.push(result),returnFromGame:restart=>ctx.survivalReturns.push(restart)}};}
   if(introPlayed){ctx.params.set("intro","played");ctx.URL=URL;ctx.window.location.href=`https://ochenessmonsters.com/dart-scorer.html?mode=bot&level=${level}&format=${format}&intro=played`;ctx.window.history={replaceState(_state,_title,url){ctx.cleanedUrl=url;}};}
   vm.createContext(ctx);
@@ -500,4 +501,22 @@ test("reaching level three celebrates Casual mode in the unlock modal",async()=>
   assert.notEqual(g.ctx.document.getElementById("botUnlockedDialog").open,true);
   assert.deepEqual(JSON.parse(g.stored.get("onm-monster-bot-member-unlocks")),[3]);
   assert.ok(!g.writes.some(w=>w.data.monsterBotCasualNoticeSeen));
+});
+
+test("Ladder test previews open the shared result screen without recording a match", async () => {
+  const account = { uid: "tester", email: "nickhorne552@gmail.com" };
+  for (const [ladderPreview, winner, legs] of [
+    ["win", 0, [2, 0]], ["close-win", 0, [2, 1]], ["loss", 1, [0, 2]]
+  ]) {
+    const g = await harness({ account, ladderPreview, format: 3 });
+    assert.equal(g.ctx.resultOpened, true);
+    assert.equal(g.state.winnerIndex, winner);
+    assert.deepEqual(g.state.players.map(player => player.legs), legs);
+    assert.equal(g.els.molVictoryRematchBtn.hidden, true);
+    assert.deepEqual(g.writes, []);
+    assert.equal(g.stored.size, 0);
+  }
+  const ordinary = await harness({ ladderPreview: "win" });
+  assert.equal(ordinary.ctx.resultOpened, undefined);
+  assert.deepEqual(ordinary.writes, []);
 });
