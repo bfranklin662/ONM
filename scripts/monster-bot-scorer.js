@@ -3,6 +3,7 @@
   if (!BOT_MODE) return;
   const E = window.MonsterBotEngine;
   const level = Number(params.get("level")), format = Number(params.get("format"));
+  const ladderPreview = params.get("ladderPreview");
   const casual = params.get("casual")==="1";
   const survival=params.get("survival")==="1",survivalRun=params.get("run");
   const survivalTier=Number(params.get("tier")||1),survivalRound=E.localLevel(level),survivalBots=survivalTier===2?E.TIER2_LEVELS:E.LEVELS,survivalFirst=survivalBots[0].name;
@@ -154,7 +155,7 @@
     els.molVictoryTitle.textContent = `${startingScore} · ${formatLabel}`;
     els.molVictoryCloseBtn.textContent = casual?"Back to casual":"Back to ladder";
     els.molVictoryRematchBtn.textContent = "Restart";
-    els.molVictoryRematchBtn.hidden=!casual&&state.winnerIndex===0&&state.players[1].legs===0;
+    els.molVictoryRematchBtn.hidden=Boolean(ladderPreview)||!casual&&state.winnerIndex===0&&state.players[1].legs===0;
     if(survival){els.molVictoryCloseBtn.textContent=state.winnerIndex===0?(survivalRound===10?"Survival complete":`Next: ${survivalBots[survivalRound].name}`):"Back to Survival";els.molVictoryRematchBtn.textContent=`Restart from ${survivalFirst}`;}
     let status = $("monsterBotResultStatus");
     if (!status) { status = document.createElement("p"); status.id = "monsterBotResultStatus"; els.molVictoryTitle.after(status); }
@@ -164,7 +165,7 @@
     if(survival)status.textContent=won?(survivalRound===10?"All ten Monsters defeated. Survival complete!":`${profile.name} defeated · ${survivalRound}/10 Monsters beaten`):`Run over. Your next attempt starts with ${survivalFirst}.`;
     status.classList.toggle("flawlessResult",!survival&&!casual&&won&&state.players[1].legs===0);
     const attempts=$("monsterBotResultAttempts");
-    attempts.hidden=survival||casual||!window.ONMBotAttempts;
+    attempts.hidden=Boolean(ladderPreview)||survival||casual||!window.ONMBotAttempts;
     attempts.textContent=attempts.hidden?"":`Your attempts: ${window.ONMBotAttempts.counts(user.uid)[key]||0}`;
   }
   function reportSurvivalResult(){
@@ -299,6 +300,23 @@
         const url=`auth.html?mode=login&redirect=${encodeURIComponent(gameUrl)}`;
         if(window.parent!==window&&(window.parent?.ONMMonsterLadder||window.parent?.ONMMonsterSurvival))window.parent.location.href=url;
         else window.location.href=url;
+        return;
+      }
+      if (ladderPreview) {
+        if (!E.isLadderTestAccount(user) || casual || survival ||
+            !["win", "close-win", "loss"].includes(ladderPreview) ||
+            (ladderPreview === "close-win" && E.legsNeeded(format) < 2)) { exit(); return; }
+        applyMatchSettings({ startScore: startingScore, gameType: "bestOf", legsCount: bullMode ? 1 : format, inMode: "straight" });
+        newGame();
+        setVisiblePlayerNames(user.displayName?.split(" ")[0] || "You", profile.name);
+        state.matchStartedAt = new Date();
+        state.winnerIndex = ladderPreview === "loss" ? 1 : 0;
+        state.players[0].legs = state.winnerIndex === 0 ? E.legsNeeded(format) : 0;
+        state.players[1].legs = state.winnerIndex === 1 ? E.legsNeeded(format) : Number(ladderPreview === "close-win");
+        $("monsterBotSplash").hidden = true;
+        document.body.classList.remove("monsterBotLoading");
+        window.parent?.ONMBotLaunch?.ready(window);
+        openMolVictoryScreen(buildLocalMatchStatsData());
         return;
       }
       const {db,firestoreSdk:sdk} = await window.ONMBotData.withTimeout(window.ONMFirebase.ready);
