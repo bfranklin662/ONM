@@ -180,8 +180,11 @@
   function goldStars(wins, scores = {}) {
     return [...wins].filter(key => validWinningScore(key, scores[key]) && scores[key].lost === 0).length;
   }
+  function missingFormatWin(level, mode, wins) {
+    return MODES.slice(0, MODES.indexOf(mode)).find(format => !wins.has(`${level}-${format}`));
+  }
   function isFormatUnlocked(level, mode, wins) {
-    return MODES.includes(mode) && (mode !== BULL_MODE || STANDARD_MODES.every(format => wins.has(`${level}-${format}`)));
+    return MODES.includes(mode) && (wins.has(`${level}-${mode}`) || missingFormatWin(level, mode, wins) === undefined);
   }
   function validWinningScore(key, score) {
     if(typeof key!=="string"||!/^([1-9]|1[0-9]|20)-(1|3|5|7|9)$/.test(key))return false;
@@ -195,7 +198,7 @@
     return level;
   }
   const bestScore = (current, next) => !current || next.lost < current.lost ? next : current;
-  const api = { MODES, STANDARD_MODES, BULL_MODE, modeLabel, legsNeeded, bullCheckoutPossible, possibleScore, COMMON_SCORES, BOT_EXCLUDED_SCORES, scoringDistribution, LEVELS, isUnlocked, isFormatUnlocked, highestUnlocked, goldStars, validWinningScore, bestScore, checkoutPossible, validateVisit, botVisit, simulate };
+  const api = { MODES, STANDARD_MODES, BULL_MODE, modeLabel, legsNeeded, bullCheckoutPossible, possibleScore, COMMON_SCORES, BOT_EXCLUDED_SCORES, scoringDistribution, LEVELS, isUnlocked, isFormatUnlocked, missingFormatWin, highestUnlocked, goldStars, validWinningScore, bestScore, checkoutPossible, validateVisit, botVisit, simulate };
   api.startScore = startScore;
   Object.assign(api,{TIER2_LEVELS,ALL_LEVELS,tierOf,localLevel,trophies,tierStars,tier2EntryUnlocked});
   if (typeof module !== "undefined" && module.exports) module.exports = api;
