@@ -49,3 +49,5 @@ html.monsterGameDocument body.monsterGamePage {
   height: var(--header-h);
   background: #0c251b;
 }
+
+.modeMarks .modePill.availableFormat:not(.won):not(.gold) { background: #1c382a; border-color: #527762; color: #e0f2e6; }

@@ -128,7 +128,7 @@
     const key = `${level}-${mode}`, won = progress.has(key), score = bestScores[key];
     const flawless = won && E.validWinningScore(key,score) && score.lost === 0;
     const locked = !E.isFormatUnlocked(level, mode, progress);
-    return `<button type="button" class="modePill ${flawless ? "gold" : won ? "won" : ""}" data-choose-level="${level}" data-choose-mode="${mode}" aria-pressed="${!flawless&&mode===selectedMode}" ${flawless?'aria-haspopup="dialog" ':""}aria-label="${E.modeLabel(mode)}, ${flawless ? "flawless win. View completions" : won ? "beaten" : locked ? "locked. View requirement" : "not beaten"}">${E.modeLabel(mode)} ${flawless ? "★" : won ? "✓" : locked ? "🔒" : "○"}</button>`;
+    return `<button type="button" class="modePill ${flawless ? "gold" : won ? "won" : locked ? "lockedFormat" : "availableFormat"}" data-choose-level="${level}" data-choose-mode="${mode}" aria-pressed="${!flawless&&mode===selectedMode}" ${flawless?'aria-haspopup="dialog" ':""}aria-label="${E.modeLabel(mode)}, ${flawless ? "flawless win. View completions" : won ? "beaten" : locked ? "locked. View requirement" : "not beaten"}">${E.modeLabel(mode)} ${flawless ? "★" : won ? "✓" : locked ? "🔒" : "○"}</button>`;
   }
   function readScores(key) {
     try { return Object.fromEntries(Object.entries(JSON.parse(localStorage.getItem(key) || "{}")).filter(([k,v]) => E.validWinningScore(k,v))); } catch { return {}; }
