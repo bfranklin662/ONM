@@ -58,3 +58,13 @@
 .monsterBotScorer.scorer-fullscreen .turnMessage.playerTwoTurn{margin-left:50%}
 @media(max-width:600px){.monsterBotScorer.scorer-fullscreen .playerScoreCard{grid-template-rows:36px minmax(68px,1fr) 30px 52px;padding:10px 9px}.monsterBotScorer.scorer-fullscreen .score{font-size:clamp(62px,18vw,100px)}.monsterBotScorer.scorer-fullscreen .statsGrid div{font-size:12px;line-height:1.2}.monsterBotScorer.scorer-fullscreen .statsGrid{gap:3px}.monsterBotScorer.scorer-fullscreen .checkoutBox{font-size:12px;padding:4px 6px}}
 @media(max-height:650px){.monsterBotScorer.scorer-fullscreen .playerScoreCard{grid-template-rows:28px minmax(52px,1fr) 24px 44px;padding:6px 8px}.monsterBotScorer.scorer-fullscreen .playerTop{height:28px}.monsterBotScorer.scorer-fullscreen .score{font-size:58px}.monsterBotScorer.scorer-fullscreen .statsGrid div{font-size:11px;line-height:1.15}.monsterBotScorer.scorer-fullscreen .checkoutBox{font-size:11px;padding:3px 5px}.monsterBotScorer.scorer-fullscreen .turnMessage{height:24px;padding-top:8px;line-height:16px;font-size:11px}.monsterBotScorer.scorer-fullscreen .playerScoreCard.activePlayer::after{height:9px;bottom:-9px}}
+
+.botVoiceToggle[hidden],.botVoicePanel[hidden]{display:none!important}
+.monsterBotScorer .botVoiceToggle{min-width:60px;padding-inline:10px}
+.botVoiceActive .scoreEntry > :not(.botVoiceToggle),.botVoiceActive .scoreKeypadWrap > .keypad{display:none!important}
+.botVoiceActive .scoreEntry{display:flex;justify-content:flex-end}
+.botVoicePanel{display:grid;align-content:center;justify-items:center;gap:clamp(3px,1vh,12px);height:100%;min-height:0;text-align:center}
+.botVoicePanel button{min-height:40px;padding:6px 20px}
+.botVoicePanel p{margin:0;padding:0 6px;color:#c4dfd5;font-size:12px;line-height:1.25}
+.botVoiceMeter{height:8px;width:min(220px,70%);background:#17382e;border-radius:999px;overflow:hidden}
+.botVoiceMeter span{display:block;width:100%;height:100%;background:linear-gradient(90deg,#67e0bd,#ffd740);transform:scaleX(var(--voice-level,0));transform-origin:left;transition:transform 60ms linear}
