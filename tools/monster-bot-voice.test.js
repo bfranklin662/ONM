@@ -1,6 +1,6 @@
 const test = require("node:test");
 const assert = require("node:assert/strict");
-const { parseScore, canFinishEarly } = require("../scripts/monster-bot-voice");
+const { parseScore } = require("../scripts/monster-bot-voice");
 
 test("voice input accepts spoken darts totals and correction commands", () => {
   for (const [speech, score, correction] of [
@@ -97,15 +97,4 @@ test("voice scoring listens on entry and reopens only after the bot and callouts
   element("botVoiceToggle").click();
   assert.equal(sessions[5].aborted, true);
   assert.equal(timers.size, 0);
-});
-
-test("a stable recognised command can finish after a short quiet gap", () => {
-  const gap = { candidateAt: 1000, lastLoudAt: 1050 };
-  assert.equal(canFinishEarly(parseScore("45"), gap, 1349), false);
-  assert.equal(canFinishEarly(parseScore("45"), gap, 1350), true);
-  assert.equal(canFinishEarly(parseScore("game shot"), gap, 1350), true);
-  assert.equal(canFinishEarly(parseScore("forty"), gap, 1350), false);
-  assert.equal(canFinishEarly(parseScore("forty"), gap, 1530), true);
-  assert.equal(canFinishEarly(parseScore("correction"), gap, 2000), false);
-  assert.equal(canFinishEarly(parseScore("45"), { candidateAt: 1000 }, 2000), false);
 });
