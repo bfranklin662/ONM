@@ -24,7 +24,7 @@ test("voice scoring listens on entry and reopens only after the bot and callouts
   const classList = { add() {}, toggle() {} };
   const element = id => {
     if (!elements.has(id)) elements.set(id, {
-      hidden: true, classList: { add() {}, remove() {}, toggle() {} }, querySelector: () => ({ setAttribute() {} }), style: { setProperty() {} }, setAttribute() {}, closest: () => ({ classList }),
+      hidden: true, classList: { add() {}, remove() {}, toggle() {} }, querySelector: () => ({ setAttribute() {}, removeAttribute() {} }), style: { setProperty() {} }, setAttribute() {}, closest: () => ({ classList }),
       addEventListener(_event, handler) { this.click = handler; }
     });
     return elements.get(id);
@@ -34,6 +34,7 @@ test("voice scoring listens on entry and reopens only after the bot and callouts
     SpeechRecognition: class {
       start() { sessions.push(this); this.onstart(); this.onaudiostart(); }
       abort() { this.aborted = true; }
+      stop() { this.stopped = true; }
     },
     ONMMonsterScorer: {
       voiceReady: () => ready,
@@ -59,7 +60,15 @@ test("voice scoring listens on entry and reopens only after the bot and callouts
   assert.equal(sessions[0].aborted, true);
   next();
   assert.equal(sessions.length, 2);
-  sessions[1].onresult({ resultIndex: 0, results: [[{ transcript: "45" }]] });
+  const interim = [{ transcript: "40" }];
+  sessions[1].onresult({ resultIndex: 0, results: [interim] });
+  assert.equal(element("botVoiceSpoken").value, "40");
+  assert.equal(visits.length, 0);
+  sessions[1].onspeechend();
+  assert.equal(sessions[1].stopped, true);
+  const final = Object.assign([{ transcript: "45" }], { isFinal: true });
+  sessions[1].onresult({ resultIndex: 0, results: [final] });
+  assert.equal(element("botVoiceSpoken").value, "45");
   assert.deepEqual(visits, [[45, false]]);
   assert.equal(sessions[1].aborted, true);
   assert.equal(element("botVoiceLastScore").textContent, 45);

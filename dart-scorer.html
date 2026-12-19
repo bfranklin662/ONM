@@ -9,7 +9,7 @@
   <link rel="stylesheet" href="styles/buttons.css">
   <link rel="stylesheet" href="styles/dart-scorer.css?v=20261204-tournament-match-controls" />
   <link rel="stylesheet" href="styles/versus.css?v=20261202-versus-history" />
-  <link rel="stylesheet" href="styles/monster-bot-scorer.css?v=20261219-waveform" />
+  <link rel="stylesheet" href="styles/monster-bot-scorer.css?v=20261219-quick-voice" />
   <link rel="stylesheet" href="styles/monster-bot-splash.css?v=20261023-branded-splash" />
   <link rel="stylesheet" href="styles/profile.css?v=20261127-auth-spinner" />
   <link rel="stylesheet" href="styles/player-season-vote.css">
@@ -409,10 +409,11 @@
           <button id="submitScoreBtn" type="button" class="btn btnPrimary">
             Submit
           </button>
-          <div id="botVoiceLast" class="botVoiceLast" hidden>
-            <span>Last score: <strong id="botVoiceLastScore">—</strong></span>
-            <button id="botVoiceEdit" class="btn" type="button" disabled>Edit last</button>
-          </div>
+          <input id="botVoiceSpoken" class="botVoiceSpoken" type="text" placeholder="Say a score" aria-label="Recognised score" readonly hidden>
+          <button id="botVoiceEdit" class="btn btnPrimary botVoiceEdit" type="button" disabled hidden>
+            Edit last
+            <svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="m4 20 4-.8L20 7.2 16.8 4 4.8 16 4 20ZM14.6 6.2l3.2 3.2"/></svg>
+          </button>
           <button id="botVoiceToggle" class="btn botVoiceToggle" type="button" aria-pressed="false" aria-label="Use voice scoring" title="Use voice scoring" hidden>
             <svg class="botVoiceMic" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" aria-hidden="true"><rect x="9" y="3" width="6" height="12" rx="3"/><path d="M5 11v1a7 7 0 0 0 14 0v-1m-7 8v3m-3 0h6"/></svg>
             <svg class="botVoiceKeypad" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" aria-hidden="true"><rect x="4" y="3" width="16" height="18" rx="3"/><path stroke-linecap="round" d="M8 8h1m6 0h1m-8 4h1m6 0h1m-8 4h1m6 0h1"/></svg>
@@ -438,10 +439,11 @@
 
           <section id="botVoicePanel" class="botVoicePanel" aria-label="Voice scoring" hidden>
             <svg id="botVoiceMeter" class="botVoiceMeter" viewBox="0 0 360 80" aria-hidden="true">
-              <path class="botVoiceBaseline" d="M0 40H360"/>
-              <path class="botVoiceSignal" d="M0 40H360"/>
-              <path class="botVoiceSpeech" d="M0 40H68L86 35L101 45L117 30L130 52L146 21L160 58L173 15L186 66L200 24L216 51L231 30L247 46L265 37L287 40H360"/>
+              <path class="botVoiceBaseline" d="M2.0 39.0v2.0M9.1 39.0v2.0M16.2 39.0v2.0M23.4 39.0v2.0M30.5 39.0v2.0M37.6 39.0v2.0M44.7 39.0v2.0M51.8 39.0v2.0M59.0 39.0v2.0M66.1 39.0v2.0M73.2 39.0v2.0M80.3 39.0v2.0M87.4 39.0v2.0M94.6 39.0v2.0M101.7 39.0v2.0M108.8 39.0v2.0M115.9 39.0v2.0M123.0 39.0v2.0M130.2 39.0v2.0M137.3 39.0v2.0M144.4 39.0v2.0M151.5 39.0v2.0M158.6 39.0v2.0M165.8 39.0v2.0M172.9 39.0v2.0M180.0 39.0v2.0M187.1 39.0v2.0M194.2 39.0v2.0M201.4 39.0v2.0M208.5 39.0v2.0M215.6 39.0v2.0M222.7 39.0v2.0M229.8 39.0v2.0M237.0 39.0v2.0M244.1 39.0v2.0M251.2 39.0v2.0M258.3 39.0v2.0M265.4 39.0v2.0M272.6 39.0v2.0M279.7 39.0v2.0M286.8 39.0v2.0M293.9 39.0v2.0M301.0 39.0v2.0M308.2 39.0v2.0M315.3 39.0v2.0M322.4 39.0v2.0M329.5 39.0v2.0M336.6 39.0v2.0M343.8 39.0v2.0M350.9 39.0v2.0M358.0 39.0v2.0"/>
+              <path class="botVoiceSignal"/>
+              <path class="botVoiceSpeech" d="M2.0 30.2v19.7M9.1 21.1v37.7M16.2 27.7v24.6M23.4 13.8v52.5M30.5 18.7v42.6M37.6 10.5v59.0M44.7 21.1v37.7M51.8 26.1v27.9M59.0 30.2v19.7M66.1 24.4v31.2M73.2 14.6v50.8M80.3 22.0v36.1M87.4 17.0v45.9M94.6 29.3v21.3M101.7 26.9v26.2M108.8 12.1v55.8M115.9 17.9v44.3M123.0 6.4v67.2M130.2 13.8v52.5M137.3 17.0v45.9M144.4 27.7v24.6M151.5 24.4v31.2M158.6 17.9v44.3M165.8 30.2v19.7M172.9 11.3v57.4M180.0 22.0v36.1M187.1 5.6v68.9M194.2 9.7v60.7M201.4 19.5v41.0M208.5 25.2v29.5M215.6 29.3v21.3M222.7 24.4v31.2M229.8 16.2v47.6M237.0 22.0v36.1M244.1 28.5v23.0M251.2 26.1v27.9M258.3 14.6v50.8M265.4 21.1v37.7M272.6 23.6v32.8M279.7 17.0v45.9M286.8 12.1v55.8M293.9 18.7v42.6M301.0 26.1v27.9M308.2 22.0v36.1M315.3 15.4v49.2M322.4 27.7v24.6M329.5 24.4v31.2M336.6 29.3v21.3M343.8 20.3v39.4M350.9 26.9v26.2M358.0 30.2v19.7"/>
             </svg>
+            <div class="botVoiceLast">Last score: <strong id="botVoiceLastScore">—</strong></div>
             <p id="botVoiceStatus" role="status"></p>
           </section>
 
@@ -867,7 +869,7 @@
 <script defer src="scripts/dart-scorer.js?v=20261204-tournament-match-controls"></script>
   <script defer src="scripts/monster-bot-launch.js?v=20261219-voice-score"></script>
   <script defer src="scripts/monster-bot-scorer.js?v=20261219-waveform"></script>
-  <script defer src="scripts/monster-bot-voice.js?v=20261219-waveform"></script>
+  <script defer src="scripts/monster-bot-voice.js?v=20261219-quick-voice"></script>
   <script>
     function toggleSidebar() {
       const sidebar = document.getElementById("sidebar");

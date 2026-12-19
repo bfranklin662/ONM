@@ -40,7 +40,7 @@
   const status = document.getElementById("botVoiceStatus");
   const meter = document.getElementById("botVoiceMeter");
   const signal = meter.querySelector(".botVoiceSignal");
-  const last = document.getElementById("botVoiceLast");
+  const spoken = document.getElementById("botVoiceSpoken");
   const lastScore = document.getElementById("botVoiceLastScore");
   const edit = document.getElementById("botVoiceEdit");
   const Recognition = window.SpeechRecognition || window.webkitSpeechRecognition;
@@ -50,7 +50,7 @@
     cancelAnimationFrame(session.frame);
     session.stream?.getTracks().forEach(track => track.stop());
     session.source?.disconnect();
-    signal.setAttribute("d", "M0 40H360");
+    signal.removeAttribute("d");
     meter.classList.remove("speechDetected", "hasSignal");
   }
 
@@ -79,15 +79,18 @@
       const samples = new Uint8Array(analyser.fftSize);
       const draw = () => {
         analyser.getByteTimeDomainData(samples);
-        const peaks = Array.from({ length: 33 }, (_, i) => {
-          const start = Math.floor(i * samples.length / 33);
-          const end = Math.floor((i + 1) * samples.length / 33);
+        const barCount = 51;
+        const peaks = Array.from({ length: barCount }, (_, i) => {
+          const start = Math.floor(i * samples.length / barCount);
+          const end = Math.floor((i + 1) * samples.length / barCount);
           const peak = samples.subarray(start, end).reduce((max, value) => Math.max(max, Math.abs(value - 128)), 0);
-          return Math.min(37, peak * 1.8) * Math.sin(i / 32 * Math.PI);
+          return Math.min(37, peak * 1.8) * (.48 + .52 * Math.sin(i / (barCount - 1) * Math.PI));
         });
-        const top = peaks.map((peak, i) => `${i * 11.25} ${40 - peak}`);
-        const bottom = peaks.map((peak, i) => `${i * 11.25} ${40 + peak}`).reverse();
-        signal.setAttribute("d", `M${top.join("L")}L${bottom.join("L")}Z`);
+        const bars = peaks.map((peak, i) => {
+          const height = Math.max(1, peak);
+          return `M${(2 + i * 356 / (barCount - 1)).toFixed(1)} ${(40 - height).toFixed(1)}v${(2 * height).toFixed(1)}`;
+        });
+        signal.setAttribute("d", bars.join(""));
         meter.classList.toggle("hasSignal", peaks.some(peak => peak > 2));
         session.frame = requestAnimationFrame(draw);
       };
@@ -140,7 +143,7 @@
     const session = { recognition };
     listening = session;
     recognition.lang = "en-GB";
-    recognition.interimResults = false;
+    recognition.interimResults = true;
     recognition.onstart = () => {
       if (session === listening) status.textContent = "Listening for your score…";
     };
@@ -156,12 +159,23 @@
     recognition.onsoundend = () => {
       if (session === listening) meter.classList.remove("speechDetected");
     };
+    recognition.onspeechend = () => {
+      if (session !== listening) return;
+      // Ask for a final result at the end of speech instead of waiting for the service to close the session.
+      try { recognition.stop(); } catch { /* The service may already be finishing. */ }
+    };
     recognition.onresult = event => {
       if (session !== listening) return;
-      const entry = parseScore(event.results[event.resultIndex][0].transcript);
+      const result = event.results[event.resultIndex];
+      const entry = parseScore(result[0].transcript);
+      if (!result.isFinal) {
+        if (entry) spoken.value = String(entry.score);
+        return;
+      }
       stop(session);
       const error = entry ? scorer.voiceScore(entry.score, entry.correction) : "Score unclear. Try again.";
       status.textContent = error || (entry.correction ? `Correction: ${entry.score}` : `Heard ${entry.score}`);
+      spoken.value = entry && !error ? String(entry.score) : String(scorer.voiceVisit().score ?? "");
       updateLastVisit();
       queueCheck(error ? 1200 : 200);
     };
@@ -182,6 +196,7 @@
     recognition.onend = () => {
       if (session !== listening) return;
       stop(session);
+      spoken.value = String(scorer.voiceVisit().score ?? "");
       queueCheck(300);
     };
 
@@ -208,7 +223,9 @@
     blocked = !Recognition;
     startupRetries = 0;
     panel.hidden = !enabled;
-    last.hidden = !enabled;
+    spoken.hidden = !enabled;
+    edit.hidden = !enabled;
+    if (enabled) spoken.value = String(scorer.voiceVisit().score ?? "");
     document.body.classList.toggle("botVoiceActive", enabled);
     toggle.setAttribute("aria-label", enabled ? "Use keypad" : "Use voice scoring");
     toggle.setAttribute("title", enabled ? "Use keypad" : "Use voice scoring");
