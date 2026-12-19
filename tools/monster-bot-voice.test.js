@@ -7,7 +7,7 @@ test("voice input accepts spoken darts totals and correction commands", () => {
     ["45", 45, false], ["forty-five", 45, false], ["Correction, forty six.", 46, true],
     ["correction 46", 46, true], ["one hundred and eighty", 180, false],
     ["one hundred forty", 140, false], ["nought", 0, false],
-    ["No score.", 0, false], ["Bust", 0, false], ["Correction: fifty-seven", 57, true]
+    ["No score.", 0, false], ["Bust", 0, false], ["No scores", 0, false], ["Bussed", 0, false], ["Correction: fifty-seven", 57, true]
   ]) assert.deepEqual(parseScore(speech), { score, correction });
   assert.deepEqual(parseScore("Correction"), { awaitingScore: true, correction: true });
   assert.deepEqual(parseScore("Game shot"), { gameShot: true, correction: false });

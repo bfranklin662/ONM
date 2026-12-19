@@ -547,3 +547,15 @@ test("game shot checks out the remaining score only when a finish is possible", 
   assert.equal(g.api.voiceScore(g.api.voiceVisit().remaining, false, true), "");
   assert.equal(g.state.winnerIndex, 0);
 });
+
+test("a spoken zero scores immediately in Casual both on a double and from a high total", async () => {
+  for (const remaining of [40, 501]) {
+    const g = await harness({casual:true});
+    g.state.players[0].score = remaining;
+    assert.equal(g.api.voiceScore(0, false), "");
+    assert.equal(g.state.players[0].lastScore, 0);
+    assert.equal(g.state.players[0].score, remaining);
+    assert.equal(g.state.currentPlayer, 1);
+    assert.equal(g.ctx.pendingCheckoutPrompt, null);
+  }
+});

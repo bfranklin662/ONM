@@ -101,9 +101,10 @@
   function renderPlayerSummary() {
     const mode = window.location.hash;
     $("botPageTitle").textContent = mode === "#casual" ? "Casual Bot Game"
-      : mode === "#leaderboard" ? "Leaderboard · Ladder" : `Monster Bot Ladder · Tier ${selectedTier}`;
+      : mode === "#leaderboard" ? "Leaderboard · Ladder" : "Monster Bot Ladder";
     $("ladderPlayerIdentity").hidden = !ready || !user;
     $("playerSummaryProgress").hidden = mode === "#casual";
+    $("ladderTierProgress").hidden = !ready || !user || mode === "#casual" || mode === "#leaderboard";
     if (!ready || !user) return;
     const firstName = playerProfile.firstName || user.displayName?.split(" ")[0] || "Player";
     $("playerSummaryName").textContent = firstName;
@@ -112,15 +113,21 @@
       const id=Number(key.split("-")[0]);
       return E.isLadderLevel(id)&&E.tierOf(id)===selectedTier;
     }));
-    const highest=E.highestUnlocked(progress,bestScores,selectedTier,survivalBest());
-    $("playerSummaryLevel").textContent=highest?`Level ${E.localLevel(highest)} unlocked`:"Locked";
     $("playerSummaryPhoto").src = leaderboardPhoto({photoUrl:playerProfile.photoUrl,name:playerProfile.linkedPlayerName || firstName});
-    $("playerSummaryBeaten").textContent = `✓ Wins ${tierProgress.size}/${tierCapacity}`;
+    $("playerSummaryBeaten").textContent = `✓ Wins ${tierProgress.size}`;
     $("playerSummaryFlawless").textContent = `★ Flawless ${E.goldStars(tierProgress,bestScores)}`;
     $("playerSummaryTrophies").innerHTML = `${trophyIcon}<span>Trophy ${E.trophies(progress,bestScores,selectedTier)}</span>`;
     $("playerSummaryPercent").textContent = `${Math.round(tierProgress.size/tierCapacity*100)}% complete`;
     $("playerSummaryBar").max=tierCapacity;
     $("playerSummaryBar").value = tierProgress.size;
+    $("ladderBotStrips").innerHTML = ladderBots.filter(bot => E.tierOf(bot.level) === selectedTier).map(bot => {
+      const unlocked = E.isUnlocked(bot.level, progress, bestScores, survivalBest());
+      const won = unlocked && E.MODES.every(mode => progress.has(`${bot.level}-${mode}`));
+      const flawless = won && E.MODES.every(mode => isFlawless(bot.level, mode));
+      const state = flawless ? "flawless" : won ? "beaten" : unlocked ? "unlocked" : "locked";
+      const label = `Level ${E.localLevel(bot.level)}${unlocked ? ` · ${bot.name}` : ""} · ${state}`;
+      return `<li class="${state}" title="${escape(label)}"><span class="srOnly">${escape(label)}</span></li>`;
+    }).join("");
   }
   const botName = level => allBots[level - 1].name;
   const avatarNames = { 1: "billy", 2: "croft", 3: "venton", 4: "istan", 5: "nick", 6: "ricky", 7: "aussie", 8: "andre", 9: "bailey", 10: "filip", 11: "george", 12: "paddy", 13: "phil", 14: "scottsman", 15: "bobby", 16: "russ", 17: "piesse", 18: "seb", 19: "gary", 20: "cod" };
@@ -251,7 +258,7 @@
     renderCasual();
     $("ladderTestControls").hidden = !ready || !testMode;
     $("undoLadderTestResult").disabled = !lastTestResult;
-    $("ladderTierTabs").hidden=!tierVisible(2);
+    $("ladderTierTabs").hidden=!ready||!user;
     if(ready&&!tierVisible(selectedTier)) selectedTier=1;
     renderPlayerSummary();
     tierTabs.forEach((id,index)=>{
@@ -576,25 +583,6 @@
       playGame(level,format);
     }
   });
-  const ladder = $("botLevels");
-  let previousTouch;
-  ladder.addEventListener("touchstart", event => {
-    previousTouch = event.touches.length === 1 ? event.touches[0] : null;
-  }, { passive: true });
-  ladder.addEventListener("touchmove", event => {
-    const touch = event.touches.length === 1 ? event.touches[0] : null;
-    const previous = previousTouch;
-    previousTouch = touch;
-    if (!touch || !previous || !event.cancelable) return;
-    const delta = previous.clientY - touch.clientY;
-    if (Math.abs(delta) <= Math.abs(previous.clientX - touch.clientX)) return;
-    const atTop = ladder.scrollTop <= 0;
-    const atBottom = ladder.scrollHeight - ladder.clientHeight - ladder.scrollTop <= 1;
-    if ((delta < 0 && atTop) || (delta > 0 && atBottom)) {
-      event.preventDefault();
-      window.scrollBy(0, delta);
-    }
-  }, { passive: false });
   $("botLevels").addEventListener("keydown",event=>{
     if (event.key !== "Escape") return;
     const picker = event.target.closest(".modePicker");
