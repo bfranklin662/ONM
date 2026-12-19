@@ -6,7 +6,7 @@
   const allBots=E.ALL_LEVELS;
   const ladderBots=E.LADDER_LEVELS;
   const tierTabs=["ladderTierOne","ladderTierTwo","ladderTierThree"];
-  const tierVisible=tier=>tier===1 || ready&&Boolean(user)&&E.tierEntryUnlocked(tier-1,progress,bestScores)&&E.trophies(progress,bestScores,tier-1)>=1;
+  const tierVisible=tier=>tier===1 || ready&&Boolean(user)&&E.tierEntryUnlocked(tier,progress,bestScores);
   const tierEntryLevels=[11,21];
   let testMode = false;
   let lastTestResult = null;
@@ -101,7 +101,7 @@
   function renderPlayerSummary() {
     const mode = window.location.hash;
     $("botPageTitle").textContent = mode === "#casual" ? "Casual Bot Game"
-      : mode === "#leaderboard" ? "Leaderboard · Ladder" : "Monster Bot Ladder";
+      : mode === "#leaderboard" ? "Leaderboard · Ladder" : `Monster Bot Ladder · Tier ${selectedTier}`;
     $("ladderPlayerIdentity").hidden = !ready || !user;
     $("playerSummaryProgress").hidden = mode === "#casual";
     $("ladderTierProgress").hidden = !ready || !user || mode === "#casual" || mode === "#leaderboard";
@@ -122,11 +122,15 @@
     $("playerSummaryBar").value = tierProgress.size;
     $("ladderBotStrips").innerHTML = ladderBots.filter(bot => E.tierOf(bot.level) === selectedTier).map(bot => {
       const unlocked = E.isUnlocked(bot.level, progress, bestScores, survivalBest());
-      const won = unlocked && E.MODES.every(mode => progress.has(`${bot.level}-${mode}`));
-      const flawless = won && E.MODES.every(mode => isFlawless(bot.level, mode));
-      const state = flawless ? "flawless" : won ? "beaten" : unlocked ? "unlocked" : "locked";
-      const label = `Level ${E.localLevel(bot.level)}${unlocked ? ` · ${bot.name}` : ""} · ${state}`;
-      return `<li class="${state}" title="${escape(label)}"><span class="srOnly">${escape(label)}</span></li>`;
+      const label = `Level ${E.localLevel(bot.level)}${unlocked ? ` · ${bot.name}` : ""}`;
+      const segments = E.MODES.map(mode => {
+        const state = !unlocked ? "locked" : isFlawless(bot.level, mode) ? "flawless"
+          : progress.has(`${bot.level}-${mode}`) ? "beaten"
+          : E.isFormatUnlocked(bot.level, mode, progress) ? "unlocked" : "locked";
+        const result = `${E.modeLabel(mode)} · ${state}`;
+        return `<span class="ladderFormatSegment ${state}" title="${escape(result)}"><span class="srOnly">${escape(result)}</span></span>`;
+      }).join("");
+      return `<li title="${escape(label)}"><span class="srOnly">${escape(label)}</span>${segments}</li>`;
     }).join("");
   }
   const botName = level => allBots[level - 1].name;
@@ -258,7 +262,7 @@
     renderCasual();
     $("ladderTestControls").hidden = !ready || !testMode;
     $("undoLadderTestResult").disabled = !lastTestResult;
-    $("ladderTierTabs").hidden=!ready||!user;
+    $("ladderTierTabs").hidden=!tierVisible(2);
     if(ready&&!tierVisible(selectedTier)) selectedTier=1;
     renderPlayerSummary();
     tierTabs.forEach((id,index)=>{

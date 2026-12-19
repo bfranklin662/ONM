@@ -75,10 +75,11 @@ html.monsterGameDocument body.monsterLadderPage:has(#ladderTierProgress:not([hid
 .monsterLadderPage #playerSummary:has(#ladderTierProgress:not([hidden])) { gap: 6px; padding-block: 7px; }
 .monsterLadderPage #playerSummary:has(#ladderTierProgress:not([hidden])) .gameModeIdentity img { width: 34px; height: 34px; }
 .monsterLadderPage #ladderTierProgress { width: 100%; display: grid; gap: 5px; }
-.monsterLadderPage .ladderTierTabs { margin: 0; }
-.monsterLadderPage .ladderTierTabs button { padding-block: 3px; min-height: 24px; }
+.monsterLadderPage .ladderTierTabs { margin: 0; width: 100%; }
+.monsterLadderPage .ladderTierTabs button { flex: 1 1 0; padding-block: 3px; min-height: 24px; }
 .monsterLadderPage .ladderBotStrips { display: grid; grid-template-columns: repeat(8, minmax(0, 1fr)); gap: 4px; padding: 0; margin: 0; list-style: none; }
-.monsterLadderPage .ladderBotStrips li { height: 8px; border-radius: 3px; background: #20372d; }
+.monsterLadderPage .ladderBotStrips li { display: grid; grid-template-columns: repeat(5, minmax(0, 1fr)); gap: 1px; height: 8px; min-width: 0; overflow: hidden; border-radius: 3px; }
+.monsterLadderPage .ladderFormatSegment { background: #20372d; }
 .monsterLadderPage .ladderBotStrips .unlocked { background: #66887a; }
 .monsterLadderPage .ladderBotStrips .beaten { background: #48b67d; }
 .monsterLadderPage .ladderBotStrips .flawless { background: #efc656; }
@@ -86,7 +87,6 @@ html.monsterGameDocument body.monsterLadderPage:has(#ladderTierProgress:not([hid
 .monsterLadderPage #ladderPanel { min-height: 0; }
 .monsterLadderPage .ladderScrollFrame { display: flex; flex-direction: column; flex: 1; min-height: 0; margin-top: 0; }
 .monsterLadderPage .ladderScrollFrame .botLevels { flex: 1; min-height: 0; max-height: none; overscroll-behavior: contain; }
-.monsterLadderPage .ladderScrollHint { flex: none; padding-block: 4px; margin-bottom: 4px; }
 .monsterLadderPage .challengeBar:not(:has(#saveStatus:not([hidden]), #retryAccount:not([hidden]))) { margin: 0; }
 .monsterLadderPage #ladderTestControls { padding-top: 4px; margin-top: 3px; }
 .monsterLadderPage #ladderTestControls h3, .monsterLadderPage #ladderTestControls p { margin: 3px 0; }
@@ -102,3 +102,28 @@ html.monsterGameDocument body.monsterLadderPage:has(#ladderTierProgress:not([hid
   min-height: 0;
   overflow: hidden;
 }
+
+.monsterLadderPage:has(#ladderTierProgress:not([hidden])) .ladderSurface {
+  display: flex;
+  flex-direction: column;
+  flex: 1;
+  min-height: 0;
+  overflow: hidden;
+  border: 1px solid var(--game-card-border);
+  border-radius: var(--game-card-radius);
+  background: var(--game-card-bg);
+}
+.monsterLadderPage:has(#ladderTierProgress:not([hidden])) .ladderSurface #playerSummary {
+  border: 0;
+  border-radius: 0;
+  border-bottom: 1px solid var(--game-card-border);
+  background: transparent;
+}
+.monsterLadderPage:has(#ladderTierProgress:not([hidden])) .ladderScrollFrame {
+  border: 0;
+  border-radius: 0;
+  box-shadow: none;
+  padding: 4px;
+}
+.monsterLadderPage #playerSummaryProgress { flex: 1 1 230px; }
+.monsterLadderPage .playerSummaryCompletion { margin-top: 3px; }
