@@ -520,3 +520,21 @@ test("Ladder test previews open the shared result screen without recording a mat
   assert.equal(ordinary.ctx.resultOpened, undefined);
   assert.deepEqual(ordinary.writes, []);
 });
+
+test("voice scores and corrections reuse the scorer and undo the corresponding bot reply", async () => {
+  const g = await harness();
+  assert.equal(g.api.voiceScore(45, false), "");
+  g.bot();
+  assert.equal(g.state.players[0].score, 456);
+  assert.equal(g.state.players[1].score, 471);
+
+  assert.match(g.api.voiceScore(179, true), /possible darts score/);
+  assert.equal(g.state.players[0].score, 456);
+  assert.equal(g.api.voiceScore(46, true), "");
+  g.bot();
+  assert.equal(g.state.players[0].score, 455);
+  assert.equal(g.state.players[1].score, 471);
+  assert.equal(g.state.visitHistory.length, 2);
+  assert.equal(g.state.players[0].lastScore, 46);
+  assert.ok(g.ctx.callouts.some(({ file }) => file === "correction.m4a"));
+});

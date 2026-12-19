@@ -9,7 +9,7 @@
   <link rel="stylesheet" href="styles/buttons.css">
   <link rel="stylesheet" href="styles/dart-scorer.css?v=20261204-tournament-match-controls" />
   <link rel="stylesheet" href="styles/versus.css?v=20261202-versus-history" />
-  <link rel="stylesheet" href="styles/monster-bot-scorer.css?v=20261031-stable-scoreboard" />
+  <link rel="stylesheet" href="styles/monster-bot-scorer.css?v=20261219-voice-score" />
   <link rel="stylesheet" href="styles/monster-bot-splash.css?v=20261023-branded-splash" />
   <link rel="stylesheet" href="styles/profile.css?v=20261127-auth-spinner" />
   <link rel="stylesheet" href="styles/player-season-vote.css">
@@ -402,6 +402,7 @@
       <div class="scoreControlsWrap">
         <div class="scoreEntry">
           <input id="scoreInput" type="text" readonly placeholder="Enter a score" autocomplete="off">
+          <button id="botVoiceToggle" class="btn botVoiceToggle" type="button" aria-pressed="false" hidden>Voice</button>
           <button id="checkoutPhotoBtn" type="button" class="checkoutPhotoBtn hidden" title="Add checkout photo" aria-label="Add checkout photo">
             📷
           </button>
@@ -427,6 +428,12 @@
             <button type="button" data-key="0">0</button>
             <button type="button" data-action="clear">⌫</button>
           </div>
+
+          <section id="botVoicePanel" class="botVoicePanel" aria-label="Voice scoring" hidden>
+            <button id="botVoiceListen" type="button" class="btn btnPrimary" aria-pressed="false">🎙 Speak score</button>
+            <div id="botVoiceMeter" class="botVoiceMeter" aria-hidden="true"><span></span></div>
+            <p id="botVoiceStatus" role="status"></p>
+          </section>
 
           <div id="onlineTurnOverlay" class="onlineTurnOverlay hidden">
             Waiting for opponent's score...
@@ -848,8 +855,9 @@
   <script defer src="scripts/versus-challenges.js?v=20261202-versus-history"></script>
 <script defer src="scripts/tournament-scorer-layout.js?v=20261204"></script>
 <script defer src="scripts/dart-scorer.js?v=20261204-tournament-match-controls"></script>
-  <script defer src="scripts/monster-bot-launch.js?v=20261031-soft-chime"></script>
-  <script defer src="scripts/monster-bot-scorer.js?v=20261219-three-tiers"></script>
+  <script defer src="scripts/monster-bot-launch.js?v=20261219-voice-score"></script>
+  <script defer src="scripts/monster-bot-scorer.js?v=20261219-voice-score"></script>
+  <script defer src="scripts/monster-bot-voice.js?v=20261219-voice-score"></script>
   <script>
     function toggleSidebar() {
       const sidebar = document.getElementById("sidebar");
