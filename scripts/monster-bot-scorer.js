@@ -207,9 +207,13 @@
     if(casual){const options=getDoubleOptionsForMissedVisit(previousScore,score);if(options?.length>1){openCheckoutPrompt({...visit,monsterBot:true,title:"Darts at double",doubleOptions:options,checkoutOptions:null,bullOutOptions:null});return;}}
     humanVisit(visit);
   }
+  function voiceVisit() {
+    return { score: state.players[0].lastScore, editable: Boolean(undoFrame) && voiceReady() };
+  }
   function voiceReady() {
     return active && state.currentPlayer === 0 && state.winnerIndex === null &&
-      !pendingCheckoutPrompt && !isDartCalloutBusy();
+      !pendingCheckoutPrompt && (!isDartCalloutBusy() ||
+        (state.visitHistory.length === 0 && Date.now() - Number(state.matchStartedAt) >= 6000));
   }
   function voiceScore(score, correction) {
     if (!voiceReady()) return "Wait until it’s your turn and the score callout has finished.";
@@ -411,7 +415,7 @@
   function photo(index) { return index === 1 ? level===21?"graphics/bots/lloyd-bot.png":level===20?"graphics/bots/cod-bot.png":level===19?"graphics/bots/gary-bot.png":level===18?"graphics/bots/seb-bot.png":level===17?"graphics/bots/piesse-bot.png":level===16?"graphics/bots/russ-bot.png?v=20261027-fixed":level===15?"graphics/bots/bobby-bot.png":level===14?"graphics/bots/scottsman-bot.png":level===13?"graphics/bots/phil-bot.png":level===12?"graphics/bots/paddy-bot.png":level===11?"graphics/bots/george-bot.png":level<=10?`graphics/bots/${avatars[level-1]}-bot.png`:"graphics/logoWoText.png" : playerPhoto; }
   $("closeBotUnlocked").addEventListener("click",()=>$("botUnlockedDialog").close());
   $("botRestartGame").addEventListener("click",rematch);
-  window.ONMMonsterScorer = {init,submit,undo,voiceReady,voiceScore,confirmCheckout,afterVisit,onRender,showResult,showUnlock,exit,rematch,photo,tracksCheckouts:()=>casual,cancelCheckout:()=>{if(bullMode && pendingCheckoutPrompt?.legWon){lose("Bull checkout was not confirmed.");return true;}return false;},canPlay:()=>active && state.currentPlayer === 0 && state.winnerIndex === null};
+  window.ONMMonsterScorer = {init,submit,undo,voiceVisit,voiceReady,voiceScore,confirmCheckout,afterVisit,onRender,showResult,showUnlock,exit,rematch,photo,tracksCheckouts:()=>casual,cancelCheckout:()=>{if(bullMode && pendingCheckoutPrompt?.legWon){lose("Bull checkout was not confirmed.");return true;}return false;},canPlay:()=>active && state.currentPlayer === 0 && state.winnerIndex === null};
   window.addEventListener("pagehide",()=>{exited=true;active=false;clearTimeout(timer);clearTimeout(lossVoiceTimer);window.speechSynthesis?.cancel();});
   init();
 })();
