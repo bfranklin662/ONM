@@ -43,10 +43,10 @@ async function gameHarness(stored = new Map(), account = { uid: "test-member" },
         runTransaction: async (_db, fn) => fn({ get: async () => ({ data: () => ({ monsterBotBestScores: {} }) }), update: (path, data) => writes.push({ path, data }) }),
         updateDoc: async (path, data) => writes.push({ path, data })
       } })
-    }, location: {href:"",hash:account?.initialHash||""}, history:{replaceState(_state,_title,hash){context.window.location.hash=hash;}}, addEventListener() {} },
+    }, location: {href:"",origin:"https://ochenessmonsters.com",pathname:"/monster-bot.html",search:account?.initialSearch||"",hash:account?.initialHash||""}, history:{replaceState(_state,_title,url){if(typeof url==="string")context.window.location.hash=url;else Object.assign(context.window.location,{href:url.href,search:url.search,hash:url.hash});}}, addEventListener() {} },
     document: { getElementById: element },
     localStorage: { getItem: k => stored.get(k) || null, setItem: (k, v) => stored.set(k, v) },
-    requestAnimationFrame: fn => fn(), setTimeout: fn => { callback = fn; return 1; }, clearTimeout: () => { callback = null; }, confirm: () => true, Math
+    requestAnimationFrame: fn => fn(), setTimeout: fn => { callback = fn; return 1; }, clearTimeout: () => { callback = null; }, confirm: () => true, Math, URL, URLSearchParams
   };
   // Retain coverage of the original scoring/progress implementation while
   // separately checking that real ladder clicks route to the shared scorer.
@@ -63,21 +63,24 @@ async function gameHarness(stored = new Map(), account = { uid: "test-member" },
   const score = n => { element("visitScore").value = String(n); element("scoreForm").listeners.submit({ preventDefault() {} }); };
   const signOut = async () => { account = null; authCallback(null); await new Promise(resolve => setImmediate(resolve)); };
   const playButton = (level=1,mode=1) => {element(`bot-mode-${level}`).value=String(mode);element("botLevels").listeners.click({target:{closest:selector=>selector==="[data-play-level]"?{dataset:{playLevel:String(level)}}:null}});return context.window.location.href;};
-  return { element, click, bot, score, stored, writes, start, signOut, playButton, location:context.window.location };
+  return { element, click, bot, score, stored, writes, start, signOut, playButton, location:context.window.location, returnToLadder:context.window.ONMMonsterLadder.returnToLadder };
 }
-test("tier selector is hidden until both tiers are unlocked",async()=>{
+test("tier selector appears at one trophy and shows the requirements before Tier 2 is playable",async()=>{
   const wins=E.LEVELS.slice(0,4).flatMap(p=>E.MODES.map(m=>`${p.level}-${m}`)),scores=Object.fromEntries(wins.map(key=>[key,{won:E.legsNeeded(Number(key.split("-")[1])),lost:0}]));
-  const locked=await gameHarness(new Map(),{uid:"member",seedWins:wins.filter(key=>!key.startsWith("4-")),seedScores:scores});
-  assert.equal(locked.element("ladderTierTabs").hidden,true);locked.click("ladderTierTwo");assert.doesNotMatch(locked.element("botLevels").innerHTML,/data-play-level="11"/);
+  const locked=await gameHarness(new Map(),{uid:"member",seedWins:wins.filter(key=>key.startsWith("1-")),seedScores:scores});
+  assert.equal(locked.element("ladderTierTabs").hidden,false);locked.click("ladderTierTwo");assert.match(locked.element("botLevels").innerHTML,/Earn 3 Tier 1 mastery trophies/);assert.doesNotMatch(locked.element("botLevels").innerHTML,/data-play-level="11"/);
   for(const mode of [1,3,5,7]){const key=`5-${mode}`;wins.push(key);scores[key]={won:E.legsNeeded(mode),lost:0};}
-  const unlocked=await gameHarness(new Map(),{uid:"member",seedWins:wins,seedScores:scores});assert.equal(unlocked.element("ladderTierTabs").hidden,false);unlocked.click("ladderTierTwo");
+  const unlocked=await gameHarness(new Map(),{uid:"member",seedWins:wins,seedScores:scores,initialSearch:"?tier=2"});assert.equal(unlocked.element("ladderTierTabs").hidden,false);assert.equal(unlocked.element("ladderTierTwo")["aria-selected"],"true");
+  assert.match(unlocked.element("botLevels").innerHTML,/data-play-level="11"/);
+  await unlocked.returnToLadder(false);
+  assert.equal(unlocked.element("ladderTierTwo")["aria-selected"],"true");
   assert.match(unlocked.element("botLevels").innerHTML,/data-play-level="11"/);
 });
 test("player summary switches between separate Tier 1 and Tier 2 progress",async()=>{
   const wins=[1,2,3,4,5,11].flatMap(level=>E.MODES.map(mode=>`${level}-${mode}`)),scores=Object.fromEntries(wins.map(key=>[key,{won:E.legsNeeded(Number(key.split("-")[1])),lost:0}]));
   const g=await gameHarness(new Map(),{uid:"member",seedWins:wins,seedScores:scores});
   assert.equal(g.element("playerSummaryBeaten").textContent,"✓ Wins 25/40");assert.match(g.element("playerSummaryTrophies").innerHTML,/Trophy 5</);assert.equal(g.element("playerSummaryPercent").textContent,"63% complete");
-  g.click("ladderTierTwo");assert.equal(g.element("playerSummaryBeaten").textContent,"✓ Wins 5/40");assert.equal(g.element("playerSummaryFlawless").textContent,"★ Flawless 5");assert.match(g.element("playerSummaryTrophies").innerHTML,/Trophy 1</);assert.equal(g.element("playerSummaryPercent").textContent,"13% complete");assert.match(g.element("playerSummaryLevel").textContent,/Tier 2/);
+  g.click("ladderTierTwo");assert.equal(g.element("playerSummaryBeaten").textContent,"✓ Wins 5/40");assert.equal(g.element("playerSummaryFlawless").textContent,"★ Flawless 5");assert.match(g.element("playerSummaryTrophies").innerHTML,/Trophy 1</);assert.equal(g.element("playerSummaryPercent").textContent,"13% complete");assert.match(g.element("botPageTitle").textContent,/Tier 2/);
   g.click("ladderTierOne");assert.equal(g.element("playerSummaryBeaten").textContent,"✓ Wins 25/40");
 });
 test("leaderboard shows trophy totals and raw challenge counts without a fixed denominator",async()=>{
@@ -86,13 +89,13 @@ test("leaderboard shows trophy totals and raw challenge counts without a fixed d
 });
 test("switching tabs updates the URL so reload restores the last viewed tab",async()=>{
   const g=await gameHarness(new Map(),{uid:"member",initialHash:"#leaderboard"});
-  assert.equal(g.element("botPageTitle").textContent,"Leaderboard");
+  assert.equal(g.element("botPageTitle").textContent,"Leaderboard · Ladder");
   g.click("ladderTab");assert.equal(g.location.hash,"#game");
   const reloaded=await gameHarness(new Map(),{uid:"member",initialHash:g.location.hash});
-  assert.equal(reloaded.element("botPageTitle").textContent,"Monster Bot Ladder");
+  assert.equal(reloaded.element("botPageTitle").textContent,"Monster Bot Ladder · Tier 1");
   reloaded.click("leaderboardTab");assert.equal(reloaded.location.hash,"#leaderboard");
   const board=await gameHarness(new Map(),{uid:"member",initialHash:reloaded.location.hash});
-  assert.equal(board.element("botPageTitle").textContent,"Leaderboard");
+  assert.equal(board.element("botPageTitle").textContent,"Leaderboard · Ladder");
 });
 test("Casual starts with Billy immediately and Survival trophies unlock no extra opponents",async()=>{
   const g=await gameHarness(new Map(),{uid:"member",profile:{monsterSurvivalBest:10,monsterSurvivalCompleted:true}});
@@ -157,16 +160,16 @@ test("player summary shows identity, beaten and flawless totals and completion p
   const wins=["1-1","1-3","1-5","1-7","1-9","2-1","2-3"];
   const scores=Object.fromEntries(wins.slice(0,3).map(key=>[key,{won:E.legsNeeded(Number(key.split("-")[1])),lost:0}]));
   const g=await gameHarness(new Map(),{uid:"member",seedWins:wins,seedScores:scores,profile:{firstName:"Nick",photoUrl:"https://example.test/nick.jpg"}});
-  assert.equal(g.element("playerSummary").hidden,false);
+  assert.equal(g.element("ladderPlayerIdentity").hidden,false);
   assert.equal(g.element("playerSummaryName").textContent,"Nick");
-  assert.equal(g.element("playerSummaryLevel").textContent,`Tier 1 · Level ${E.highestUnlocked(new Set(wins),scores)} unlocked`);
+  assert.equal(g.element("playerSummaryLevel").textContent,`Level ${E.highestUnlocked(new Set(wins),scores)} unlocked`);
   assert.equal(g.element("playerSummaryPhoto").src,"https://example.test/nick.jpg");
   assert.equal(g.element("playerSummaryBeaten").textContent,"✓ Wins 7/40");
   assert.equal(g.element("playerSummaryFlawless").textContent,"★ Flawless 3");
   assert.match(g.element("playerSummaryTrophies").innerHTML,/Trophy 0</);
   assert.equal(g.element("playerSummaryPercent").textContent,"18% complete");
   assert.equal(g.element("playerSummaryBar").value,7);
-  const guest=await gameHarness(new Map(),null);assert.equal(guest.element("playerSummary").hidden,true);
+  const guest=await gameHarness(new Map(),null);assert.equal(guest.element("ladderPlayerIdentity").hidden,true);
 });
 test("real play buttons open the league scorer in bot mode and respect locks",async()=>{
   const g=await gameHarness();assert.equal(g.playButton(2),"");
@@ -450,7 +453,7 @@ test("unlocking the next bot reveals exactly one more locked preview", async () 
   assert.equal((html.match(/Requirements to play/g)||[]).length,1);
   assert.doesNotMatch(html,/Beat Billy Bot in 2 modes/);
   g.click("leaderboardTab");
-  assert.equal(g.element("botPageTitle").textContent,"Leaderboard");
+  assert.equal(g.element("botPageTitle").textContent,"Leaderboard · Ladder");
   assert.equal(g.element("ladderPanel").hidden,true);
   assert.equal(g.element("leaderboardPanel").hidden,false);
   assert.equal(g.element("leaderboardTab")["aria-selected"],"true");
