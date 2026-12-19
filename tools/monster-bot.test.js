@@ -847,6 +847,9 @@ test("the tier summary shows eight strips with five individually coloured format
   assert.equal((strips.match(/<li /g)||[]).length, 8);
   assert.equal((strips.match(/class="ladderFormatSegment /g)||[]).length, 40);
   assert.equal((strips.match(/class="ladderStripLock"/g)||[]).length, 5);
+  assert.equal((strips.match(/class="ladderStripTrophy"/g)||[]).length, 1);
+  assert.match(g.element("botLevels").innerHTML, /mysteryPreview[^>]*><img[^>]*><span>\?<\/span>/);
+  assert.match(g.element("botLevels").innerHTML, /Mystery Bot <span class="mysteryTitleLock">/);
   for (const state of ["locked","unlocked","beaten","flawless"]) assert.match(strips, new RegExp(`class="ladderFormatSegment ${state}"`));
 });
 
