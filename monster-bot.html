@@ -1,5 +1,5 @@
 <!doctype html>
-<html lang="en" class="monsterGameDocument"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><title>Monster Bot Ladder | Oche Ness Monsters</title><link rel="stylesheet" href="styles/monster-bot.css?v=20261023-bull-midpoint"><link rel="stylesheet" href="styles/monster-bot-compact.css?v=20261023-bull-midpoint"><link rel="stylesheet" href="styles/monster-bot-splash.css?v=20261023-branded-splash"><link rel="stylesheet" href="styles/monster-bot-bull-card.css?v=20261025-bull-card"><link rel="stylesheet" href="/styles/site-theme.css?v=20261028-avatar-fill">
+<html lang="en" class="monsterGameDocument"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><title>Monster Bot Ladder | Oche Ness Monsters</title><link rel="stylesheet" href="styles/monster-bot.css?v=20261023-bull-midpoint"><link rel="stylesheet" href="styles/monster-bot-compact.css?v=20261219-three-tiers"><link rel="stylesheet" href="styles/monster-bot-splash.css?v=20261023-branded-splash"><link rel="stylesheet" href="styles/monster-bot-bull-card.css?v=20261025-bull-card"><link rel="stylesheet" href="/styles/site-theme.css?v=20261028-avatar-fill">
   <!-- Shared Monsters branding: browser, home screen and link previews. -->
   <link rel="icon" type="image/png" sizes="32x32" href="/graphics/icons/favicon-32.png?v=20261104-brand">
   <link rel="icon" type="image/png" sizes="48x48" href="/graphics/icons/favicon-48.png?v=20261104-brand">
@@ -70,7 +70,7 @@
   <div class="challengeIconMenu" aria-label="Game menu" hidden><div class="challengeTabs" role="tablist" aria-label="Monster challenge"><button id="ladderTab" role="tab" aria-label="Play ladder" title="Play ladder" aria-selected="true" aria-controls="ladderPanel"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="m8 5 11 7-11 7Z"/></svg></button><button id="leaderboardTab" role="tab" aria-label="Leaderboard" title="Leaderboard" aria-selected="false" aria-controls="leaderboardPanel"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M8 3h8v5a4 4 0 0 1-8 0Zm4 9v6m-4 3h8M8 5H4v3a4 4 0 0 0 4 4m8-7h4v3a4 4 0 0 1-4 4"/></svg></button><button id="casualTab" role="tab" aria-label="Casual game" title="Casual game" aria-selected="false" aria-controls="casualPanel" hidden><svg viewBox="0 0 24 24" aria-hidden="true"><rect x="4" y="4" width="16" height="16" rx="3"/><path d="M8 8h.01M16 8h.01M12 12h.01M8 16h.01M16 16h.01"/></svg></button></div></div>
   <section id="challengeSetup" aria-labelledby="challengeHeading">
     <div id="ladderPanel" role="tabpanel" aria-labelledby="ladderTab">
-    <div id="ladderTierTabs" class="ladderTierTabs" role="tablist" aria-label="Ladder tiers" hidden><button id="ladderTierOne" type="button" role="tab" aria-selected="true">Tier 1</button><button id="ladderTierTwo" type="button" role="tab" aria-selected="false" hidden>Tier 2</button></div>
+    <div id="ladderTierTabs" class="ladderTierTabs" role="tablist" aria-label="Ladder tiers" hidden><button id="ladderTierOne" type="button" role="tab" aria-selected="true">Tier 1</button><button id="ladderTierTwo" type="button" role="tab" aria-selected="false" hidden>Tier 2</button><button id="ladderTierThree" type="button" role="tab" aria-selected="false" hidden>Tier 3</button></div>
     <section id="ladderTestControls" class="unlockRequirements" aria-label="Ladder test controls" hidden>
       <h3>Ladder test mode</h3>
       <p>Test wins are saved only in this browser. Mark as won awards a flawless win. Mark as lost removes that format’s test win.</p>
@@ -109,11 +109,25 @@
     <h3>Visit history</h3><ol id="visitHistory" class="visitHistory"></ol>
   </section>
 </main>
-<dialog id="ladderWelcomeDialog" class="completionDialog ladderUnlockedDialog" aria-labelledby="ladderWelcomeTitle">
-  <img src="graphics/bots/billy-bot.png" alt="" width="120" height="130">
-  <h2 id="ladderWelcomeTitle">Welcome to Monster Bot</h2>
-  <p>Start with Billy Bot in a one-leg match. Beat each format to unlock the next, and climb the Ladder to take on tougher Monsters.</p>
-  <p>Win without dropping a leg to earn a gold star. Earn all five stars on a bot to claim its trophy.</p>
+<dialog id="ladderWelcomeDialog" class="completionDialog ladderWelcomeDialog" aria-labelledby="ladderWelcomeTitle">
+  <h2 id="ladderWelcomeTitle">Welcome to the Monster Bot Ladder</h2>
+  <p>Can you beat all of the Oche Ness Monsters darts bots? Start with Billy Bot and unlock tougher opponents as you climb three tiers of eight.</p>
+  <div class="ladderWelcomeBots" role="img" aria-label="Billy Bot followed by two mystery opponents">
+    <img src="graphics/bots/billy-bot.png" alt="" width="80" height="88"><span aria-hidden="true">→</span>
+    <span class="ladderWelcomeMystery" aria-hidden="true">?</span><span aria-hidden="true">→</span>
+    <span class="ladderWelcomeMystery" aria-hidden="true">?</span>
+  </div>
+  <table aria-label="Ladder rewards">
+    <tbody>
+      <tr><th scope="row"><span class="ladderWelcomeTick" aria-hidden="true">✓</span> Tick</th><td>Win a format.</td></tr>
+      <tr><th scope="row"><span class="gold" aria-hidden="true">★</span> Gold star</th><td>Win without dropping a leg.</td></tr>
+      <tr><th scope="row"><span aria-hidden="true">🏆</span> Trophy</th><td>Win all five formats flawlessly against one bot.</td></tr>
+    </tbody>
+  </table>
+  <h3>Five formats</h3>
+  <p>Start with BO1. Each win unlocks the next format: BO3, BO5, BO7, then Bull or Bust. The best-of matches are 501 and take 1, 2, 3 or 4 legs to win. Bull or Bust is one 301 leg with a bullseye finish and one chance at your checkout.</p>
+  <h3>Leaderboard</h3>
+  <p>Players rank by formats won, then by how far they have climbed. You can also compare gold stars and trophies.</p>
   <button id="closeLadderWelcome" type="button" class="primary">Start the Ladder</button>
 </dialog>
 <dialog id="ladderUnlockedDialog" class="completionDialog ladderUnlockedDialog" aria-labelledby="ladderUnlockedTitle"><p class="gold">NEW MONSTER UNLOCKED</p><img id="ladderUnlockedAvatar" alt="Your new Monster Bot" width="140" height="160"><h2 id="ladderUnlockedTitle"></h2><p id="ladderUnlockedDetail"></p><button id="closeLadderUnlocked" type="button" class="primary">Brilliant! Continue →</button></dialog>
@@ -132,6 +146,6 @@
   <div class="matchActions"><button id="confirmBullStart" type="button" class="primary">Confirm and play <span aria-hidden="true">→</span></button><button id="cancelBullStart" type="button" class="secondary">Back to ladder</button></div>
 </dialog>
 <dialog id="bullCheckoutDialog" class="completionDialog" aria-labelledby="bullCheckoutTitle"><h2 id="bullCheckoutTitle">How did you check out?</h2><p>Only a Bullseye (50) finish wins Bull or Bust. Any other finish loses the challenge.</p><div class="matchActions"><button id="confirmBullCheckout" type="button" class="primary">Bullseye 🎯</button><button id="otherCheckout" type="button" class="secondary">Other finish — I lose</button></div></dialog>
-<script src="scripts/firebase-client.js?v=20261104-player-identity"></script><script src="scripts/monster-bot-data.js?v=20261027-trophy-backfill"></script><script src="scripts/monster-bot-attempts.js?v=20261027-tier2"></script><script src="scripts/monster-bot-engine.js?v=20261217-ladder-test-controls"></script><script src="scripts/dart-nick-clips.js?v=20261025-flow"></script><script src="scripts/monster-bot-launch.js?v=20261031-soft-chime"></script><script src="scripts/monster-bot.js?v=20261217-ladder-test-controls"></script>
+<script src="scripts/firebase-client.js?v=20261104-player-identity"></script><script src="scripts/monster-bot-data.js?v=20261219-three-tiers"></script><script src="scripts/monster-bot-attempts.js?v=20261219-three-tiers"></script><script src="scripts/monster-bot-engine.js?v=20261219-three-tiers"></script><script src="scripts/dart-nick-clips.js?v=20261025-flow"></script><script src="scripts/monster-bot-launch.js?v=20261031-soft-chime"></script><script src="scripts/monster-bot.js?v=20261219-three-tiers"></script>
 <script src="scripts/monster-game-navigation.js?v=20261117-mode-player-panel"></script>
 <script src="/scripts/site-ui.js?v=20261125-header-nav"></script></body></html>

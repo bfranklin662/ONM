@@ -117,9 +117,11 @@
     recorded = true;
     const score = {won:state.players[0].legs,lost:state.players[1].legs};
     const tier=E.tierOf(level),previouslyUnlocked = E.highestUnlocked(knownWins,knownScores,tier,ladderSurvivalBest);
-    const tier2WasUnlocked=E.tier2EntryUnlocked(knownWins,knownScores,ladderSurvivalBest);
+    const tierEntries=[11,21];
+    const priorEntries=new Set(tierEntries.filter(id=>E.isUnlocked(id,knownWins,knownScores)));
     knownWins.add(key);
     knownScores[key] = E.bestScore(E.validWinningScore(key,knownScores[key]) ? knownScores[key] : null,score);
+    const newEntries=tierEntries.filter(id=>!priorEntries.has(id)&&E.isUnlocked(id,knownWins,knownScores));
     const nowUnlocked = E.highestUnlocked(knownWins,knownScores,tier,ladderSurvivalBest);
     const local = localProgress(user.uid);
     local.wins = [...new Set([...local.wins,key])];
@@ -127,12 +129,12 @@
     try {
       localStorage.setItem(storageKey(user.uid),JSON.stringify(local.wins));
       localStorage.setItem(storageKey(user.uid)+"-scores",JSON.stringify(local.scores));
-      if(nowUnlocked>previouslyUnlocked||!tier2WasUnlocked&&E.tier2EntryUnlocked(knownWins,knownScores,ladderSurvivalBest)){
+      if(nowUnlocked>previouslyUnlocked||newEntries.length){
         const noticeKey=storageKey(user.uid)+"-unlocks";
         let queue=[];try{queue=JSON.parse(localStorage.getItem(noticeKey)||"[]");}catch{}
         if(!Array.isArray(queue))queue=[];
         for(let next=previouslyUnlocked+1;next<=nowUnlocked;next++)if(!queue.includes(next))queue.push(next);
-        if(!tier2WasUnlocked&&E.tier2EntryUnlocked(knownWins,knownScores,ladderSurvivalBest)&&!queue.includes(11))queue.push(11);
+        for(const id of newEntries)if(!queue.includes(id))queue.push(id);
         localStorage.setItem(noticeKey,JSON.stringify(queue));
       }
     } catch { /* Account save below still runs when browser storage is blocked. */ }
@@ -256,7 +258,7 @@
     exited = true;
     active = false; clearTimeout(timer); timer = null;
     clearTimeout(lossVoiceTimer); window.speechSynthesis?.cancel();
-    const destination=casual?"monster-bot.html#casual":E.tierOf(level)===2?"monster-bot.html?tier=2#game":"monster-bot.html";
+    const destination=casual?"monster-bot.html#casual":E.tierOf(level)>1?`monster-bot.html?tier=${E.tierOf(level)}#game`:"monster-bot.html";
     window.parent?.ONMBotLaunch?.stop?.();
     if(survival){if(window.parent?.ONMMonsterSurvival)window.parent.ONMMonsterSurvival.returnFromGame();else window.location.href="monster-survival.html";return;}
     if(window.parent!==window&&window.parent?.ONMMonsterLadder?.returnToLadder)window.parent.ONMMonsterLadder.returnToLadder(casual);
@@ -293,7 +295,7 @@
     syncMainViews("none");
     $("screenTitleText").classList.remove("hidden");
     $("screenTitleText").textContent = "Loading Monster Bot…";
-    if (!profile || !E.MODES.includes(format) || survival&&(casual||format!==1||![1,2].includes(survivalTier)||E.tierOf(level)!==survivalTier) || casual&&(!Number.isSafeInteger(casualLegs)||casualLegs<1||casualLegs%2!==1||![301,501,701].includes(casualStart))) { exit(); return; }
+    if (!profile || (!casual&&!survival&&!E.isLadderLevel(level)) || !E.MODES.includes(format) || survival&&(casual||format!==1||![1,2].includes(survivalTier)||E.tierOf(level)!==survivalTier) || casual&&(!Number.isSafeInteger(casualLegs)||casualLegs<1||casualLegs%2!==1||![301,501,701].includes(casualStart))) { exit(); return; }
     try {
       user = await window.ONMBotData.withTimeout(window.ONMFirebase.currentFirebaseUser());
       if (!user) {
@@ -386,7 +388,7 @@
       document.body.classList.add("monsterBotLoadFailed");
     }
   }
-  function photo(index) { return index === 1 ? level===20?"graphics/bots/cod-bot.png":level===19?"graphics/bots/gary-bot.png":level===18?"graphics/bots/seb-bot.png":level===17?"graphics/bots/piesse-bot.png":level===16?"graphics/bots/russ-bot.png?v=20261027-fixed":level===15?"graphics/bots/bobby-bot.png":level===14?"graphics/bots/scottsman-bot.png":level===13?"graphics/bots/phil-bot.png":level===12?"graphics/bots/paddy-bot.png":level===11?"graphics/bots/george-bot.png":level<=10?`graphics/bots/${avatars[level-1]}-bot.png`:"graphics/logoWoText.png" : playerPhoto; }
+  function photo(index) { return index === 1 ? level===21?"graphics/bots/lloyd-bot.jpg":level===20?"graphics/bots/cod-bot.png":level===19?"graphics/bots/gary-bot.png":level===18?"graphics/bots/seb-bot.png":level===17?"graphics/bots/piesse-bot.png":level===16?"graphics/bots/russ-bot.png?v=20261027-fixed":level===15?"graphics/bots/bobby-bot.png":level===14?"graphics/bots/scottsman-bot.png":level===13?"graphics/bots/phil-bot.png":level===12?"graphics/bots/paddy-bot.png":level===11?"graphics/bots/george-bot.png":level<=10?`graphics/bots/${avatars[level-1]}-bot.png`:"graphics/logoWoText.png" : playerPhoto; }
   $("closeBotUnlocked").addEventListener("click",()=>$("botUnlockedDialog").close());
   $("botRestartGame").addEventListener("click",rematch);
   window.ONMMonsterScorer = {init,submit,undo,confirmCheckout,afterVisit,onRender,showResult,showUnlock,exit,rematch,photo,tracksCheckouts:()=>casual,cancelCheckout:()=>{if(bullMode && pendingCheckoutPrompt?.legWon){lose("Bull checkout was not confirmed.");return true;}return false;},canPlay:()=>active && state.currentPlayer === 0 && state.winnerIndex === null};

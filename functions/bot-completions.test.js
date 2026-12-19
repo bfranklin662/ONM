@@ -72,7 +72,7 @@ test("counts one completion per player and format without exposing private accou
   assert.deepEqual(result["1-1"].map(r => r.name), ["Nick", "Player", "Rob"]);
   assert.deepEqual(result["1-3"].map(r => r.name), ["Nick"]);
   assert.deepEqual(result["10-7"].map(r => r.name), ["Rob"]);
-  assert.equal(Object.keys(result).length, 120);
+  assert.equal(Object.keys(result).length, 168);
   assert.deepEqual(result["level-1"].map(r => r.name), ["Nick", "Player", "Rob"]);
   assert.equal(result["10-7"][0].results[0].won, null);
   assert.equal(JSON.stringify(result).includes("private@example.test"), false);
@@ -130,4 +130,18 @@ test("flawless counts unique challenges with valid zero-loss scores only", () =>
   assert.equal(result[0].completed,5);
   assert.equal(result[0].flawless,3);
   assert.equal(result[1].flawless,0);
+});
+
+test("Tier Three wins and mastery trophies count towards the public leaderboard", () => {
+  const wins = [1,2,3,4,11,12,13,14,21].flatMap(id=>[1,3,5,7,9].map(mode=>`${id}-${mode}`));
+  const scores = Object.fromEntries(wins.map(key=>{
+    const mode=Number(key.split("-")[1]);
+    return [key,{won:mode===9?1:(mode+1)/2,lost:0}];
+  }));
+  const users=[{id:"player",firstName:"Nick",monsterBotWins:wins,monsterBotBestScores:scores}];
+  const [row]=buildLeaderboard(users,new Map());
+  assert.equal(row.level,22);
+  assert.equal(row.completed,45);
+  assert.equal(row.trophies,9);
+  assert.equal(buildCompletions(users,new Map())["21-1"][0].name,"Nick");
 });

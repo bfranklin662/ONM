@@ -30,7 +30,7 @@
     return rows.map(row=>{
       if(Number.isInteger(row.trophies)&&row.trophies>=0)return row;
       let trophies=0;
-      for(let level=1;level<=20;level++){
+      for(let level=1;level<=28;level++){
         const matches=(completions[`level-${level}`]||[]).filter(p=>p.name===row.name&&(p.photoUrl||"")===(row.photoUrl||"")&&(p.nationality||"")===(row.nationality||""));
         if(matches.length!==1)continue;
         if([1,3,5,7,9].every(mode=>matches[0].results?.some(r=>r.mode===mode&&r.flawless===true&&r.won===(mode===9?1:(mode+1)/2)&&r.lost===0)))trophies++;
