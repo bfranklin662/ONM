@@ -37,17 +37,15 @@
 
   const toggle = document.getElementById("botVoiceToggle");
   const panel = document.getElementById("botVoicePanel");
-  const speak = document.getElementById("botVoiceListen");
   const status = document.getElementById("botVoiceStatus");
   const meter = document.getElementById("botVoiceMeter");
   const Recognition = window.SpeechRecognition || window.webkitSpeechRecognition;
-  const hint = "Say a score, or say “correction 46” to change your last visit.";
-  let listening = null;
+  let listening = null, checkTimer, meterAudio, enabled = false, blocked = false;
 
   function releaseMeter(session) {
     cancelAnimationFrame(session.frame);
     session.stream?.getTracks().forEach(track => track.stop());
-    if (session.audio) session.audio.close().catch(() => {});
+    session.source?.disconnect();
     meter.style.setProperty("--voice-level", "0");
   }
 
@@ -57,15 +55,12 @@
     clearTimeout(session.timeout);
     session.recognition.abort();
     releaseMeter(session);
-    speak.textContent = "🎙 Speak score";
-    speak.setAttribute("aria-pressed", "false");
   }
 
   async function startMeter(session) {
-    if (!navigator.mediaDevices?.getUserMedia || !window.AudioContext) return;
+    if (!navigator.mediaDevices?.getUserMedia || !meterAudio) return;
     try {
-      const audio = session.audio = new window.AudioContext();
-      audio.resume().catch(() => {});
+      const audio = meterAudio;
       const stream = await navigator.mediaDevices.getUserMedia({ audio: true });
       if (session !== listening) {
         stream.getTracks().forEach(track => track.stop());
@@ -74,7 +69,8 @@
       session.stream = stream;
       const analyser = audio.createAnalyser();
       analyser.fftSize = 512;
-      audio.createMediaStreamSource(stream).connect(analyser);
+      session.source = audio.createMediaStreamSource(stream);
+      session.source.connect(analyser);
       const samples = new Uint8Array(analyser.fftSize);
       const draw = () => {
         analyser.getByteTimeDomainData(samples);
@@ -88,71 +84,105 @@
     }
   }
 
-  toggle.hidden = false;
-  toggle.addEventListener("click", () => {
-    const enabled = panel.hidden;
-    stop();
-    panel.hidden = !enabled;
-    document.body.classList.toggle("botVoiceActive", enabled);
-    toggle.textContent = enabled ? "Use keypad" : "Voice";
-    toggle.setAttribute("aria-pressed", String(enabled));
-    status.textContent = Recognition ? hint : "Speech recognition is unavailable in this browser. Switch back to the keypad.";
-    speak.disabled = !Recognition;
-    if (enabled && Recognition) speak.focus();
-  });
+  function queueCheck(delay = 200) {
+    clearTimeout(checkTimer);
+    if (enabled && !blocked && !document.hidden) checkTimer = setTimeout(checkTurn, delay);
+  }
 
-  speak.addEventListener("click", () => {
-    if (listening) {
-      stop();
-      status.textContent = hint;
-      return;
-    }
+  function checkTurn() {
+    if (!enabled || blocked || document.hidden) return;
     if (!scorer.voiceReady()) {
-      status.textContent = "Wait until it’s your turn and the score callout has finished.";
+      stop();
+      status.textContent = "Waiting for your turn…";
+      queueCheck();
       return;
     }
+    if (listening) {
+      queueCheck();
+      return;
+    }
+
     const recognition = new Recognition();
     const session = { recognition };
     listening = session;
     recognition.lang = "en-GB";
     recognition.interimResults = false;
+    recognition.onstart = () => {
+      if (session === listening) status.textContent = "Listening for your score…";
+    };
     recognition.onresult = event => {
       if (session !== listening) return;
       const entry = parseScore(event.results[event.resultIndex][0].transcript);
       stop(session);
-      status.textContent = !entry ? "I didn’t catch a score. Try again or use the keypad."
-        : scorer.voiceScore(entry.score, entry.correction) || (entry.correction ? `Correction: ${entry.score}` : `Heard ${entry.score}`);
+      const error = entry ? scorer.voiceScore(entry.score, entry.correction) : "Score unclear. Try again.";
+      status.textContent = error || (entry.correction ? `Correction: ${entry.score}` : `Heard ${entry.score}`);
+      queueCheck(error ? 1200 : 200);
     };
     recognition.onerror = event => {
       if (session !== listening) return;
       stop(session);
-      status.textContent = ["not-allowed", "service-not-allowed"].includes(event.error)
-        ? "Microphone access is unavailable. You can still use the keypad."
-        : "I couldn’t hear a score. Try again or use the keypad.";
+      if (event.error === "no-speech" || event.error === "aborted") {
+        queueCheck(300);
+        return;
+      }
+      blocked = true;
+      status.textContent = "Voice input is unavailable. Switch to the keypad, or toggle voice to retry.";
     };
     recognition.onend = () => {
       if (session !== listening) return;
       stop(session);
-      status.textContent = "No score heard. Tap to try again.";
+      queueCheck(300);
     };
+
     try {
       recognition.start();
-      speak.textContent = "Stop listening";
-      speak.setAttribute("aria-pressed", "true");
-      status.textContent = "Listening…";
-      session.timeout = setTimeout(() => {
-        stop(session);
-        status.textContent = "No score heard. Tap to try again.";
-      }, 8000);
+      status.textContent = "Starting microphone…";
       startMeter(session);
+      queueCheck();
     } catch {
       stop(session);
-      status.textContent = "Voice input couldn’t start. Try again or use the keypad.";
+      blocked = true;
+      status.textContent = "Voice input couldn’t start. Switch to the keypad, or toggle voice to retry.";
+    }
+  }
+
+  toggle.hidden = false;
+  toggle.closest(".scoreEntry").classList.add("botVoiceAvailable");
+  toggle.addEventListener("click", () => {
+    enabled = !enabled;
+    blocked = !Recognition;
+    panel.hidden = !enabled;
+    document.body.classList.toggle("botVoiceActive", enabled);
+    toggle.setAttribute("aria-label", enabled ? "Use keypad" : "Use voice scoring");
+    toggle.setAttribute("title", enabled ? "Use keypad" : "Use voice scoring");
+    toggle.setAttribute("aria-pressed", String(enabled));
+    clearTimeout(checkTimer);
+    if (!enabled) {
+      stop();
+      meterAudio?.suspend().catch(() => {});
+    } else if (blocked) status.textContent = "Speech recognition is unavailable in this browser. Use the keypad.";
+    else {
+      if (window.AudioContext) {
+        try {
+          meterAudio ||= new window.AudioContext();
+          meterAudio.resume().catch(() => {});
+        } catch { /* Speech recognition works without the visual meter. */ }
+      }
+      checkTurn();
     }
   });
 
   document.addEventListener("visibilitychange", () => {
     if (document.hidden) stop();
+    queueCheck();
   });
-  window.addEventListener("pagehide", () => stop());
+  window.addEventListener("pagehide", () => {
+    clearTimeout(checkTimer);
+    stop();
+    meterAudio?.suspend().catch(() => {});
+  });
+  window.addEventListener("pageshow", () => {
+    if (enabled) meterAudio?.resume().catch(() => {});
+    queueCheck();
+  });
 })();

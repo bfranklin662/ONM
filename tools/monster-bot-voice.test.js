@@ -12,3 +12,58 @@ test("voice input accepts spoken darts totals and correction commands", () => {
     assert.equal(parseScore(speech), null);
   }
 });
+
+test("voice scoring listens on entry and reopens only after the bot and callouts finish", () => {
+  const vm = require("node:vm");
+  const fs = require("node:fs");
+  const elements = new Map();
+  const sessions = [];
+  const timers = new Map();
+  const visits = [];
+  let ready = true, nextId = 0;
+  const classList = { add() {}, toggle() {} };
+  const element = id => {
+    if (!elements.has(id)) elements.set(id, {
+      hidden: true, style: { setProperty() {} }, setAttribute() {}, closest: () => ({ classList }),
+      addEventListener(_event, handler) { this.click = handler; }
+    });
+    return elements.get(id);
+  };
+  const window = {
+    addEventListener() {},
+    SpeechRecognition: class {
+      start() { sessions.push(this); this.onstart(); }
+      abort() { this.aborted = true; }
+    },
+    ONMMonsterScorer: {
+      voiceReady: () => ready,
+      voiceScore(score, correction) { visits.push([score, correction]); ready = false; }
+    }
+  };
+  vm.runInNewContext(fs.readFileSync(require.resolve("../scripts/monster-bot-voice"), "utf8"), {
+    window, navigator: {}, document: { body: { classList }, getElementById: element, addEventListener() {} },
+    cancelAnimationFrame() {},
+    setTimeout(fn) { timers.set(++nextId, fn); return nextId; },
+    clearTimeout(id) { timers.delete(id); }
+  });
+  const next = () => {
+    const [id, fn] = timers.entries().next().value;
+    timers.delete(id);
+    fn();
+  };
+
+  element("botVoiceToggle").click();
+  assert.equal(sessions.length, 1);
+  sessions[0].onresult({ resultIndex: 0, results: [[{ transcript: "45" }]] });
+  assert.deepEqual(visits, [[45, false]]);
+  assert.equal(sessions[0].aborted, true);
+  next();
+  assert.equal(sessions.length, 1);
+
+  ready = true;
+  next();
+  assert.equal(sessions.length, 2);
+  element("botVoiceToggle").click();
+  assert.equal(sessions[1].aborted, true);
+  assert.equal(timers.size, 0);
+});
