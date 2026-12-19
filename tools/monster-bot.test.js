@@ -833,7 +833,7 @@ test("Tier Three appears after one Tier Two trophy and opens with Lloyd", async 
   assert.match(locked.element("botLevels").innerHTML,/Earn 3 Tier 2 mastery trophies/);
   const unlocked = await gameHarness(new Map(), { uid:"member", seedWins:wins, seedScores:scores, initialSearch:"?tier=3" });
   assert.equal(unlocked.element("ladderTierThree")["aria-selected"], "true");
-  assert.match(unlocked.element("botLevels").innerHTML,/lloyd-bot.jpg/);
+  assert.match(unlocked.element("botLevels").innerHTML,/lloyd-bot.png/);
   assert.match(unlocked.element("botLevels").innerHTML,/40–45 average/);
   assert.deepEqual([1,2,3].map(tier=>E.LADDER_LEVELS.filter(bot=>E.tierOf(bot.level)===tier).length),[8,8,8]);
   assert.deepEqual(E.TIER3_LEVELS.map(bot=>bot.average),[40,42.5,45,47.5,50,52.5,55,57.5]);
