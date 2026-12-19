@@ -21,9 +21,13 @@
   spokenScores.set("ton", 100);
 
   function parseScore(transcript) {
-    const text = transcript.toLowerCase().replace(/[.,!?]/g, " ").replace(/-/g, " ").trim().replace(/\s+/g, " ");
-    const correction = /^correction(?: |$)/.test(text);
-    const entry = text.replace(/^correction\s*/, "");
+    const text = transcript.toLowerCase().replace(/[.,!?:;]/g, " ").replace(/-/g, " ").trim().replace(/\s+/g, " ");
+    const prefix = /^(?:correction|correct)(?: to)?(?: |$)/;
+    const correction = prefix.test(text);
+    const entry = text.replace(prefix, "");
+    if (correction && !entry) return { awaitingScore: true, correction };
+    if (entry === "game shot") return { gameShot: true, correction };
+    if (entry === "no score" || entry === "bust") return { score: 0, correction };
     const score = /^\d{1,3}$/.test(entry) ? Number(entry) : spokenScores.get(entry);
     return Number.isInteger(score) && score >= 0 && score <= 180 ? { score, correction } : null;
   }
@@ -44,6 +48,12 @@
   const lastScore = document.getElementById("botVoiceLastScore");
   const edit = document.getElementById("botVoiceEdit");
   const Recognition = window.SpeechRecognition || window.webkitSpeechRecognition;
+  const language = "en-GB";
+  let preferLocal = false, correctionPending = false;
+  if (typeof Recognition?.available === "function") {
+    Promise.resolve().then(() => Recognition.available({ langs: [language], processLocally: true, quality: "command" }))
+      .then(result => { preferLocal = result === "available"; }).catch(() => {});
+  }
   let listening = null, checkTimer, meterAudio, enabled = false, blocked = false, startupRetries = 0;
 
   function releaseMeter(session) {
@@ -142,10 +152,11 @@
     const recognition = new Recognition();
     const session = { recognition };
     listening = session;
-    recognition.lang = "en-GB";
+    recognition.lang = language;
+    if (preferLocal && "processLocally" in recognition) recognition.processLocally = true;
     recognition.interimResults = true;
     recognition.onstart = () => {
-      if (session === listening) status.textContent = "Listening for your score…";
+      if (session === listening) status.textContent = correctionPending ? "Correction. Say the replacement score." : "Listening for your score…";
     };
     recognition.onaudiostart = () => {
       if (session !== listening) return;
@@ -168,19 +179,34 @@
       if (session !== listening) return;
       const result = event.results[event.resultIndex];
       const entry = parseScore(result[0].transcript);
+      const correction = correctionPending || Boolean(entry?.correction);
+      const score = entry?.gameShot ? scorer.voiceVisit(correction).remaining : entry?.score;
       if (!result.isFinal) {
-        if (entry) spoken.value = String(entry.score);
+        if (Number.isInteger(score)) spoken.value = String(score);
         return;
       }
       stop(session);
-      const error = entry ? scorer.voiceScore(entry.score, entry.correction) : "Score unclear. Try again.";
-      status.textContent = error || (entry.correction ? `Correction: ${entry.score}` : `Heard ${entry.score}`);
-      spoken.value = entry && !error ? String(entry.score) : String(scorer.voiceVisit().score ?? "");
+      if (entry?.awaitingScore) {
+        correctionPending = true;
+        status.textContent = "Correction. Say the replacement score.";
+        queueCheck(0);
+        return;
+      }
+      const error = entry ? scorer.voiceScore(score, correction, Boolean(entry.gameShot)) : "Score unclear. Try again.";
+      if (entry) correctionPending = false;
+      status.textContent = error || (correction ? `Correction: ${score}` : `Heard ${score}`);
+      spoken.value = entry && !error ? String(score) : String(scorer.voiceVisit().score ?? "");
       updateLastVisit();
-      queueCheck(error ? 1200 : 200);
+      queueCheck(error ? 850 : 100);
     };
     recognition.onerror = event => {
       if (session !== listening) return;
+      if (recognition.processLocally && ["language-not-supported", "service-not-allowed"].includes(event.error)) {
+        preferLocal = false;
+        stop(session);
+        queueCheck(0);
+        return;
+      }
       if (event.error === "audio-capture" || event.error === "network") {
         retryStartup(session);
         return;
@@ -220,6 +246,7 @@
   });
   toggle.addEventListener("click", () => {
     enabled = !enabled;
+    correctionPending = false;
     blocked = !Recognition;
     startupRetries = 0;
     panel.hidden = !enabled;

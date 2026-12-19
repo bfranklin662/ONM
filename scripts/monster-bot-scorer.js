@@ -207,24 +207,34 @@
     if(casual){const options=getDoubleOptionsForMissedVisit(previousScore,score);if(options?.length>1){openCheckoutPrompt({...visit,monsterBot:true,title:"Darts at double",doubleOptions:options,checkoutOptions:null,bullOutOptions:null});return;}}
     humanVisit(visit);
   }
-  function voiceVisit() {
-    return { score: state.players[0].lastScore, editable: Boolean(undoFrame) && voiceReady() };
+  function voiceVisit(correction = false) {
+    return {
+      score: state.players[0].lastScore,
+      remaining: correction ? undoFrame?.players[0].score : state.players[0].score,
+      editable: Boolean(undoFrame) && voiceReady()
+    };
   }
   function voiceReady() {
     return active && state.currentPlayer === 0 && state.winnerIndex === null &&
       !pendingCheckoutPrompt && (!isDartCalloutBusy() ||
         (state.visitHistory.length === 0 && Date.now() - Number(state.matchStartedAt) >= 6000));
   }
-  function voiceScore(score, correction) {
+  function voiceScore(score, correction, gameShot = false) {
     if (!voiceReady()) return "Wait until it’s your turn and the score callout has finished.";
-    if (!E.possibleScore(score)) return "That isn't a possible darts score. Try again.";
     if (correction && !undoFrame) return "There’s no visit to correct in this leg.";
-    const previousScore = correction ? undoFrame.players[0].score : state.players[0].score;
+    const previousScore = voiceVisit(correction).remaining;
+    if (gameShot && (score !== previousScore || !E.checkoutPossible(score, 3) ||
+        (bullMode && !E.bullCheckoutPossible(score, 3)))) return "You’re not on a valid finish.";
+    if (!E.possibleScore(score)) return "That isn't a possible darts score. Try again.";
     const error = E.validateVisit(previousScore, score, 3);
     if (error && previousScore-score>=0 && previousScore-score!==1) return error;
     if (correction) {
       undo();
       playDartCallout("correction.m4a");
+    }
+    if (gameShot && casual) {
+      humanVisit({ playerIndex: 0, visitScore: score, previousScore, legWon: true, bust: false, dartsUsed: 3, doublesAttempted: 1 });
+      return "";
     }
     els.input.value = String(score);
     submit();
