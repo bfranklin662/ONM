@@ -26,7 +26,7 @@
     const correction = prefix.test(text);
     const entry = text.replace(prefix, "");
     if (correction && !entry) return { awaitingScore: true, correction };
-    if (entry === "game shot") return { gameShot: true, correction };
+    if (/^(?:game ?shots?|game (?:shop|shut)|check ?out)$/.test(entry)) return { gameShot: true, correction };
     if (/^(?:no scores?|bust(?:ed|s)?|bus|bussed)$/.test(entry)) return { score: 0, correction };
     const score = /^\d{1,3}$/.test(entry) ? Number(entry) : spokenScores.get(entry);
     return Number.isInteger(score) && score >= 0 && score <= 180 ? { score, correction } : null;
@@ -181,7 +181,7 @@
       const result = event.results[event.resultIndex];
       const entry = parseScore(result[0].transcript) ||
         (result.isFinal ? Array.from(result).slice(1).map(item => parseScore(item.transcript))
-          .find(command => command?.score === 0 && !command.correction) : null);
+          .find(command => command && !command.correction && (command.gameShot || command.score === 0)) : null);
       const correction = correctionPending || Boolean(entry?.correction);
       const score = entry?.gameShot ? scorer.voiceVisit(correction).remaining : entry?.score;
       if (!result.isFinal) {
