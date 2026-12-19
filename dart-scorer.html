@@ -9,7 +9,7 @@
   <link rel="stylesheet" href="styles/buttons.css">
   <link rel="stylesheet" href="styles/dart-scorer.css?v=20261204-tournament-match-controls" />
   <link rel="stylesheet" href="styles/versus.css?v=20261202-versus-history" />
-  <link rel="stylesheet" href="styles/monster-bot-scorer.css?v=20261219-voice-score" />
+  <link rel="stylesheet" href="styles/monster-bot-scorer.css?v=20261219-auto-voice" />
   <link rel="stylesheet" href="styles/monster-bot-splash.css?v=20261023-branded-splash" />
   <link rel="stylesheet" href="styles/profile.css?v=20261127-auth-spinner" />
   <link rel="stylesheet" href="styles/player-season-vote.css">
@@ -402,13 +402,16 @@
       <div class="scoreControlsWrap">
         <div class="scoreEntry">
           <input id="scoreInput" type="text" readonly placeholder="Enter a score" autocomplete="off">
-          <button id="botVoiceToggle" class="btn botVoiceToggle" type="button" aria-pressed="false" hidden>Voice</button>
           <button id="checkoutPhotoBtn" type="button" class="checkoutPhotoBtn hidden" title="Add checkout photo" aria-label="Add checkout photo">
             📷
           </button>
           <input id="checkoutPhotoInput" class="hidden" type="file" accept="image/*" capture="environment">
           <button id="submitScoreBtn" type="button" class="btn btnPrimary">
             Submit
+          </button>
+          <button id="botVoiceToggle" class="btn botVoiceToggle" type="button" aria-pressed="false" aria-label="Use voice scoring" title="Use voice scoring" hidden>
+            <svg class="botVoiceMic" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" aria-hidden="true"><rect x="9" y="3" width="6" height="12" rx="3"/><path d="M5 11v1a7 7 0 0 0 14 0v-1m-7 8v3m-3 0h6"/></svg>
+            <svg class="botVoiceKeypad" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" aria-hidden="true"><rect x="4" y="3" width="16" height="18" rx="3"/><path stroke-linecap="round" d="M8 8h1m6 0h1m-8 4h1m6 0h1m-8 4h1m6 0h1"/></svg>
           </button>
         </div>
 
@@ -430,8 +433,7 @@
           </div>
 
           <section id="botVoicePanel" class="botVoicePanel" aria-label="Voice scoring" hidden>
-            <button id="botVoiceListen" type="button" class="btn btnPrimary" aria-pressed="false">🎙 Speak score</button>
-            <div id="botVoiceMeter" class="botVoiceMeter" aria-hidden="true"><span></span></div>
+            <div id="botVoiceMeter" class="botVoiceMeter" aria-hidden="true"><span></span><span></span><span></span><span></span><span></span><span></span><span></span><span></span><span></span><span></span><span></span></div>
             <p id="botVoiceStatus" role="status"></p>
           </section>
 
@@ -857,7 +859,7 @@
 <script defer src="scripts/dart-scorer.js?v=20261204-tournament-match-controls"></script>
   <script defer src="scripts/monster-bot-launch.js?v=20261219-voice-score"></script>
   <script defer src="scripts/monster-bot-scorer.js?v=20261219-lloyd-art"></script>
-  <script defer src="scripts/monster-bot-voice.js?v=20261219-voice-score"></script>
+  <script defer src="scripts/monster-bot-voice.js?v=20261219-auto-voice"></script>
   <script>
     function toggleSidebar() {
       const sidebar = document.getElementById("sidebar");
