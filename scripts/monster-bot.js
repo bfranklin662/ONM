@@ -100,11 +100,17 @@
   let playerProfile = {};
   function renderPlayerSummary() {
     const mode = window.location.hash;
+    const onLeaderboard = mode === "#leaderboard";
+    const onLadder = !onLeaderboard && mode !== "#casual";
     $("botPageTitle").textContent = mode === "#casual" ? "Casual Bot Game"
-      : mode === "#leaderboard" ? "Leaderboard · Ladder" : `Monster Bot Ladder · Tier ${selectedTier}`;
+      : onLeaderboard ? "Leaderboard · Ladder" : "Monster Bot Ladder";
+    $("botPageTitle").classList.toggle("srOnly", onLadder);
     $("ladderPlayerIdentity").hidden = !ready || !user;
-    $("playerSummaryProgress").hidden = mode === "#casual";
-    $("ladderTierProgress").hidden = !ready || !user || mode === "#casual" || mode === "#leaderboard";
+    $("playerSummaryProgress").hidden = !ready || !user || mode === "#casual";
+    $("playerSummaryTier").hidden = !onLadder;
+    $("playerSummaryTier").textContent = `· Tier ${selectedTier}`;
+    $("playerSummaryCompletion").hidden = !onLadder;
+    $("ladderTierProgress").hidden = !ready || !user || !onLadder;
     if (!ready || !user) return;
     const firstName = playerProfile.firstName || user.displayName?.split(" ")[0] || "Player";
     $("playerSummaryName").textContent = firstName;
@@ -114,15 +120,16 @@
       return E.isLadderLevel(id)&&E.tierOf(id)===selectedTier;
     }));
     $("playerSummaryPhoto").src = leaderboardPhoto({photoUrl:playerProfile.photoUrl,name:playerProfile.linkedPlayerName || firstName});
-    $("playerSummaryBeaten").textContent = `✓ Wins ${tierProgress.size}`;
-    $("playerSummaryFlawless").textContent = `★ Flawless ${E.goldStars(tierProgress,bestScores)}`;
-    $("playerSummaryTrophies").innerHTML = `${trophyIcon}<span>Trophy ${E.trophies(progress,bestScores,selectedTier)}</span>`;
+    const summaryProgress = onLeaderboard ? progress : tierProgress;
+    $("playerSummaryBeaten").textContent = `✓ Wins ${summaryProgress.size}`;
+    $("playerSummaryFlawless").textContent = `★ Flawless ${E.goldStars(summaryProgress,bestScores)}`;
+    $("playerSummaryTrophies").innerHTML = `${trophyIcon}<span>Trophy ${E.trophies(progress,bestScores,onLeaderboard ? 0 : selectedTier)}</span>`;
     $("playerSummaryPercent").textContent = `${Math.round(tierProgress.size/tierCapacity*100)}% complete`;
     $("playerSummaryBar").max=tierCapacity;
     $("playerSummaryBar").value = tierProgress.size;
     $("ladderBotStrips").innerHTML = ladderBots.filter(bot => E.tierOf(bot.level) === selectedTier).map(bot => {
       const unlocked = E.isUnlocked(bot.level, progress, bestScores, survivalBest());
-      const label = `Level ${E.localLevel(bot.level)}${unlocked ? ` · ${bot.name}` : ""}`;
+      const label = `Level ${E.localLevel(bot.level)}${unlocked ? ` · ${bot.name}` : " · Locked"}`;
       const segments = E.MODES.map(mode => {
         const state = !unlocked ? "locked" : isFlawless(bot.level, mode) ? "flawless"
           : progress.has(`${bot.level}-${mode}`) ? "beaten"
@@ -130,7 +137,8 @@
         const result = `${E.modeLabel(mode)} · ${state}`;
         return `<span class="ladderFormatSegment ${state}" title="${escape(result)}"><span class="srOnly">${escape(result)}</span></span>`;
       }).join("");
-      return `<li title="${escape(label)}"><span class="srOnly">${escape(label)}</span>${segments}</li>`;
+      const lock = unlocked ? "" : '<svg class="ladderStripLock" viewBox="0 0 16 16" aria-hidden="true"><rect x="3.5" y="7" width="9" height="7" rx="1.5"/><path d="M5.5 7V5a2.5 2.5 0 0 1 5 0v2"/></svg>';
+      return `<li title="${escape(label)}"><span class="srOnly">${escape(label)}</span>${segments}${lock}</li>`;
     }).join("");
   }
   const botName = level => allBots[level - 1].name;

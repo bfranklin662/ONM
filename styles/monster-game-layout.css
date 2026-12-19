@@ -90,10 +90,10 @@ html.monsterGameDocument body.monsterLadderPage:has(#ladderTierProgress:not([hid
 .monsterLadderPage .challengeBar:not(:has(#saveStatus:not([hidden]), #retryAccount:not([hidden]))) { margin: 0; }
 .monsterLadderPage #ladderTestControls { padding-top: 4px; margin-top: 3px; }
 .monsterLadderPage #ladderTestControls h3, .monsterLadderPage #ladderTestControls p { margin: 3px 0; }
-.monsterLadderPage #playerSummary:has(#ladderTierProgress:not([hidden])) { display: grid; grid-template-columns: minmax(0, 1fr); align-items: start; }
+
 .monsterLadderPage #ladderPlayerIdentity { display: flex; align-items: center; gap: 8px; }
 .monsterLadderPage #ladderPlayerIdentity img { border-radius: 50%; object-fit: cover; flex: none; }
-.monsterLadderPage #playerSummary .playerSummaryDetails { display: flex; align-items: center; flex-wrap: wrap; gap: 2px 12px; }
+
 .monsterLadderPage #playerSummary .playerSummaryTotals { margin: 0; }
 .monsterLadderPage:has(#ladderTierProgress:not([hidden])) :is(#challengeSetup, #ladderPanel) {
   display: flex;
@@ -125,5 +125,18 @@ html.monsterGameDocument body.monsterLadderPage:has(#ladderTierProgress:not([hid
   box-shadow: none;
   padding: 4px;
 }
-.monsterLadderPage #playerSummaryProgress { flex: 1 1 230px; }
+
 .monsterLadderPage .playerSummaryCompletion { margin-top: 3px; }
+
+.monsterLadderPage #playerSummary { display: grid; grid-template-columns: minmax(0, 1fr); gap: 6px; }
+.monsterLadderPage #playerSummary .gameModeSummaryHeading { display: flex; align-items: center; gap: 8px; }
+.monsterLadderPage #ladderPlayerIdentity { margin-left: auto; min-width: 0; }
+.monsterLadderPage #playerSummaryPhoto { width: 34px; height: 34px; }
+.monsterLadderPage #playerSummaryName { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.monsterLadderPage #playerSummaryTier { white-space: nowrap; color: var(--game-card-muted); font-size: .85em; }
+.monsterLadderPage .gameHelpButton { flex: none; }
+.monsterLadderPage .gameModeSummaryHeading:not(:has(#ladderPlayerIdentity:not([hidden]))) .gameHelpButton { margin-left: auto; }
+.monsterLadderPage #playerSummary .playerSummaryTotals { display: grid; grid-template-columns: repeat(3, minmax(0,1fr)); gap: 4px; }
+.monsterLadderPage #playerSummary .playerSummaryTotals > span { justify-content: center; }
+.monsterLadderPage .ladderBotStrips li { position: relative; height: 12px; }
+.ladderStripLock { position: absolute; inset: 0; margin: auto; width: 11px; height: 11px; stroke: #d9e8df; stroke-width: 1.5; fill: #20372d; pointer-events: none; }
