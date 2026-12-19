@@ -6,9 +6,12 @@ test("voice input accepts spoken darts totals and correction commands", () => {
   for (const [speech, score, correction] of [
     ["45", 45, false], ["forty-five", 45, false], ["Correction, forty six.", 46, true],
     ["correction 46", 46, true], ["one hundred and eighty", 180, false],
-    ["one hundred forty", 140, false], ["nought", 0, false]
+    ["one hundred forty", 140, false], ["nought", 0, false],
+    ["No score.", 0, false], ["Bust", 0, false], ["Correction: fifty-seven", 57, true]
   ]) assert.deepEqual(parseScore(speech), { score, correction });
-  for (const speech of ["correction", "say 45", "45 or 46", "181", "one hundred and ninety"]) {
+  assert.deepEqual(parseScore("Correction"), { awaitingScore: true, correction: true });
+  assert.deepEqual(parseScore("Game shot"), { gameShot: true, correction: false });
+  for (const speech of ["say 45", "45 or 46", "181", "one hundred and ninety"]) {
     assert.equal(parseScore(speech), null);
   }
 });
@@ -78,7 +81,14 @@ test("voice scoring listens on entry and reopens only after the bot and callouts
   ready = true;
   next();
   assert.equal(sessions.length, 3);
+  const command = transcript => ({ resultIndex: 0, results: [Object.assign([{ transcript }], { isFinal: true })] });
+  sessions[2].onresult(command("Correction"));
+  next();
+  sessions[3].onresult(command("fifty-seven"));
+  assert.deepEqual(visits, [[45, false], [57, true]]);
+  ready = true;
+  next();
   element("botVoiceToggle").click();
-  assert.equal(sessions[2].aborted, true);
+  assert.equal(sessions[4].aborted, true);
   assert.equal(timers.size, 0);
 });

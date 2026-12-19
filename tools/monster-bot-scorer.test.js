@@ -538,3 +538,12 @@ test("voice scores and corrections reuse the scorer and undo the corresponding b
   assert.equal(g.state.players[0].lastScore, 46);
   assert.ok(g.ctx.callouts.some(({ file }) => file === "correction.m4a"));
 });
+
+test("game shot checks out the remaining score only when a finish is possible", async () => {
+  const g = await harness();
+  assert.match(g.api.voiceScore(g.api.voiceVisit().remaining, false, true), /valid finish/);
+  assert.equal(g.state.players[0].score, 501);
+  g.state.players[0].score = 40;
+  assert.equal(g.api.voiceScore(g.api.voiceVisit().remaining, false, true), "");
+  assert.equal(g.state.winnerIndex, 0);
+});
