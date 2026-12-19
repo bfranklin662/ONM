@@ -10,7 +10,9 @@ test("voice input accepts spoken darts totals and correction commands", () => {
     ["No score.", 0, false], ["Bust", 0, false], ["No scores", 0, false], ["Bussed", 0, false], ["Correction: fifty-seven", 57, true]
   ]) assert.deepEqual(parseScore(speech), { score, correction });
   assert.deepEqual(parseScore("Correction"), { awaitingScore: true, correction: true });
-  assert.deepEqual(parseScore("Game shot"), { gameShot: true, correction: false });
+  for (const call of ["Game shot", "Game shots", "Game shop", "Game shut", "Checkout", "Check out"]) {
+    assert.deepEqual(parseScore(call), { gameShot: true, correction: false });
+  }
   for (const speech of ["say 45", "45 or 46", "181", "one hundred and ninety"]) {
     assert.equal(parseScore(speech), null);
   }
@@ -41,8 +43,8 @@ test("voice scoring listens on entry and reopens only after the bot and callouts
     },
     ONMMonsterScorer: {
       voiceReady: () => ready,
-      voiceVisit: () => ({ score: visits.at(-1)?.[0], editable: ready && visits.length > 0 }),
-      voiceScore(score, correction) { visits.push([score, correction]); ready = false; }
+      voiceVisit: () => ({ score: visits.at(-1)?.[0], remaining: 40, editable: ready && visits.length > 0 }),
+      voiceScore(score, correction, gameShot) { visits.push(gameShot ? [score, correction, gameShot] : [score, correction]); ready = false; }
     }
   };
   vm.runInNewContext(fs.readFileSync(require.resolve("../scripts/monster-bot-voice"), "utf8"), {
@@ -88,7 +90,11 @@ test("voice scoring listens on entry and reopens only after the bot and callouts
   assert.deepEqual(visits, [[45, false], [57, true]]);
   ready = true;
   next();
+  sessions[4].onresult({ resultIndex: 0, results: [Object.assign([{ transcript: "game show" }, { transcript: "game shot" }], { isFinal: true })] });
+  assert.deepEqual(visits.at(-1), [40, false, true]);
+  ready = true;
+  next();
   element("botVoiceToggle").click();
-  assert.equal(sessions[4].aborted, true);
+  assert.equal(sessions[5].aborted, true);
   assert.equal(timers.size, 0);
 });
