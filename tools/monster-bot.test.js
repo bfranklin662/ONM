@@ -80,7 +80,7 @@ test("player summary switches between separate Tier 1 and Tier 2 progress",async
   const wins=[1,2,3,4,5,11].flatMap(level=>E.MODES.map(mode=>`${level}-${mode}`)),scores=Object.fromEntries(wins.map(key=>[key,{won:E.legsNeeded(Number(key.split("-")[1])),lost:0}]));
   const g=await gameHarness(new Map(),{uid:"member",seedWins:wins,seedScores:scores});
   assert.equal(g.element("playerSummaryBeaten").textContent,"✓ Wins 25");assert.match(g.element("playerSummaryTrophies").innerHTML,/Trophy 5</);assert.equal(g.element("playerSummaryPercent").textContent,"63% complete");
-  g.click("ladderTierTwo");assert.equal(g.element("playerSummaryBeaten").textContent,"✓ Wins 5");assert.equal(g.element("playerSummaryFlawless").textContent,"★ Flawless 5");assert.match(g.element("playerSummaryTrophies").innerHTML,/Trophy 1</);assert.equal(g.element("playerSummaryPercent").textContent,"13% complete");assert.equal(g.element("botPageTitle").textContent,"Monster Bot Ladder · Tier 2");
+  g.click("ladderTierTwo");assert.equal(g.element("playerSummaryBeaten").textContent,"✓ Wins 5");assert.equal(g.element("playerSummaryFlawless").textContent,"★ Flawless 5");assert.match(g.element("playerSummaryTrophies").innerHTML,/Trophy 1</);assert.equal(g.element("playerSummaryPercent").textContent,"13% complete");assert.equal(g.element("playerSummaryTier").textContent,"· Tier 2");
   g.click("ladderTierOne");assert.equal(g.element("playerSummaryBeaten").textContent,"✓ Wins 25");
 });
 test("leaderboard shows trophy totals and raw challenge counts without a fixed denominator",async()=>{
@@ -92,7 +92,7 @@ test("switching tabs updates the URL so reload restores the last viewed tab",asy
   assert.equal(g.element("botPageTitle").textContent,"Leaderboard · Ladder");
   g.click("ladderTab");assert.equal(g.location.hash,"#game");
   const reloaded=await gameHarness(new Map(),{uid:"member",initialHash:g.location.hash});
-  assert.equal(reloaded.element("botPageTitle").textContent,"Monster Bot Ladder · Tier 1");
+  assert.equal(reloaded.element("botPageTitle").textContent,"Monster Bot Ladder");
   reloaded.click("leaderboardTab");assert.equal(reloaded.location.hash,"#leaderboard");
   const board=await gameHarness(new Map(),{uid:"member",initialHash:reloaded.location.hash});
   assert.equal(board.element("botPageTitle").textContent,"Leaderboard · Ladder");
@@ -457,7 +457,7 @@ test("unlocking the next bot reveals exactly one more locked preview", async () 
   assert.equal(g.element("leaderboardPanel").hidden,false);
   assert.equal(g.element("leaderboardTab")["aria-selected"],"true");
   g.click("ladderTab");assert.equal(g.element("ladderPanel").hidden,false);
-  assert.equal(g.element("botPageTitle").textContent,"Monster Bot Ladder · Tier 1");
+  assert.equal(g.element("botPageTitle").textContent,"Monster Bot Ladder");
 });
 
 test("available avatars appear in the ladder and scorer without leaking into other levels", async () => {
@@ -846,5 +846,18 @@ test("the tier summary shows eight strips with five individually coloured format
   const strips = g.element("ladderBotStrips").innerHTML;
   assert.equal((strips.match(/<li /g)||[]).length, 8);
   assert.equal((strips.match(/class="ladderFormatSegment /g)||[]).length, 40);
+  assert.equal((strips.match(/class="ladderStripLock"/g)||[]).length, 5);
   for (const state of ["locked","unlocked","beaten","flawless"]) assert.match(strips, new RegExp(`class="ladderFormatSegment ${state}"`));
+});
+
+test("the personal leaderboard summary combines all tiers", async () => {
+  const wins = [1, 11, 21].flatMap(id => E.MODES.map(mode => `${id}-${mode}`));
+  const scores = Object.fromEntries(wins.map(key => [key, {won:E.legsNeeded(Number(key.split("-")[1])), lost:0}]));
+  const g = await gameHarness(new Map(), {uid:"member", seedWins:wins, seedScores:scores});
+  g.click("leaderboardTab");
+  assert.equal(g.element("playerSummaryBeaten").textContent, "✓ Wins 15");
+  assert.equal(g.element("playerSummaryFlawless").textContent, "★ Flawless 15");
+  assert.match(g.element("playerSummaryTrophies").innerHTML, /Trophy 3</);
+  g.click("ladderTab");
+  assert.equal(g.element("playerSummaryBeaten").textContent, "✓ Wins 5");
 });
