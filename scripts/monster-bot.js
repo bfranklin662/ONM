@@ -107,8 +107,7 @@
     $("botPageTitle").classList.toggle("srOnly", onLadder);
     $("ladderPlayerIdentity").hidden = !ready || !user;
     $("playerSummaryProgress").hidden = !ready || !user || mode === "#casual";
-    $("playerSummaryTier").hidden = !onLadder;
-    $("playerSummaryTier").textContent = `· Tier ${selectedTier}`;
+    $("ladderTierTabs").hidden = !onLadder || !tierVisible(2);
     $("playerSummaryCompletion").hidden = !onLadder;
     $("ladderTierProgress").hidden = !ready || !user || !onLadder;
     if (!ready || !user) return;
@@ -270,7 +269,6 @@
     renderCasual();
     $("ladderTestControls").hidden = !ready || !testMode;
     $("undoLadderTestResult").disabled = !lastTestResult;
-    $("ladderTierTabs").hidden=!tierVisible(2);
     if(ready&&!tierVisible(selectedTier)) selectedTier=1;
     renderPlayerSummary();
     tierTabs.forEach((id,index)=>{
