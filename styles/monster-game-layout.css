@@ -73,7 +73,6 @@ html.monsterGameDocument body.monsterLadderPage:has(#ladderTierProgress:not([hid
 .monsterLadderPage:has(#ladderTierProgress:not([hidden])) .modeNavigation { margin-bottom: 0; }
 .monsterLadderPage #playerSummary { margin-bottom: 0; }
 .monsterLadderPage #playerSummary:has(#ladderTierProgress:not([hidden])) { gap: 6px; padding-block: 7px; }
-.monsterLadderPage #playerSummary:has(#ladderTierProgress:not([hidden])) .gameModeIdentity img { width: 34px; height: 34px; }
 .monsterLadderPage #ladderTierProgress { width: 100%; display: grid; gap: 5px; }
 .monsterLadderPage .ladderTierTabs { margin: 0; width: 100%; }
 .monsterLadderPage .ladderTierTabs button { flex: 1 1 0; padding-block: 3px; min-height: 24px; }
@@ -130,12 +129,10 @@ html.monsterGameDocument body.monsterLadderPage:has(#ladderTierProgress:not([hid
 
 .monsterLadderPage #playerSummary { display: grid; grid-template-columns: minmax(0, 1fr); gap: 6px; }
 .monsterLadderPage #playerSummary .gameModeSummaryHeading { display: flex; align-items: center; gap: 8px; }
-.monsterLadderPage #ladderPlayerIdentity { margin-left: auto; min-width: 0; }
-.monsterLadderPage #playerSummaryPhoto { width: 34px; height: 34px; }
+.monsterLadderPage #ladderPlayerIdentity { margin-left: 0; min-width: 0; }
+.monsterLadderPage #playerSummary #playerSummaryPhoto { width: 28px; height: 28px; }
 .monsterLadderPage #playerSummaryName { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-.monsterLadderPage #playerSummaryTier { white-space: nowrap; color: var(--game-card-muted); font-size: .85em; }
-.monsterLadderPage .gameHelpButton { flex: none; }
-.monsterLadderPage .gameModeSummaryHeading:not(:has(#ladderPlayerIdentity:not([hidden]))) .gameHelpButton { margin-left: auto; }
+.monsterLadderPage #playerSummary .gameHelpButton { flex: none; margin-left: auto; }
 .monsterLadderPage #playerSummary .playerSummaryTotals { display: grid; grid-template-columns: repeat(3, minmax(0,1fr)); gap: 4px; }
 .monsterLadderPage #playerSummary .playerSummaryTotals > span { justify-content: center; }
 .monsterLadderPage .ladderBotStrips li { position: relative; height: 12px; }
