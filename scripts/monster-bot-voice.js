@@ -32,8 +32,15 @@
     return Number.isInteger(score) && score >= 0 && score <= 180 ? { score, correction } : null;
   }
 
+  function canFinishEarly(entry, { candidateAt, lastLoudAt }, now) {
+    if (!entry || entry.awaitingScore || lastLoudAt === undefined) return false;
+    // A single digit or round number may still be the start of a longer score.
+    const canContinue = !entry.gameShot && entry.score > 0 && (entry.score < 10 || entry.score % 10 === 0);
+    return now - Math.max(candidateAt, lastLoudAt) >= (canContinue ? 480 : 300);
+  }
+
   if (typeof module === "object" && module.exports) {
-    module.exports = { parseScore };
+    module.exports = { parseScore, canFinishEarly };
     return;
   }
   const scorer = window.ONMMonsterScorer;
@@ -72,6 +79,12 @@
     releaseMeter(session);
   }
 
+  function requestFinal(session) {
+    if (session !== listening || session.finalRequested) return;
+    session.finalRequested = true;
+    try { session.recognition.stop(); } catch { /* Recognition may already be finishing. */ }
+  }
+
   async function startMeter(session) {
     if (!navigator.mediaDevices?.getUserMedia || !meterAudio) return;
     try {
@@ -89,6 +102,11 @@
       const samples = new Uint8Array(analyser.fftSize);
       const draw = () => {
         analyser.getByteTimeDomainData(samples);
+        const now = Date.now();
+        const energy = samples.reduce((sum, value) => sum + ((value - 128) / 128) ** 2, 0) / samples.length;
+        if (energy >= .018 ** 2) session.lastLoudAt = now;
+        else if (canFinishEarly(session.candidate, session, now)) requestFinal(session);
+        if (session !== listening) return;
         const barCount = 51;
         const peaks = Array.from({ length: barCount }, (_, i) => {
           const start = Math.floor(i * samples.length / barCount);
@@ -171,11 +189,7 @@
     recognition.onsoundend = () => {
       if (session === listening) meter.classList.remove("speechDetected");
     };
-    recognition.onspeechend = () => {
-      if (session !== listening) return;
-      // Ask for a final result at the end of speech instead of waiting for the service to close the session.
-      try { recognition.stop(); } catch { /* The service may already be finishing. */ }
-    };
+    recognition.onspeechend = () => requestFinal(session);
     recognition.onresult = event => {
       if (session !== listening) return;
       const result = event.results[event.resultIndex];
@@ -185,6 +199,12 @@
       const correction = correctionPending || Boolean(entry?.correction);
       const score = entry?.gameShot ? scorer.voiceVisit(correction).remaining : entry?.score;
       if (!result.isFinal) {
+        const transcript = result[0].transcript.trim();
+        if (session.transcript !== transcript) {
+          session.transcript = transcript;
+          session.candidate = entry;
+          session.candidateAt = Date.now();
+        }
         if (Number.isInteger(score)) spoken.value = String(score);
         return;
       }
