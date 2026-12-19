@@ -2,6 +2,7 @@
   "use strict";
   const E = window.MonsterBotEngine, $ = id => document.getElementById(id);
   const trophyIcon='<svg class="platinumTrophy" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M8 3h8v5a4 4 0 0 1-8 0V3Zm0 2H4v2a4 4 0 0 0 4 4m8-6h4v2a4 4 0 0 1-4 4m-4 1v5m-4 4h8m-7 0v-4h6v4"/></svg>';
+  const lockIcon='<svg viewBox="0 0 16 16" aria-hidden="true"><rect x="3.5" y="7" width="9" height="7" rx="1.5"/><path d="M5.5 7V5a2.5 2.5 0 0 1 5 0v2"/></svg>';
   let match = null, undo = null, timer = null, user = null, progress = new Set(), storageKey = "", busy = false, ready = false;
   const allBots=E.ALL_LEVELS;
   const ladderBots=E.LADDER_LEVELS;
@@ -136,8 +137,10 @@
         const result = `${E.modeLabel(mode)} · ${state}`;
         return `<span class="ladderFormatSegment ${state}" title="${escape(result)}"><span class="srOnly">${escape(result)}</span></span>`;
       }).join("");
-      const lock = unlocked ? "" : '<svg class="ladderStripLock" viewBox="0 0 16 16" aria-hidden="true"><rect x="3.5" y="7" width="9" height="7" rx="1.5"/><path d="M5.5 7V5a2.5 2.5 0 0 1 5 0v2"/></svg>';
-      return `<li title="${escape(label)}"><span class="srOnly">${escape(label)}</span>${segments}${lock}</li>`;
+      const trophy = unlocked && E.MODES.every(mode => isFlawless(bot.level, mode));
+      const award = !unlocked ? `<span class="ladderStripLock">${lockIcon}</span>`
+        : trophy ? `<span class="ladderStripTrophy" role="img" aria-label="Mastery trophy">${trophyIcon}</span>` : "";
+      return `<li title="${escape(label)}"><span class="srOnly">${escape(label)}</span>${segments}${award}</li>`;
     }).join("");
   }
   const botName = level => allBots[level - 1].name;
@@ -298,7 +301,7 @@
       const beaten = wins.length === E.MODES.length;
       const gold = flawless === E.MODES.length;
       const unlocked = E.isUnlocked(p.level, progress, bestScores,survivalBest());
-      if (!unlocked) return `<article class="botLevel locked mysteryBot" id="bot-level-${p.level}" aria-labelledby="bot-title-${p.level}"><div class="mysteryPreview" aria-hidden="true"><img src="${botAvatar(p.level)}" alt=""><div>?????<br>Monster Bot</div></div><div class="mysteryLock"><span aria-hidden="true">🔒</span><h3 id="bot-title-${p.level}">Level ${E.localLevel(p.level)} · ${tierEntryLevels.includes(p.level)?p.name:"Mystery Bot"}</h3><p>${tierEntryLevels.includes(p.level)?`${p.average}–${p.average+5} average · Earn three trophies and 20 gold stars to enter.`:"Unlock this level to reveal your opponent."}</p></div>${requirements(p.level)}</article>`;
+      if (!unlocked) return `<article class="botLevel locked mysteryBot" id="bot-level-${p.level}" aria-labelledby="bot-title-${p.level}"><div class="mysteryPreview" aria-hidden="true"><img src="${botAvatar(p.level)}" alt=""><span>?</span></div><div class="mysteryLock"><h3 id="bot-title-${p.level}">Level ${E.localLevel(p.level)} · ${tierEntryLevels.includes(p.level)?p.name:"Mystery Bot"} <span class="mysteryTitleLock">${lockIcon}</span></h3><p>${tierEntryLevels.includes(p.level)?`${p.average}–${p.average+5} average · Earn three trophies and 20 gold stars to enter.`:"Unlock this level to reveal your opponent."}</p></div>${requirements(p.level)}</article>`;
       if (gold) complete++;
       const avatar = botAvatar(p.level) ? `<img class="botAvatar" src="${botAvatar(p.level)}" alt="${p.name} ${p.level>20?"avatar coming soon":"cartoon avatar"}">` : "";
       return `<article class="botLevel ${gold ? "complete flawlessComplete" : beaten ? "beatenComplete" : ""} ${unlocked ? "unlocked" : "locked"}" id="bot-level-${p.level}" aria-labelledby="bot-title-${p.level}">
