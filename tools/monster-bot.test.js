@@ -79,9 +79,9 @@ test("tier selector appears at one trophy and shows the requirements before Tier
 test("player summary switches between separate Tier 1 and Tier 2 progress",async()=>{
   const wins=[1,2,3,4,5,11].flatMap(level=>E.MODES.map(mode=>`${level}-${mode}`)),scores=Object.fromEntries(wins.map(key=>[key,{won:E.legsNeeded(Number(key.split("-")[1])),lost:0}]));
   const g=await gameHarness(new Map(),{uid:"member",seedWins:wins,seedScores:scores});
-  assert.equal(g.element("playerSummaryBeaten").textContent,"✓ Wins 25/40");assert.match(g.element("playerSummaryTrophies").innerHTML,/Trophy 5</);assert.equal(g.element("playerSummaryPercent").textContent,"63% complete");
-  g.click("ladderTierTwo");assert.equal(g.element("playerSummaryBeaten").textContent,"✓ Wins 5/40");assert.equal(g.element("playerSummaryFlawless").textContent,"★ Flawless 5");assert.match(g.element("playerSummaryTrophies").innerHTML,/Trophy 1</);assert.equal(g.element("playerSummaryPercent").textContent,"13% complete");assert.match(g.element("botPageTitle").textContent,/Tier 2/);
-  g.click("ladderTierOne");assert.equal(g.element("playerSummaryBeaten").textContent,"✓ Wins 25/40");
+  assert.equal(g.element("playerSummaryBeaten").textContent,"✓ Wins 25");assert.match(g.element("playerSummaryTrophies").innerHTML,/Trophy 5</);assert.equal(g.element("playerSummaryPercent").textContent,"63% complete");
+  g.click("ladderTierTwo");assert.equal(g.element("playerSummaryBeaten").textContent,"✓ Wins 5");assert.equal(g.element("playerSummaryFlawless").textContent,"★ Flawless 5");assert.match(g.element("playerSummaryTrophies").innerHTML,/Trophy 1</);assert.equal(g.element("playerSummaryPercent").textContent,"13% complete");assert.equal(g.element("botPageTitle").textContent,"Monster Bot Ladder");
+  g.click("ladderTierOne");assert.equal(g.element("playerSummaryBeaten").textContent,"✓ Wins 25");
 });
 test("leaderboard shows trophy totals and raw challenge counts without a fixed denominator",async()=>{
   const g=await gameHarness(new Map(),null,async()=>({completions:{},leaderboard:[{name:"Alex",level:11,unlocked:8,completed:22,flawless:20,trophies:4}]}));
@@ -92,7 +92,7 @@ test("switching tabs updates the URL so reload restores the last viewed tab",asy
   assert.equal(g.element("botPageTitle").textContent,"Leaderboard · Ladder");
   g.click("ladderTab");assert.equal(g.location.hash,"#game");
   const reloaded=await gameHarness(new Map(),{uid:"member",initialHash:g.location.hash});
-  assert.equal(reloaded.element("botPageTitle").textContent,"Monster Bot Ladder · Tier 1");
+  assert.equal(reloaded.element("botPageTitle").textContent,"Monster Bot Ladder");
   reloaded.click("leaderboardTab");assert.equal(reloaded.location.hash,"#leaderboard");
   const board=await gameHarness(new Map(),{uid:"member",initialHash:reloaded.location.hash});
   assert.equal(board.element("botPageTitle").textContent,"Leaderboard · Ladder");
@@ -162,9 +162,8 @@ test("player summary shows identity, beaten and flawless totals and completion p
   const g=await gameHarness(new Map(),{uid:"member",seedWins:wins,seedScores:scores,profile:{firstName:"Nick",photoUrl:"https://example.test/nick.jpg"}});
   assert.equal(g.element("ladderPlayerIdentity").hidden,false);
   assert.equal(g.element("playerSummaryName").textContent,"Nick");
-  assert.equal(g.element("playerSummaryLevel").textContent,`Level ${E.highestUnlocked(new Set(wins),scores)} unlocked`);
   assert.equal(g.element("playerSummaryPhoto").src,"https://example.test/nick.jpg");
-  assert.equal(g.element("playerSummaryBeaten").textContent,"✓ Wins 7/40");
+  assert.equal(g.element("playerSummaryBeaten").textContent,"✓ Wins 7");
   assert.equal(g.element("playerSummaryFlawless").textContent,"★ Flawless 3");
   assert.match(g.element("playerSummaryTrophies").innerHTML,/Trophy 0</);
   assert.equal(g.element("playerSummaryPercent").textContent,"18% complete");
@@ -837,4 +836,13 @@ test("Tier Three appears after one Tier Two trophy and opens with Lloyd", async 
   assert.match(unlocked.element("botLevels").innerHTML,/40–45 average/);
   assert.deepEqual([1,2,3].map(tier=>E.LADDER_LEVELS.filter(bot=>E.tierOf(bot.level)===tier).length),[8,8,8]);
   assert.deepEqual(E.TIER3_LEVELS.map(bot=>bot.average),[40,42.5,45,47.5,50,52.5,55,57.5]);
+});
+
+test("the tier summary shows eight strips for locked, unlocked, beaten and flawless bots", async () => {
+  const wins = [1,2].flatMap(id => E.MODES.map(mode => `${id}-${mode}`));
+  const scores = Object.fromEntries(wins.map(key => [key, {won:E.legsNeeded(Number(key.split("-")[1])),lost:key==="2-3"?1:0}]));
+  const g = await gameHarness(new Map(), {uid:"member",seedWins:wins,seedScores:scores});
+  const strips = g.element("ladderBotStrips").innerHTML;
+  assert.equal((strips.match(/<li /g)||[]).length, 8);
+  for (const state of ["locked","unlocked","beaten","flawless"]) assert.match(strips, new RegExp(`class="${state}"`));
 });

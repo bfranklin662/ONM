@@ -232,6 +232,10 @@
       undo();
       playDartCallout("correction.m4a");
     }
+    if (score === 0 && !bullMode) {
+      humanVisit({ playerIndex: 0, visitScore: 0, previousScore, legWon: false, bust: false, dartsUsed: 3, doublesAttempted: 0 });
+      return "";
+    }
     if (gameShot && casual) {
       humanVisit({ playerIndex: 0, visitScore: score, previousScore, legWon: true, bust: false, dartsUsed: 3, doublesAttempted: 1 });
       return "";
