@@ -1,12 +1,12 @@
 (function () {
   function botProgress(data) {
-    const wins = new Set((data.monsterBotWins || []).filter(key => /^(?:[1-9]|1\d|20)-(?:1|3|5|7|9)$/.test(key)));
+    const wins = new Set((data.monsterBotWins || []).filter(key => /^(?:[1-9]|1\d|2[0-8])-(?:1|3|5|7|9)$/.test(key)));
     const flawless = new Set([...wins].filter(key => {
       const mode = Number(key.split("-")[1]), score = data.monsterBotBestScores?.[key];
       return score?.won === (mode === 9 ? 1 : (mode + 1) / 2) && score.lost === 0;
     }));
     let trophies = 0;
-    for (let bot = 1; bot <= 20; bot++) if ([1,3,5,7,9].every(mode => flawless.has(`${bot}-${mode}`))) trophies++;
+    for (let bot = 1; bot <= 28; bot++) if ([1,3,5,7,9].every(mode => flawless.has(`${bot}-${mode}`))) trophies++;
     return { challenges: wins.size, flawless: flawless.size, trophies };
   }
   function communityProgress(rows, name) {

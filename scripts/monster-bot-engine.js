@@ -26,12 +26,24 @@
   Object.assign(TIER2_LEVELS[7],{average:72.5,targetAverage:75,firstNine:[77.5,82.5],paceCalibration:0});
   Object.assign(TIER2_LEVELS[8],{average:77.5,targetAverage:80,firstNine:[82.5,87.5],paceCalibration:0});
   Object.assign(TIER2_LEVELS[9],{average:82.5,targetAverage:85,firstNine:[87.5,92.5],paceCalibration:2});
-  const ALL_LEVELS=[...LEVELS,...TIER2_LEVELS];
-  const tierOf=level=>level>10?2:1;
+  // Keep existing IDs stable. The two retired opponents per tier still appear in Survival.
+  const BOTS_PER_TIER = 8;
+  const TIER3_LEVELS = Array.from({length: BOTS_PER_TIER}, (_, i) => ({
+    ...TIER2_LEVELS[i], level: 21+i, tier: 3, name: i === 0 ? "Lloyd Bot" : `Tier 3 Bot ${i+1}`,
+    average: 40+i*2.5, targetAverage: 42.5+i*2.5, firstNine: [45+i*2.5,50+i*2.5], paceCalibration: 0
+  }));
+  const ALL_LEVELS=[...LEVELS,...TIER2_LEVELS,...TIER3_LEVELS];
+  const LADDER_LEVELS=[...LEVELS.slice(0,BOTS_PER_TIER),...TIER2_LEVELS.slice(0,BOTS_PER_TIER),...TIER3_LEVELS];
+  const tierOf=level=>Math.ceil(level/10);
   const localLevel=level=>(level-1)%10+1;
+  const firstLevel=tier=>1+(tier-1)*10;
   function trophies(wins,scores={},tier=0){return ALL_LEVELS.filter(bot=>(!tier||tierOf(bot.level)===tier)&&MODES.every(mode=>{const key=`${bot.level}-${mode}`;return wins.has(key)&&validWinningScore(key,scores[key])&&scores[key].lost===0;})).length;}
   function tierStars(wins,scores,tier){return goldStars(new Set([...wins].filter(key=>tierOf(Number(key.split("-")[0]))===tier)),scores);}
-  function tier2EntryUnlocked(wins,scores={}){return trophies(wins,scores,1)>=3&&tierStars(wins,scores,1)>=20;}
+  function tierEntryUnlocked(tier,wins,scores={}){
+    return tier===1 || tier<=3 && tierEntryUnlocked(tier-1,wins,scores) &&
+      trophies(wins,scores,tier-1)>=3 && tierStars(wins,scores,tier-1)>=20;
+  }
+  const tier2EntryUnlocked=(wins,scores={})=>tierEntryUnlocked(2,wins,scores);
   const singles = Array.from({ length: 20 }, (_, i) => i + 1);
   const scores = [...new Set([0, ...singles, ...singles.map(n => n * 2), ...singles.map(n => n * 3), 25, 50])];
   const doubles = new Set([...singles.map(n => n * 2), 50]);
@@ -162,21 +174,18 @@
     return { average: legs * 501 * 3 / darts, firstNine: firstNine / legs / 3, checkout: legs / attempts * 100 };
   }
   function isUnlocked(level, wins, bestScores = {}, survivalBest=0) {
-    if(!Number.isInteger(level)||level<1||level>20)return false;
-    if(level>10){
-      if(!tier2EntryUnlocked(wins,bestScores,survivalBest))return false;
-      const localWins=new Set([...wins].filter(key=>Number(key.split("-")[0])>10).map(key=>{const [bot,mode]=key.split("-").map(Number);return`${bot-10}-${mode}`;}));
-      const localScores=Object.fromEntries(Object.entries(bestScores).filter(([key])=>Number(key.split("-")[0])>10).map(([key,score])=>{const [bot,mode]=key.split("-").map(Number);return[`${bot-10}-${mode}`,score];}));
-      return isUnlocked(level-10,localWins,localScores);
-    }
-    return level === 1 || MODES.filter(mode => wins.has(`${level - 1}-${mode}`)).length >= 2
-      && (level === 2 || STANDARD_MODES.every(mode => wins.has(`${level - 2}-${mode}`)))
-      && (level < 4 || MODES.every(mode => wins.has(`${level - 3}-${mode}`)))
-      && (level < 5 || MODES.every(mode => {
+    if (!ALL_LEVELS.some(bot=>bot.level===level)) return false;
+    const tier = tierOf(level), position = localLevel(level);
+    if (!tierEntryUnlocked(tier,wins,bestScores)) return false;
+    return position === 1 || MODES.filter(mode => wins.has(`${level - 1}-${mode}`)).length >= 2
+      && (position === 2 || STANDARD_MODES.every(mode => wins.has(`${level - 2}-${mode}`)))
+      && (position < 4 || MODES.every(mode => wins.has(`${level - 3}-${mode}`)))
+      && (position < 5 || MODES.every(mode => {
         const key = `${level - 4}-${mode}`, score = bestScores[key];
         return wins.has(key) && validWinningScore(key, score) && score.lost === 0;
-      })) && (level < 3 || tierStars(wins, bestScores,1) >= 5 + (level - 3) * 4);
+      })) && (position < 3 || tierStars(wins, bestScores,tier) >= 5 + (position - 3) * 4);
   }
+  const isLadderLevel=level=>LADDER_LEVELS.some(bot=>bot.level===level);
   function goldStars(wins, scores = {}) {
     return [...wins].filter(key => validWinningScore(key, scores[key]) && scores[key].lost === 0).length;
   }
@@ -187,14 +196,14 @@
     return MODES.includes(mode) && (wins.has(`${level}-${mode}`) || missingFormatWin(level, mode, wins) === undefined);
   }
   function validWinningScore(key, score) {
-    if(typeof key!=="string"||!/^([1-9]|1[0-9]|20)-(1|3|5|7|9)$/.test(key))return false;
+    if(typeof key!=="string"||!/^([1-9]|1[0-9]|2[0-8])-(1|3|5|7|9)$/.test(key))return false;
     const [level, mode] = key.split("-").map(Number), needed = legsNeeded(mode);
-    return Number.isInteger(level) && level >= 1 && level <= 20 && MODES.includes(mode) && score && score.won === needed && Number.isInteger(score.lost) && score.lost >= 0 && score.lost < needed;
+    return Number.isInteger(level) && level >= 1 && level <= 28 && MODES.includes(mode) && score && score.won === needed && Number.isInteger(score.lost) && score.lost >= 0 && score.lost < needed;
   }
   function highestUnlocked(wins, scores = {}, tier=1,survivalBest=0) {
-    let level = tier===2?11:1;
-    if(!isUnlocked(level,wins,scores,survivalBest))return 0;
-    while (level < (tier===2?20:10) && isUnlocked(level + 1, wins, scores,survivalBest)) level++;
+    let level = firstLevel(tier);
+    if (!isLadderLevel(level) || !isUnlocked(level,wins,scores,survivalBest)) return 0;
+    while (isLadderLevel(level+1) && isUnlocked(level+1,wins,scores,survivalBest)) level++;
     return level;
   }
   const bestScore = (current, next) => !current || next.lost < current.lost ? next : current;
@@ -203,7 +212,7 @@
   }
   const api = { isLadderTestAccount, MODES, STANDARD_MODES, BULL_MODE, modeLabel, legsNeeded, bullCheckoutPossible, possibleScore, COMMON_SCORES, BOT_EXCLUDED_SCORES, scoringDistribution, LEVELS, isUnlocked, isFormatUnlocked, missingFormatWin, highestUnlocked, goldStars, validWinningScore, bestScore, checkoutPossible, validateVisit, botVisit, simulate };
   api.startScore = startScore;
-  Object.assign(api,{TIER2_LEVELS,ALL_LEVELS,tierOf,localLevel,trophies,tierStars,tier2EntryUnlocked});
+  Object.assign(api,{TIER2_LEVELS,TIER3_LEVELS,ALL_LEVELS,LADDER_LEVELS,BOTS_PER_TIER,isLadderLevel,firstLevel,tierEntryUnlocked,tierOf,localLevel,trophies,tierStars,tier2EntryUnlocked});
   if (typeof module !== "undefined" && module.exports) module.exports = api;
   else root.MonsterBotEngine = api;
 })(typeof globalThis !== "undefined" ? globalThis : this);

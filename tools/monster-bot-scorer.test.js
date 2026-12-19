@@ -93,16 +93,16 @@ test("Tier 2 level eight uses Seb's name and avatar",async()=>{
   const g=await harness({level:18,seedWins:wins,seedScores:scores});
   assert.equal(g.api.canPlay(),true);assert.equal(g.els.names[1].value,"Seb Bot");assert.equal(g.api.photo(1),"graphics/bots/seb-bot.png");
 });
-test("Tier 2 level nine uses Gary's name and avatar",async()=>{
+test("Gary remains available in Casual",async()=>{
   const wins=[1,2,3,4,5,11,12,13,14,15,16,17].flatMap(level=>E.MODES.map(mode=>`${level}-${mode}`)).concat(["18-1","18-3"]);
   const scores=Object.fromEntries(wins.map(key=>[key,{won:E.legsNeeded(Number(key.split("-")[1])),lost:0}]));
-  const g=await harness({level:19,seedWins:wins,seedScores:scores});
+  const g=await harness({level:19,casual:true,seedWins:wins,seedScores:scores});
   assert.equal(g.api.canPlay(),true);assert.equal(g.els.names[1].value,"Gary Bot");assert.equal(g.api.photo(1),"graphics/bots/gary-bot.png");
 });
-test("Tier 2 level ten uses Cod's name and avatar",async()=>{
+test("Cod remains available in Casual",async()=>{
   const wins=[1,2,3,4,5,11,12,13,14,15,16,17,18].flatMap(level=>E.MODES.map(mode=>`${level}-${mode}`)).concat(["19-1","19-3"]);
   const scores=Object.fromEntries(wins.map(key=>[key,{won:E.legsNeeded(Number(key.split("-")[1])),lost:0}]));
-  const g=await harness({level:20,seedWins:wins,seedScores:scores});
+  const g=await harness({level:20,casual:true,seedWins:wins,seedScores:scores});
   assert.equal(g.api.canPlay(),true);assert.equal(g.els.names[1].value,"Cod Bot");assert.equal(g.api.photo(1),"graphics/bots/cod-bot.png");
 });
 test("Survival participation is recorded by a submitted visit, not a launch or invalid score",async()=>{
@@ -136,7 +136,7 @@ test("shared scorer applies the human score, waits exactly one second, then retu
   assert.equal(g.state.currentPlayer,0);assert.equal(g.els.submit.disabled,false);
 });
 test("Bull or Bust starts at 301 on every level; standard modes remain 501",async()=>{
-  for(let level=1;level<=10;level++) for(const format of E.MODES) {
+  for(let level=1;level<=8;level++) for(const format of E.MODES) {
     const g=await harness({level,format}), expected=format===9?301:501;
     assert.equal(g.ctx.STARTING_SCORE,expected);
     assert.equal(g.state.players[0].score,expected);assert.equal(g.state.players[1].score,expected);

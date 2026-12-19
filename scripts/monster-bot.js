@@ -4,6 +4,10 @@
   const trophyIcon='<svg class="platinumTrophy" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M8 3h8v5a4 4 0 0 1-8 0V3Zm0 2H4v2a4 4 0 0 0 4 4m8-6h4v2a4 4 0 0 1-4 4m-4 1v5m-4 4h8m-7 0v-4h6v4"/></svg>';
   let match = null, undo = null, timer = null, user = null, progress = new Set(), storageKey = "", busy = false, ready = false;
   const allBots=E.ALL_LEVELS;
+  const ladderBots=E.LADDER_LEVELS;
+  const tierTabs=["ladderTierOne","ladderTierTwo","ladderTierThree"];
+  const tierVisible=tier=>tier===1 || ready&&Boolean(user)&&E.tierEntryUnlocked(tier-1,progress,bestScores)&&E.trophies(progress,bestScores,tier-1)>=1;
+  const tierEntryLevels=[11,21];
   let testMode = false;
   let lastTestResult = null;
   let realProgress = new Set(), realScores = {};
@@ -17,11 +21,12 @@
     if (!ready || !user || $("ladderPanel").hidden || progress.size || (!testMode && playerProfile.monsterBotStarted)) return;
     try { if (!localStorage.getItem(welcomeKey())) showWelcome(); } catch {}
   }
-  let selectedTier = new URLSearchParams(window.location.search).get("tier") === "2" ? 2 : 1;
+  const requestedTier=Number(new URLSearchParams(window.location.search).get("tier"));
+  let selectedTier = [2,3].includes(requestedTier) ? requestedTier : 1;
   function selectTier(tier) {
     selectedTier = tier;
     const url = new URL(window.location.pathname + window.location.search + window.location.hash, window.location.origin);
-    if (tier === 2) url.searchParams.set("tier", "2");
+    if (tier > 1) url.searchParams.set("tier", String(tier));
     else url.searchParams.delete("tier");
     window.history?.replaceState(null, "", url);
     renderLevels();
@@ -33,7 +38,7 @@
   let pendingBullGame=null;
   const authUrl = mode => `auth.html?mode=${mode}&redirect=monster-bot.html`;
   const isFlawless = (level,format) => {const key=`${level}-${format}`;return progress.has(key)&&E.validWinningScore(key,bestScores[key])&&bestScores[key].lost===0;};
-  const canPlay = (level,format) => ready && user && !testMode && allBots.some(p=>p.level===level) && E.isUnlocked(level,progress,bestScores,survivalBest()) && E.isFormatUnlocked(level,format,progress) && !isFlawless(level,format);
+  const canPlay = (level,format) => ready && user && !testMode && E.isLadderLevel(level) && E.isUnlocked(level,progress,bestScores,survivalBest()) && E.isFormatUnlocked(level,format,progress) && !isFlawless(level,format);
   const casualUnlocked = () => ready && Boolean(user);
   function renderCasual() {
     $("casualTab").hidden=!casualUnlocked();
@@ -47,7 +52,7 @@
   }
   let unlockNoticeLevel=null;
   const unlockQueueKey=()=>storageKey+"-unlocks";
-  const tierAnnouncementKey=()=>testMode ? storageKey+"-tier2-announced" : `onm-tier2-announced-${user.uid}`;
+  const tierAnnouncementKey=(tier=2)=>testMode ? storageKey+`-tier${tier}-announced` : `onm-tier${tier}-announced-${user.uid}`;
   function showUnlockNotices(){
     if(!ready||!user||$("ladderWelcomeDialog").open||$("ladderUnlockedDialog").open)return;
     try{
@@ -60,11 +65,11 @@
         $("ladderUnlockedDialog").showModal();localStorage.setItem(`onm-intro-${intro}-v1-${user.uid}`,"1");return;
       }
     }catch{}
-    let queue=[];try{queue=JSON.parse(localStorage.getItem(unlockQueueKey())||"[]");if(E.tier2EntryUnlocked(progress,bestScores)&&!localStorage.getItem(tierAnnouncementKey())&&!queue.includes(11))queue.unshift(11);}catch{}
-    const next=Array.isArray(queue)?queue.find(level=>Number.isInteger(level)&&level>1&&E.isUnlocked(level,progress,bestScores,survivalBest())):null;
+    let queue=[];try{queue=JSON.parse(localStorage.getItem(unlockQueueKey())||"[]");for(const level of tierEntryLevels)if(E.isUnlocked(level,progress,bestScores)&&!localStorage.getItem(tierAnnouncementKey(E.tierOf(level)))&&!queue.includes(level))queue.push(level);}catch{}
+    const next=Array.isArray(queue)?queue.find(level=>Number.isInteger(level)&&level>1&&E.isLadderLevel(level)&&E.isUnlocked(level,progress,bestScores,survivalBest())):null;
     if(next){
       unlockNoticeLevel=next;const bot=allBots[next-1];
-      $("ladderUnlockedTitle").textContent=next===11?"You've unlocked Tier 2 Ladder!":`You've unlocked ${bot.name}!`;
+      $("ladderUnlockedTitle").textContent=tierEntryLevels.includes(next)?`You've unlocked Tier ${E.tierOf(next)} Ladder!`:`You've unlocked ${bot.name}!`;
       $("ladderUnlockedAvatar").src=botAvatar(next);
       $("ladderUnlockedDetail").textContent=next===11?"Tier 2 has also been added to Survival. Reach Level 3 on the Tier 2 Ladder to unlock its Survival run.":`Tier ${E.tierOf(next)} · Level ${E.localLevel(next)} · ${bot.average}–${bot.average+5} average. Your next Monster is ready.`;
       $("ladderUnlockedDialog").showModal();window.ONMBotLaunch?.celebrate?.($("ladderUnlockedDialog"));return;
@@ -102,25 +107,30 @@
     if (!ready || !user) return;
     const firstName = playerProfile.firstName || user.displayName?.split(" ")[0] || "Player";
     $("playerSummaryName").textContent = firstName;
-    const tierProgress=new Set([...progress].filter(key=>E.tierOf(Number(key.split("-")[0]))===selectedTier));
+    const tierCapacity=E.BOTS_PER_TIER*E.MODES.length;
+    const tierProgress=new Set([...progress].filter(key=>{
+      const id=Number(key.split("-")[0]);
+      return E.isLadderLevel(id)&&E.tierOf(id)===selectedTier;
+    }));
     const highest=E.highestUnlocked(progress,bestScores,selectedTier,survivalBest());
     $("playerSummaryLevel").textContent=highest?`Level ${E.localLevel(highest)} unlocked`:"Locked";
     $("playerSummaryPhoto").src = leaderboardPhoto({photoUrl:playerProfile.photoUrl,name:playerProfile.linkedPlayerName || firstName});
-    $("playerSummaryBeaten").textContent = `✓ Wins ${tierProgress.size}/50`;
+    $("playerSummaryBeaten").textContent = `✓ Wins ${tierProgress.size}/${tierCapacity}`;
     $("playerSummaryFlawless").textContent = `★ Flawless ${E.goldStars(tierProgress,bestScores)}`;
     $("playerSummaryTrophies").innerHTML = `${trophyIcon}<span>Trophy ${E.trophies(progress,bestScores,selectedTier)}</span>`;
-    $("playerSummaryPercent").textContent = `${Math.round(tierProgress.size/50*100)}% complete`;
-    $("playerSummaryBar").max=50;
+    $("playerSummaryPercent").textContent = `${Math.round(tierProgress.size/tierCapacity*100)}% complete`;
+    $("playerSummaryBar").max=tierCapacity;
     $("playerSummaryBar").value = tierProgress.size;
   }
   const botName = level => allBots[level - 1].name;
   const avatarNames = { 1: "billy", 2: "croft", 3: "venton", 4: "istan", 5: "nick", 6: "ricky", 7: "aussie", 8: "andre", 9: "bailey", 10: "filip", 11: "george", 12: "paddy", 13: "phil", 14: "scottsman", 15: "bobby", 16: "russ", 17: "piesse", 18: "seb", 19: "gary", 20: "cod" };
-  const botAvatar = level => avatarNames[level] ? `graphics/bots/${avatarNames[level]}-bot.png?v=20261027-russ-fixed` : "graphics/logoWoText.png";
+  const botAvatar = level => level===21 ? "graphics/bots/lloyd-bot.jpg" : avatarNames[level] ? `graphics/bots/${avatarNames[level]}-bot.png?v=20261027-russ-fixed` : "graphics/logoWoText.png";
   function requirements(level) {
     const rows = [];
-    if(level===11&&!E.isUnlocked(level,progress,bestScores,survivalBest())){
-      const trophies=E.trophies(progress,bestScores,1),stars=E.tierStars(progress,bestScores,1);
-      return `<div class="unlockRequirements"><h4>Unlock Tier 2</h4><ul><li class="${trophies>=3?"met":""}">${trophies>=3?"✓":"○"} Earn 3 Tier 1 mastery trophies (${trophies}/3)</li><li class="${stars>=20?"met":""}">${stars>=20?"✓":"○"} Collect 20 Tier 1 gold stars (${stars}/20)</li></ul></div>`;
+    if(tierEntryLevels.includes(level)&&!E.isUnlocked(level,progress,bestScores,survivalBest())){
+      const tier=E.tierOf(level), previous=tier-1;
+      const trophies=E.trophies(progress,bestScores,previous),stars=E.tierStars(progress,bestScores,previous);
+      return `<div class="unlockRequirements"><h4>Unlock Tier ${tier}</h4><ul><li class="${trophies>=3?"met":""}">${trophies>=3?"✓":"○"} Earn 3 Tier ${previous} mastery trophies (${trophies}/3)</li><li class="${stars>=20?"met":""}">${stars>=20?"✓":"○"} Collect 20 Tier ${previous} gold stars (${stars}/20)</li></ul></div>`;
     }
     const local=E.localLevel(level),tier=E.tierOf(level),stars=E.tierStars(progress,bestScores,tier);
     if (local >= 3) {
@@ -241,11 +251,13 @@
     renderCasual();
     $("ladderTestControls").hidden = !ready || !testMode;
     $("undoLadderTestResult").disabled = !lastTestResult;
-    const tier2Visible=ready&&user&&E.trophies(progress,bestScores,1)>=1;
-    $("ladderTierTabs").hidden=!tier2Visible;$("ladderTierTwo").hidden=!tier2Visible;
-    if(ready&&!tier2Visible)selectedTier=1;
+    $("ladderTierTabs").hidden=!tierVisible(2);
+    if(ready&&!tierVisible(selectedTier)) selectedTier=1;
     renderPlayerSummary();
-    $("ladderTierOne").setAttribute("aria-selected",String(selectedTier===1));$("ladderTierTwo").setAttribute("aria-selected",String(selectedTier===2));
+    tierTabs.forEach((id,index)=>{
+      $(id).hidden=!tierVisible(index+1);
+      $(id).setAttribute("aria-selected",String(selectedTier===index+1));
+    });
     $("accountLoading").hidden = ready;
     $("guestLanding").hidden = !ready || Boolean(user);
     $("botLevels").hidden = !ready || !user;
@@ -254,8 +266,8 @@
     let complete = 0;
     const scrollTop = $("botLevels").scrollTop;
     const highest=E.highestUnlocked(progress,bestScores,selectedTier,survivalBest());
-    const visibleThrough = selectedTier===2?Math.min(20,(highest||10)+1):Math.min(10,highest+1);
-    $("botLevels").innerHTML = allBots.filter(p => E.tierOf(p.level)===selectedTier&&p.level <= visibleThrough).reverse().map(p => {
+    const visibleThrough = highest ? highest+1 : E.firstLevel(selectedTier);
+    $("botLevels").innerHTML = ladderBots.filter(p => E.tierOf(p.level)===selectedTier&&p.level <= visibleThrough).reverse().map(p => {
       const wins = E.MODES.filter(mode => progress.has(`${p.level}-${mode}`));
       const flawless = wins.filter(mode => {
         const key = `${p.level}-${mode}`;
@@ -269,7 +281,7 @@
       const beaten = wins.length === E.MODES.length;
       const gold = flawless === E.MODES.length;
       const unlocked = E.isUnlocked(p.level, progress, bestScores,survivalBest());
-      if (!unlocked) return `<article class="botLevel locked mysteryBot" id="bot-level-${p.level}" aria-labelledby="bot-title-${p.level}"><div class="mysteryPreview" aria-hidden="true"><img src="${botAvatar(p.level)}" alt=""><div>?????<br>Monster Bot</div></div><div class="mysteryLock"><span aria-hidden="true">🔒</span><h3 id="bot-title-${p.level}">Level ${E.localLevel(p.level)} · ${p.level===11?"George Bot":"Mystery Bot"}</h3><p>${p.level===11?"37.5–42.5 average · Earn three trophies and 20 gold stars to enter.":"Unlock this level to reveal your opponent."}</p></div>${requirements(p.level)}</article>`;
+      if (!unlocked) return `<article class="botLevel locked mysteryBot" id="bot-level-${p.level}" aria-labelledby="bot-title-${p.level}"><div class="mysteryPreview" aria-hidden="true"><img src="${botAvatar(p.level)}" alt=""><div>?????<br>Monster Bot</div></div><div class="mysteryLock"><span aria-hidden="true">🔒</span><h3 id="bot-title-${p.level}">Level ${E.localLevel(p.level)} · ${tierEntryLevels.includes(p.level)?p.name:"Mystery Bot"}</h3><p>${tierEntryLevels.includes(p.level)?`${p.average}–${p.average+5} average · Earn three trophies and 20 gold stars to enter.`:"Unlock this level to reveal your opponent."}</p></div>${requirements(p.level)}</article>`;
       if (gold) complete++;
       const avatar = botAvatar(p.level) ? `<img class="botAvatar" src="${botAvatar(p.level)}" alt="${p.name} ${p.level>20?"avatar coming soon":"cartoon avatar"}">` : "";
       return `<article class="botLevel ${gold ? "complete flawlessComplete" : beaten ? "beatenComplete" : ""} ${unlocked ? "unlocked" : "locked"}" id="bot-level-${p.level}" aria-labelledby="bot-title-${p.level}">
@@ -358,7 +370,7 @@
     }
   }
   function setTestResult(level, format, result) {
-    if (!testMode || !ready || !E.isLadderTestAccount(user) ||
+    if (!testMode || !ready || !E.isLadderTestAccount(user) || !E.isLadderLevel(level) ||
         !E.isUnlocked(level, progress, bestScores, survivalBest()) ||
         !E.isFormatUnlocked(level, format, progress) ||
         !["win", "close-win", "loss"].includes(result) ||
@@ -366,10 +378,10 @@
     let queue = [];
     try { queue = JSON.parse(localStorage.getItem(unlockQueueKey()) || "[]"); } catch {}
     if (!Array.isArray(queue)) queue = [];
-    let announced = null;
-    try { announced = localStorage.getItem(tierAnnouncementKey()); } catch {}
+    let announced = [];
+    try { announced = tierEntryLevels.map(id=>localStorage.getItem(tierAnnouncementKey(E.tierOf(id)))); } catch {}
     lastTestResult = { progress: [...progress], bestScores: { ...bestScores }, queue: [...queue], announced, selectedTier };
-    const unlocked = () => allBots.filter(bot => E.isUnlocked(bot.level, progress, bestScores, survivalBest())).map(bot => bot.level);
+    const unlocked = () => ladderBots.filter(bot => E.isUnlocked(bot.level, progress, bestScores, survivalBest())).map(bot => bot.level);
     const before = new Set(unlocked());
     const key = `${level}-${format}`;
     if (result === "loss") {
@@ -384,7 +396,7 @@
     queue = [...new Set([...queue.filter(level => after.includes(level)), ...after.filter(level => !before.has(level))])];
     try {
       localStorage.setItem(unlockQueueKey(), JSON.stringify(queue));
-      if (!after.includes(11)) localStorage.removeItem(tierAnnouncementKey());
+      for(const id of tierEntryLevels)if(!after.includes(id))localStorage.removeItem(tierAnnouncementKey(E.tierOf(id)));
     } catch {}
     saveTestProgress();
     renderLevels();
@@ -398,8 +410,11 @@
     bestScores = previous.bestScores;
     try {
       localStorage.setItem(unlockQueueKey(), JSON.stringify(previous.queue));
-      if (previous.announced) localStorage.setItem(tierAnnouncementKey(), previous.announced);
-      else localStorage.removeItem(tierAnnouncementKey());
+      tierEntryLevels.forEach((id,index)=>{
+        const key=tierAnnouncementKey(E.tierOf(id));
+        if(previous.announced[index]) localStorage.setItem(key,previous.announced[index]);
+        else localStorage.removeItem(key);
+      });
     } catch {}
     saveTestProgress();
     selectTier(previous.selectedTier);
@@ -482,7 +497,7 @@
     if (!match || match.legEnded || match.turn !== "bot") return;
     busy = true; renderMatch();
     timer = setTimeout(() => {
-      apply("bot", E.botVisit(match.bot.remaining, match.bot.legDarts, E.LEVELS[match.level - 1]));
+      apply("bot", E.botVisit(match.bot.remaining, match.bot.legDarts, allBots[match.level - 1]));
       busy = false; renderMatch();
       if (!match.legEnded) $("visitScore").focus();
     }, 1100);
@@ -594,7 +609,7 @@
   $("bullStartDialog").addEventListener("cancel",()=>{pendingBullGame=null;});
   $("closeLadderUnlocked").addEventListener("click",()=>{
     if(typeof unlockNoticeLevel==="string")try{localStorage.setItem(`onm-intro-${unlockNoticeLevel}-v1-${user.uid}`,"1");}catch{}
-    if(unlockNoticeLevel===11)try{localStorage.setItem(tierAnnouncementKey(),"1");}catch{}
+    if(tierEntryLevels.includes(unlockNoticeLevel))try{localStorage.setItem(tierAnnouncementKey(E.tierOf(unlockNoticeLevel)),"1");}catch{}
     let queue=[];try{queue=JSON.parse(localStorage.getItem(unlockQueueKey())||"[]");}catch{}
     try{localStorage.setItem(unlockQueueKey(),JSON.stringify(Array.isArray(queue)?queue.filter(level=>level!==unlockNoticeLevel):[]));}catch{}
     $("ladderUnlockedDialog").close();unlockNoticeLevel=null;showUnlockNotices();
@@ -619,7 +634,8 @@
   $("leaderboardTab").addEventListener("click", () => showTab(true));
   $("casualTab").addEventListener("click",openCasual);
   $("ladderTierOne").addEventListener("click",()=>selectTier(1));
-  $("ladderTierTwo").addEventListener("click",()=>{if(ready&&user&&E.trophies(progress,bestScores,1)>=1)selectTier(2);});
+  $("ladderTierTwo").addEventListener("click",()=>{if(tierVisible(2))selectTier(2);});
+  $("ladderTierThree").addEventListener("click",()=>{if(tierVisible(3))selectTier(3);});
   $("casualBots").addEventListener("click",event=>{
     const button=event.target.closest("[data-casual-bot]");if(!button)return;
     $("casualBot").value=button.dataset.casualBot;renderCasual();
