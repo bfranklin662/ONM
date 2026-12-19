@@ -24,7 +24,7 @@ test("voice scoring listens on entry and reopens only after the bot and callouts
   const classList = { add() {}, toggle() {} };
   const element = id => {
     if (!elements.has(id)) elements.set(id, {
-      hidden: true, style: { setProperty() {} }, setAttribute() {}, closest: () => ({ classList }),
+      hidden: true, classList: { add() {}, remove() {}, toggle() {} }, querySelector: () => ({ setAttribute() {} }), style: { setProperty() {} }, setAttribute() {}, closest: () => ({ classList }),
       addEventListener(_event, handler) { this.click = handler; }
     });
     return elements.get(id);
@@ -32,11 +32,12 @@ test("voice scoring listens on entry and reopens only after the bot and callouts
   const window = {
     addEventListener() {},
     SpeechRecognition: class {
-      start() { sessions.push(this); this.onstart(); }
+      start() { sessions.push(this); this.onstart(); this.onaudiostart(); }
       abort() { this.aborted = true; }
     },
     ONMMonsterScorer: {
       voiceReady: () => ready,
+      voiceVisit: () => ({ score: visits.at(-1)?.[0], editable: ready && visits.length > 0 }),
       voiceScore(score, correction) { visits.push([score, correction]); ready = false; }
     }
   };
@@ -54,16 +55,21 @@ test("voice scoring listens on entry and reopens only after the bot and callouts
 
   element("botVoiceToggle").click();
   assert.equal(sessions.length, 1);
-  sessions[0].onresult({ resultIndex: 0, results: [[{ transcript: "45" }]] });
-  assert.deepEqual(visits, [[45, false]]);
+  sessions[0].onerror({ error: "audio-capture" });
   assert.equal(sessions[0].aborted, true);
   next();
-  assert.equal(sessions.length, 1);
+  assert.equal(sessions.length, 2);
+  sessions[1].onresult({ resultIndex: 0, results: [[{ transcript: "45" }]] });
+  assert.deepEqual(visits, [[45, false]]);
+  assert.equal(sessions[1].aborted, true);
+  assert.equal(element("botVoiceLastScore").textContent, 45);
+  next();
+  assert.equal(sessions.length, 2);
 
   ready = true;
   next();
-  assert.equal(sessions.length, 2);
+  assert.equal(sessions.length, 3);
   element("botVoiceToggle").click();
-  assert.equal(sessions[1].aborted, true);
+  assert.equal(sessions[2].aborted, true);
   assert.equal(timers.size, 0);
 });
