@@ -171,3 +171,23 @@ html.monsterGameDocument body.monsterLadderPage:has(#ladderTierProgress:not([hid
 .monsterLadderPage #guestPlayerIdentity { display: flex; align-items: center; gap: 8px; margin-left: 0; }
 .monsterLadderPage #guestPlayerIdentity a { color: var(--game-card-text); font-weight: 700; white-space: nowrap; }
 .monsterLadderPage .guestPlayerAvatar { display: block; width: 28px; height: 28px; flex: none; border: 1px solid var(--game-card-border); border-radius: 50%; background: #20372d; }
+
+.monsterLadderPage .ladderProgressPanel {
+  display: grid;
+  gap: 7px;
+  min-width: 0;
+  padding: 7px 9px;
+  border: 1px solid #3d6550;
+  border-radius: 11px;
+  background: linear-gradient(160deg, #1b3b2f, #10271e);
+}
+.monsterLadderPage .ladderProgressPanel:not(:has(> :not([hidden]))) { display: none; }
+.monsterLadderPage .ladderProgressPanel .ladderTierTabs { border-color: #315640; }
+.monsterLadderPage .ladderCardsTitle {
+  flex: none;
+  margin: 2px 5px 5px;
+  color: #c4e5d2;
+  font-size: 12px;
+  font-weight: 800;
+  letter-spacing: .035em;
+}

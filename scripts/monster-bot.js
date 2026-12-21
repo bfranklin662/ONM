@@ -351,6 +351,7 @@
       $(id).setAttribute("aria-selected",String(selectedTier===index+1));
     });
     $("accountLoading").hidden = ready;
+    $("ladderCardsTitle").textContent = `Tier ${selectedTier} Ladder`;
     $("botLevels").hidden = !ready;
     $("progressSummary").hidden = !ready;
     if (!ready) { $("botLevels").innerHTML = ""; return; }
