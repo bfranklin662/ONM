@@ -40,11 +40,12 @@
     if(wait)Promise.resolve(wait).then(mount,()=>{if(id===generation){opening=false;stop();}});
     else mount();
   }
-  function ready(source){
+  function ready(source,silent=false){
     if(!frame||frame.contentWindow!==source)return false;
     if(announcedSource===source)return true;
     announcedSource=source;opening=false;
     const splash=document.getElementById("botLaunchSplash");if(splash)splash.hidden=true;
+    if(silent){stop();return true;}
     // The gentle chime is in the same clip as Game on, keeping both in sync.
     if(audio){audio.loop=false;audio.pause();audio.src=GAME_ON;audio.currentTime=0;audio.volume=1;
       try{audio.play()?.catch(()=>{});}catch{}

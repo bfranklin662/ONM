@@ -1516,11 +1516,12 @@ function playNextDartCallout() {
 }
 
 
-function announceDartVisit(visitScore) {
+function announceDartVisit(visitScore, onPlaybackReady) {
   const score = Number(visitScore);
   if (!Number.isInteger(score) || score < 0 || score > 180) return;
 
-  playDartCallout(`score-${score}.mp3`);
+  if (onPlaybackReady && isDartAudioSuppressed()) onPlaybackReady(false);
+  else playDartCallout(`score-${score}.mp3`, null, onPlaybackReady, onPlaybackReady);
 }
 
 function announceRequiredScore(requiredScore) {
@@ -1542,10 +1543,10 @@ function announceRequiredScore(requiredScore) {
 }
 
 
-function announceLegWon(isMatchShot = false, isBullOut = false) {
+function announceLegWon(isMatchShot = false, isBullOut = false, onPlaybackReady) {
   if(BOT_MODE&&params.get("survival")==="1"&&Number(params.get("level"))%10!==0)isMatchShot=false;
   clearDartAudioQueue();
-  playDartCallout(isMatchShot ? "match-shot.mp3" : "game-shot.mp3");
+  playDartCallout(isMatchShot ? "match-shot.mp3" : "game-shot.mp3", null, onPlaybackReady, onPlaybackReady);
 
   if (isBullOut) {
     playDartCallout("bull-out.mp3");
@@ -4820,7 +4821,7 @@ function applyVisit({ playerIndex, visitScore, previousScore, legWon, bust, dart
       ? tournamentMatch.engine.matchOutcome(tournamentMatch.settings, state.players)
       : player.legs >= LEGS_TO_WIN ? playerIndex : null;
     if (outcome !== null) {
-      announceLegWon(outcome !== -1, bullOut);
+      announceLegWon(outcome !== -1, bullOut, BOT_MODE && playerIndex === 0 ? window.ONMMonsterVoice?.calloutCallback() : null);
 
       state.winnerIndex = outcome;
       els.submit.disabled = true;
@@ -4834,7 +4835,7 @@ function applyVisit({ playerIndex, visitScore, previousScore, legWon, bust, dart
         );
       }, 700);
     } else {
-      announceLegWon(false, bullOut);
+      announceLegWon(false, bullOut, BOT_MODE && playerIndex === 0 ? window.ONMMonsterVoice?.calloutCallback() : null);
       resetLeg();
     }
   } else if ((!BOT_MODE || window.ONMMonsterScorer?.tracksCheckouts()) && doublesAttempted) {
@@ -4852,7 +4853,7 @@ function applyVisit({ playerIndex, visitScore, previousScore, legWon, bust, dart
     if (!legWon) {
       const nextPlayer = state.players[state.currentPlayer];
 
-      announceDartVisit(bust ? 0 : visitScore);
+      announceDartVisit(bust ? 0 : visitScore, BOT_MODE && playerIndex === 0 ? window.ONMMonsterVoice?.calloutCallback() : null);
       if (!BOT_MODE || state.currentPlayer === 0) announceRequiredScore(nextPlayer.score);
 
       if (!bust && shouldPlayFinishHim(nextPlayer)) {

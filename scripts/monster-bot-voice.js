@@ -1,6 +1,7 @@
 (function () {
   "use strict";
 
+  const preferenceKey = "onm-monster-bot-voice";
   const smallNumbers = ["zero", "one", "two", "three", "four", "five", "six", "seven", "eight", "nine",
     "ten", "eleven", "twelve", "thirteen", "fourteen", "fifteen", "sixteen", "seventeen", "eighteen", "nineteen"];
   const tens = ["", "", "twenty", "thirty", "forty", "fifty", "sixty", "seventy", "eighty", "ninety"];
@@ -24,7 +25,7 @@
     const text = transcript.toLowerCase().replace(/[.,!?:;]/g, " ").replace(/-/g, " ").trim().replace(/\s+/g, " ");
     const prefix = /^(?:correction|correct)(?: to)?(?: |$)/;
     const correction = prefix.test(text);
-    const entry = text.replace(prefix, "");
+    const entry = text.replace(prefix, "").replace(/\bfourty\b/g, "forty");
     if (correction && !entry) return { awaitingScore: true, correction };
     if (/^(?:game ?shots?|game (?:shop|shut)|check ?out)$/.test(entry)) return { gameShot: true, correction };
     if (/^(?:no scores?|bust(?:ed|s)?|bus|bussed)$/.test(entry)) return { score: 0, correction };
@@ -44,6 +45,7 @@
   const status = document.getElementById("botVoiceStatus");
   const meter = document.getElementById("botVoiceMeter");
   const signal = meter.querySelector(".botVoiceSignal");
+  const preview = document.getElementById("botVoicePreview");
   const spoken = document.getElementById("botVoiceSpoken");
   const lastScore = document.getElementById("botVoiceLastScore");
   const edit = document.getElementById("botVoiceEdit");
@@ -56,10 +58,54 @@
   }
   let listening = null, checkTimer, meterAudio, enabled = false, blocked = false, startupRetries = 0;
 
+  let pendingDisplay;
+  function showPreview(score) {
+    preview.hidden = !Number.isInteger(score);
+    preview.textContent = preview.hidden ? "" : String(score);
+    meter.hidden = !preview.hidden;
+  }
+
+  window.ONMMonsterVoice = {
+    preferred: () => Boolean(Recognition) && prefersVoice(),
+    isActive: () => enabled && !blocked,
+    resetVisit() {
+      stop();
+      pendingDisplay = null;
+      correctionPending = false;
+      spoken.value = "";
+      showPreview();
+      queueCheck(0);
+    },
+    calloutCallback() {
+      const visit = pendingDisplay;
+      if (!visit) return null;
+      visit.queued = true;
+      return () => {
+        if (pendingDisplay !== visit) return;
+        spoken.value = String(visit.score);
+        pendingDisplay = null;
+        showPreview();
+      };
+    }
+  };
+
+  function prefersVoice() {
+    try { return window.localStorage.getItem(preferenceKey) === "1"; }
+    catch { return false; }
+  }
+
+  function finishSpeech(session) {
+    if (session !== listening || session.finishing) return;
+    session.finishing = true;
+    releaseMeter(session);
+    try { session.recognition.stop(); } catch { /* The service may already be finishing. */ }
+  }
+
   function releaseMeter(session) {
     cancelAnimationFrame(session.frame);
     session.stream?.getTracks().forEach(track => track.stop());
     session.source?.disconnect();
+    session.stream = session.source = null;
     signal.removeAttribute("d");
     meter.classList.remove("speechDetected", "hasSignal");
   }
@@ -77,7 +123,7 @@
     try {
       const audio = meterAudio;
       const stream = await navigator.mediaDevices.getUserMedia({ audio: { echoCancellation: true } });
-      if (session !== listening) {
+      if (session !== listening || session.finishing) {
         stream.getTracks().forEach(track => track.stop());
         return;
       }
@@ -100,6 +146,12 @@
           const height = Math.max(1, peak);
           return `M${(2 + i * 356 / (barCount - 1)).toFixed(1)} ${(40 - height).toFixed(1)}v${(2 * height).toFixed(1)}`;
         });
+        const now = performance.now();
+        if (peaks.some(peak => peak > 3)) session.quietSince = now;
+        if (session.previewAt != null && now - Math.max(session.previewAt, session.quietSince ?? 0) >= 400) {
+          finishSpeech(session);
+          return;
+        }
         signal.setAttribute("d", bars.join(""));
         meter.classList.toggle("hasSignal", peaks.some(peak => peak > 2));
         session.frame = requestAnimationFrame(draw);
@@ -126,6 +178,7 @@
 
   function retryStartup(session) {
     stop(session);
+    showPreview();
     if (startupRetries++ < 2) {
       status.textContent = "Connecting to the microphone…";
       queueCheck(500);
@@ -149,6 +202,10 @@
       return;
     }
 
+    if (pendingDisplay && !pendingDisplay.queued) {
+      pendingDisplay = null;
+      showPreview();
+    }
     const recognition = new Recognition();
     const session = { recognition };
     listening = session;
@@ -169,36 +226,48 @@
       if (session === listening) meter.classList.add("speechDetected");
     };
     recognition.onsoundend = () => {
-      if (session === listening) meter.classList.remove("speechDetected");
+      if (session !== listening) return;
+      meter.classList.remove("speechDetected");
+      if (session.previewAt != null) finishSpeech(session);
     };
     recognition.onspeechend = () => {
-      if (session !== listening) return;
-      // Ask for a final result at the end of speech instead of waiting for the service to close the session.
-      try { recognition.stop(); } catch { /* The service may already be finishing. */ }
+      finishSpeech(session);
     };
     recognition.onresult = event => {
       if (session !== listening) return;
       const result = event.results[event.resultIndex];
       const entry = parseScore(result[0].transcript) ||
         (result.isFinal ? Array.from(result).slice(1).map(item => parseScore(item.transcript))
-          .find(command => command && !command.correction && (command.gameShot || command.score === 0)) : null);
+          .find(command => command && !command.awaitingScore) : null);
       const correction = correctionPending || Boolean(entry?.correction);
       const score = entry?.gameShot ? scorer.voiceVisit(correction).remaining : entry?.score;
       if (!result.isFinal) {
-        if (Number.isInteger(score)) spoken.value = String(score);
+        showPreview(score);
+        session.previewAt = Number.isInteger(score) ? performance.now() : null;
+        if (session.preloadedScore !== score && Number.isInteger(score)) {
+          session.preloadedScore = score;
+          scorer.preloadVoiceScore?.(score, Boolean(entry.gameShot));
+        }
         return;
       }
       stop(session);
       if (entry?.awaitingScore) {
         correctionPending = true;
+        showPreview();
         status.textContent = "Correction. Say the replacement score.";
         queueCheck(0);
         return;
       }
+      showPreview(score);
+      pendingDisplay = Number.isInteger(score) ? { score } : null;
       const error = entry ? scorer.voiceScore(score, correction, Boolean(entry.gameShot)) : "Score unclear. Try again.";
+      if (pendingDisplay && !pendingDisplay.queued && !scorer.voiceCheckoutPending?.()) {
+        if (!error) spoken.value = String(score);
+        pendingDisplay = null;
+        showPreview();
+      } else if (!pendingDisplay) showPreview();
       if (entry) correctionPending = false;
       status.textContent = error || (correction ? `Correction: ${score}` : `Heard ${score}`);
-      spoken.value = entry && !error ? String(score) : String(scorer.voiceVisit().score ?? "");
       updateLastVisit();
       queueCheck(error ? 850 : 100);
     };
@@ -215,6 +284,7 @@
         return;
       }
       stop(session);
+      showPreview();
       if (event.error === "no-speech" || event.error === "aborted") {
         queueCheck(300);
         return;
@@ -225,7 +295,7 @@
     recognition.onend = () => {
       if (session !== listening) return;
       stop(session);
-      spoken.value = String(scorer.voiceVisit().score ?? "");
+      showPreview();
       queueCheck(300);
     };
 
@@ -247,8 +317,10 @@
     scorer.undo();
     document.getElementById("scoreInput").focus();
   });
-  toggle.addEventListener("click", () => {
-    enabled = !enabled;
+  function setEnabled(value) {
+    enabled = value;
+    pendingDisplay = null;
+    showPreview();
     correctionPending = false;
     blocked = !Recognition;
     startupRetries = 0;
@@ -275,10 +347,21 @@
       }
       checkTurn();
     }
+  }
+  toggle.addEventListener("click", () => {
+    setEnabled(!enabled);
+    try { window.localStorage.setItem(preferenceKey, enabled ? "1" : "0"); } catch {}
+  });
+  if (window.ONMMonsterVoice.preferred()) setEnabled(true);
+  window.addEventListener("pointerdown", () => {
+    if (enabled) meterAudio?.resume().catch(() => {});
   });
 
   document.addEventListener("visibilitychange", () => {
-    if (document.hidden) stop();
+    if (document.hidden && listening) {
+      stop();
+      showPreview();
+    }
     queueCheck();
   });
   window.addEventListener("pagehide", () => {

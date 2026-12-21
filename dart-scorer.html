@@ -9,7 +9,7 @@
   <link rel="stylesheet" href="styles/buttons.css">
   <link rel="stylesheet" href="styles/dart-scorer.css?v=20261204-tournament-match-controls" />
   <link rel="stylesheet" href="styles/versus.css?v=20261202-versus-history" />
-  <link rel="stylesheet" href="styles/monster-bot-scorer.css?v=20261219-quick-voice" />
+  <link rel="stylesheet" href="styles/monster-bot-scorer.css?v=20261221-voice-callouts" />
   <link rel="stylesheet" href="styles/monster-bot-splash.css?v=20261023-branded-splash" />
   <link rel="stylesheet" href="styles/profile.css?v=20261127-auth-spinner" />
   <link rel="stylesheet" href="styles/player-season-vote.css">
@@ -438,6 +438,7 @@
           </div>
 
           <section id="botVoicePanel" class="botVoicePanel" aria-label="Voice scoring" hidden>
+            <div id="botVoicePreview" class="botVoicePreview" aria-hidden="true" hidden></div>
             <svg id="botVoiceMeter" class="botVoiceMeter" viewBox="0 0 360 80" aria-hidden="true">
               <path class="botVoiceBaseline" d="M2.0 39.0v2.0M9.1 39.0v2.0M16.2 39.0v2.0M23.4 39.0v2.0M30.5 39.0v2.0M37.6 39.0v2.0M44.7 39.0v2.0M51.8 39.0v2.0M59.0 39.0v2.0M66.1 39.0v2.0M73.2 39.0v2.0M80.3 39.0v2.0M87.4 39.0v2.0M94.6 39.0v2.0M101.7 39.0v2.0M108.8 39.0v2.0M115.9 39.0v2.0M123.0 39.0v2.0M130.2 39.0v2.0M137.3 39.0v2.0M144.4 39.0v2.0M151.5 39.0v2.0M158.6 39.0v2.0M165.8 39.0v2.0M172.9 39.0v2.0M180.0 39.0v2.0M187.1 39.0v2.0M194.2 39.0v2.0M201.4 39.0v2.0M208.5 39.0v2.0M215.6 39.0v2.0M222.7 39.0v2.0M229.8 39.0v2.0M237.0 39.0v2.0M244.1 39.0v2.0M251.2 39.0v2.0M258.3 39.0v2.0M265.4 39.0v2.0M272.6 39.0v2.0M279.7 39.0v2.0M286.8 39.0v2.0M293.9 39.0v2.0M301.0 39.0v2.0M308.2 39.0v2.0M315.3 39.0v2.0M322.4 39.0v2.0M329.5 39.0v2.0M336.6 39.0v2.0M343.8 39.0v2.0M350.9 39.0v2.0M358.0 39.0v2.0"/>
               <path class="botVoiceSignal"/>
@@ -872,10 +873,10 @@
   <script defer src="scripts/versus-players.js?v=20261202-challenge-toast"></script>
   <script defer src="scripts/versus-challenges.js?v=20261202-versus-history"></script>
 <script defer src="scripts/tournament-scorer-layout.js?v=20261204"></script>
-<script defer src="scripts/dart-scorer.js?v=20261204-tournament-match-controls"></script>
-  <script defer src="scripts/monster-bot-launch.js?v=20261219-voice-score"></script>
-  <script defer src="scripts/monster-bot-scorer.js?v=20261221-guest-ladder"></script>
-  <script defer src="scripts/monster-bot-voice.js?v=20261219-voice-stable"></script>
+<script defer src="scripts/dart-scorer.js?v=20261221-voice-callouts"></script>
+  <script defer src="scripts/monster-bot-launch.js?v=20261221-voice-callouts"></script>
+  <script defer src="scripts/monster-bot-scorer.js?v=20261221-voice-callouts"></script>
+  <script defer src="scripts/monster-bot-voice.js?v=20261221-voice-callouts"></script>
   <script>
     function toggleSidebar() {
       const sidebar = document.getElementById("sidebar");
