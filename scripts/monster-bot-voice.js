@@ -49,7 +49,10 @@
   const spoken = document.getElementById("botVoiceSpoken");
   const lastScore = document.getElementById("botVoiceLastScore");
   const edit = document.getElementById("botVoiceEdit");
-  const Recognition = window.SpeechRecognition || window.webkitSpeechRecognition;
+  const launch = window.parent?.ONMBotLaunch;
+  const voiceHost = launch?.voiceHost?.(window) || window;
+  const Recognition = voiceHost.SpeechRecognition || voiceHost.webkitSpeechRecognition;
+  const settleDelay = 1100;
   const language = "en-GB";
   let preferLocal = false, correctionPending = false;
   if (typeof Recognition?.available === "function") {
@@ -108,7 +111,7 @@
     listening = null;
     clearTimeout(session.timeout);
     clearTimeout(session.finalTimer);
-    session.recognition.abort();
+    try { session.recognition.abort(); } catch { /* The recogniser may have already closed. */ }
     releaseMeter(session);
   }
 
@@ -194,11 +197,12 @@
       pendingDisplay = null;
       showPreview();
     }
-    const recognition = new Recognition();
+    const primed = launch?.takeVoice?.(window);
+    const recognition = primed?.recognition || new Recognition();
     const session = { recognition };
     listening = session;
     recognition.lang = language;
-    if (preferLocal && "processLocally" in recognition) recognition.processLocally = true;
+    if (!primed && preferLocal && "processLocally" in recognition) recognition.processLocally = true;
     recognition.interimResults = true;
     recognition.maxAlternatives = 3;
     recognition.onstart = () => {
@@ -218,18 +222,17 @@
     };
     recognition.onspeechstart = () => {
       clearTimeout(session.finalTimer);
-      session.speechEnded = false;
+      session.interim = null;
+      showPreview();
     };
     recognition.onspeechend = () => {
       if (session !== listening) return;
-      session.speechEnded = true;
-      // Give the recogniser time to refine the interim score before using it.
-      clearTimeout(session.finalTimer);
-      session.finalTimer = setTimeout(() => {
-        if (session !== listening) return;
-        submitRecognition(session.interim);
-      }, 1400);
+      if (session.interim) settleInterim(350);
     };
+    function settleInterim(delay) {
+      clearTimeout(session.finalTimer);
+      if (session.interim) session.finalTimer = setTimeout(() => submitRecognition(session.interim), delay);
+    }
     function submitRecognition(entry) {
       if (session !== listening) return;
       const correction = correctionPending || Boolean(entry?.correction);
@@ -268,6 +271,7 @@
         return;
       }
       session.interim = Number.isInteger(score) && !entry.gameShot ? entry : null;
+      settleInterim(settleDelay);
       showPreview(score);
       if (session.preloadedScore !== score && Number.isInteger(score)) {
         session.preloadedScore = score;
@@ -297,7 +301,7 @@
     };
     recognition.onend = () => {
       if (session !== listening) return;
-      if (session.speechEnded && session.interim) {
+      if (session.interim) {
         submitRecognition(session.interim);
         return;
       }
@@ -309,7 +313,10 @@
     try {
       status.textContent = "Starting microphone…";
       session.timeout = setTimeout(() => retryStartup(session), 5000);
-      recognition.start();
+      if (primed) {
+        if (primed.started) recognition.onstart();
+        if (primed.capturing) recognition.onaudiostart();
+      } else recognition.start();
       queueCheck();
     } catch {
       retryStartup(session);

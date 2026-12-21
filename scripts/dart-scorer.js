@@ -1066,6 +1066,12 @@ function primeNotificationAudio() {
 }
 
 function unlockDartAudio() {
+  const voiceAudio = BOT_MODE && window.ONMMonsterVoice?.isActive() &&
+    window.parent?.ONMBotLaunch?.voiceAudio?.(window);
+  if (voiceAudio) {
+    dartAudioPlayer = voiceAudio;
+    return;
+  }
   if (!dartAudioPlayer) {
     dartAudioPlayer = createDartAudioElement();
   }
