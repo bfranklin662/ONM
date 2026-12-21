@@ -53,11 +53,11 @@ test("voice scoring listens on entry and reopens only after the bot and callouts
     window, navigator: {}, document: { body: { classList }, getElementById: element, addEventListener() {} },
     performance: { now: () => 1 },
     cancelAnimationFrame() {},
-    setTimeout(fn) { timers.set(++nextId, fn); return nextId; },
+    setTimeout(fn, delay) { timers.set(++nextId, { fn, delay }); return nextId; },
     clearTimeout(id) { timers.delete(id); }
   });
   const next = () => {
-    const [id, fn] = timers.entries().next().value;
+    const [id, { fn }] = [...timers].sort(([, a], [, b]) => a.delay - b.delay)[0];
     timers.delete(id);
     fn();
   };
@@ -118,10 +118,50 @@ test("voice scoring listens on entry and reopens only after the bot and callouts
   const restored = sessions.at(-1);
   const previousVisits = visits.length;
   restored.onresult({ resultIndex: 0, results: [[{ transcript: "forty" }]] });
-  restored.onspeechend();
+  const settle = [...timers].find(([, task]) => task.delay === 1100);
+  assert.ok(settle, "a recognised number has a fallback even without speech-end events");
+  timers.delete(settle[0]);
+  settle[1].fn();
   restored.onend();
   playbackReady();
   assert.equal(element("botVoiceSpoken").value, "40");
   restored.onresult(command("forty"));
   assert.equal(visits.length, previousVisits + 1);
+});
+
+test("the Play click starts the saved microphone session and primes the marker audio", () => {
+  const fs = require("node:fs");
+  const vm = require("node:vm");
+  const child = {};
+  const calls = [];
+  let frame, recognition;
+  const window = {
+    location: { href: "https://example.test/monster-bot.html", origin: "https://example.test" },
+    localStorage: { getItem: () => "1" },
+    SpeechRecognition: class {
+      constructor() { recognition = this; }
+      start() { calls.push("mic"); this.onstart(); this.onaudiostart(); }
+      abort() { calls.push("abort"); }
+    }
+  };
+  class Audio {
+    pause() {}
+    play() { calls.push(this.src); return Promise.resolve(); }
+  }
+  const document = {
+    body: { style: {}, appendChild: element => { frame = element; calls.push("mount"); } },
+    createElement: () => ({ style: {}, contentWindow: child }),
+    getElementById: () => null
+  };
+  vm.runInNewContext(fs.readFileSync(require.resolve("../scripts/monster-bot-launch"), "utf8"), { window, document, URL, Audio });
+  const launch = window.ONMBotLaunch;
+  launch.open("/dart-scorer.html?mode=bot");
+  assert.match(calls[0], /^data:audio/);
+  assert.deepEqual(calls.slice(1), ["mic", "mount"]);
+  assert.match(frame.allow, /microphone/);
+  assert.equal(launch.ready(child, true), true);
+  assert.ok(launch.voiceAudio(child));
+  assert.equal(launch.takeVoice(child).recognition, recognition);
+  assert.equal(launch.takeVoice(child), null);
+  assert.equal(calls.length, 3);
 });

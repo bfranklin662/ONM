@@ -3,7 +3,7 @@
   const GAME_ON="audio/darts/bot-start.m4a?v=20261031-soft-chime";
   const audio=typeof Audio==="function"?new Audio(GAME_ON):null;
   if(audio){audio.preload="auto";audio.playsInline=true;}
-  let busy=false;
+  let busy=false, launchRecognition=null;
   let frame=null, context=null;
   let announcedSource=null,opening=false,generation=0;
   // Actual silence: do not loop the announcement at volume zero to prime audio.
@@ -21,11 +21,37 @@
     gain.gain.setValueAtTime(0, start);gain.gain.linearRampToValueAtTime(.12,start+.015);gain.gain.exponentialRampToValueAtTime(.001,start+duration);
     oscillator.connect(gain);gain.connect(context.destination);oscillator.start(start);oscillator.stop(start+duration+.02);
   }
+  function clearLaunchVoice(){
+    const launch=launchRecognition;
+    launchRecognition=null;
+    try{launch?.recognition.abort();}catch{}
+  }
+  function primeVoice(){
+    let preferred=false;
+    try{preferred=root.localStorage.getItem("onm-monster-bot-voice")==="1";}catch{}
+    if(!preferred)return;
+    const Recognition=root.SpeechRecognition||root.webkitSpeechRecognition;
+    if(!Recognition)return;
+    try{
+      const recognition=new Recognition();
+      const launch={recognition,started:false,capturing:false};
+      launchRecognition=launch;
+      recognition.lang="en-GB";
+      recognition.interimResults=true;
+      recognition.maxAlternatives=3;
+      recognition.onstart=()=>{launch.started=true;};
+      recognition.onaudiostart=()=>{launch.capturing=true;};
+      recognition.onend=recognition.onerror=()=>{
+        if(launchRecognition===launch)clearLaunchVoice();
+      };
+      recognition.start();
+    }catch{clearLaunchVoice();}
+  }
   function open(url,wait){
     const target=new URL(url,root.location.href);
     if(target.origin!==root.location.origin||!target.pathname.endsWith("/dart-scorer.html"))return;
     if(opening)return;
-    opening=true;const id=++generation;prime();
+    opening=true;const id=++generation;clearLaunchVoice();prime();primeVoice();
     const mount=()=>{
     if(id!==generation)return;
     frame?.remove();
@@ -37,7 +63,7 @@
     frame.src=target.href;document.body.appendChild(frame);
     document.body.style.overflow="hidden";
     };
-    if(wait)Promise.resolve(wait).then(mount,()=>{if(id===generation){opening=false;stop();}});
+    if(wait)Promise.resolve(wait).then(mount,()=>{if(id===generation){opening=false;clearLaunchVoice();stop();}});
     else mount();
   }
   function ready(source,silent=false){
@@ -46,6 +72,7 @@
     announcedSource=source;opening=false;
     const splash=document.getElementById("botLaunchSplash");if(splash)splash.hidden=true;
     if(silent){stop();return true;}
+    clearLaunchVoice();
     // The gentle chime is in the same clip as Game on, keeping both in sync.
     if(audio){audio.loop=false;audio.pause();audio.src=GAME_ON;audio.currentTime=0;audio.volume=1;
       try{audio.play()?.catch(()=>{});}catch{}
@@ -63,7 +90,7 @@
       dialog.appendChild(spark);setTimeout(()=>spark.remove(),2000);
     }
   }
-  function close(){++generation;opening=false;announcedSource=null;stop();frame?.remove();frame=null;document.body.style.overflow="";}
+  function close(){++generation;opening=false;announcedSource=null;clearLaunchVoice();stop();frame?.remove();frame=null;document.body.style.overflow="";}
   function stop(){if(audio){audio.pause();audio.loop=false;}}
   function resetAnnouncement(source){if(frame?.contentWindow===source){stop();announcedSource=null;try{context?.resume()?.catch(()=>{});}catch{}}}
   function start(done){
@@ -84,5 +111,14 @@
     try{audio.play()?.catch(()=>finish(false));}catch{finish(false);}
   }
   function prepareRestart(source){if(frame?.contentWindow===source){announcedSource=null;prime();}}
-  root.ONMBotLaunch={start,open,ready,celebrate,stop,close,resetAnnouncement,prepareRestart,isPlaying:()=>Boolean(audio&&!audio.paused&&audio.src.includes("/bot-start.m4a"))};
+  function takeVoice(source){
+    if(frame?.contentWindow!==source)return null;
+    const launch=launchRecognition;
+    launchRecognition=null;
+    if(launch)launch.recognition.onend=launch.recognition.onerror=null;
+    return launch;
+  }
+  function voiceHost(source){return frame?.contentWindow===source ? root : null;}
+  function voiceAudio(source){return frame?.contentWindow===source && announcedSource===source ? audio : null;}
+  root.ONMBotLaunch={start,open,ready,takeVoice,voiceHost,voiceAudio,celebrate,stop,close,resetAnnouncement,prepareRestart,isPlaying:()=>Boolean(audio&&!audio.paused&&audio.src.includes("/bot-start.m4a"))};
 })(typeof window!=="undefined"?window:globalThis);
