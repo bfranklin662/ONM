@@ -149,3 +149,11 @@ html.monsterGameDocument body.monsterLadderPage:has(#ladderTierProgress:not([hid
 .monsterLadderPage .mysteryBot .mysteryLock { position: static; min-height: 0; align-items: start; text-align: left; }
 .mysteryTitleLock { display: inline-block; vertical-align: -1px; width: 13px; height: 13px; }
 .monsterLadderPage .mysteryBot .unlockRequirements { grid-column: 1 / -1; margin-top: 0; }
+
+.monsterLadderPage .levelTitle .monsterMasterTrophy { display: inline-flex; vertical-align: -2px; margin-left: 3px; color: #efc656; }
+.monsterLadderPage .levelTitle .monsterMasterTrophy svg { width: 1em; height: 1em; color: inherit; }
+.ladderUnlockedDialog.ladderTrophyCelebration { border-color: #dba94f; background: radial-gradient(ellipse at top, #453818, #142b23 65%); }
+.ladderTrophyHero { display: grid; place-items: center; width: 86px; height: 86px; margin: 0 auto 10px; color: #ffdc79; border: 1px solid #ae8537; border-radius: 50%; background: #ffcf5420; box-shadow: 0 0 32px #ffcf5440; animation: ladderTrophyReveal .45s ease-out both; }
+.ladderTrophyHero .platinumTrophy { width: 54px; height: 54px; color: inherit; }
+@keyframes ladderTrophyReveal { from { opacity: 0; transform: scale(.6); } to { opacity: 1; transform: scale(1); } }
+@media (prefers-reduced-motion: reduce) { .ladderTrophyHero { animation: none; } }

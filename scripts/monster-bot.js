@@ -57,6 +57,7 @@
   const tierAnnouncementKey=(tier=2)=>testMode ? storageKey+`-tier${tier}-announced` : `onm-tier${tier}-announced-${user.uid}`;
   function showUnlockNotices(){
     if(!ready||!user||$("ladderWelcomeDialog").open||$("ladderUnlockedDialog").open)return;
+    $("ladderUnlockedDialog").classList.toggle("ladderTrophyCelebration", false);
     $("ladderUnlockedKicker").textContent = "NEW MONSTER UNLOCKED";
     try{
       for(const intro of testMode ? [] : ["survival","tiers"]){
@@ -74,7 +75,8 @@
     if (mastery) {
       const level = Number(mastery.slice(7));
       unlockNoticeLevel = mastery;
-      $("ladderUnlockedKicker").innerHTML = trophyIcon + " MASTERY TROPHY";
+      $("ladderUnlockedDialog").classList.toggle("ladderTrophyCelebration", true);
+      $("ladderUnlockedKicker").innerHTML = '<span class="ladderTrophyHero">' + trophyIcon + '</span> MASTERY TROPHY';
       $("ladderUnlockedTitle").textContent = botName(level) + " trophy earned!";
       $("ladderUnlockedAvatar").src = botAvatar(level);
       $("ladderUnlockedDetail").textContent = "You won all five formats without dropping a leg.";
@@ -320,7 +322,7 @@
       if (gold) complete++;
       const avatar = botAvatar(p.level) ? `<img class="botAvatar" src="${botAvatar(p.level)}" alt="${p.name} ${p.level>20?"avatar coming soon":"cartoon avatar"}">` : "";
       return `<article class="botLevel ${gold ? "complete flawlessComplete" : beaten ? "beatenComplete" : ""} ${unlocked ? "unlocked" : "locked"}" id="bot-level-${p.level}" aria-labelledby="bot-title-${p.level}">
-        <div class="botCardHeading">${avatar}<div><span class="levelNumber">Level ${E.localLevel(p.level)}</span><div class="levelTitle"><h3 id="bot-title-${p.level}">${p.name}</h3><div class="completionMedals"><span class="${wins.length ? "won beatenCount" : ""}">${wins.length ? `✓ Wins ${wins.length}/${E.MODES.length}` : unlocked ? "" : "🔒 Locked"}</span>${wins.length ? `<span class="gold flawlessCount">★ Flawless ${flawless}/${E.MODES.length}</span>` : ""}${gold?`<span class="monsterComplete"><span class="monsterMasterTrophy" role="img" aria-label="${p.name} mastery trophy: all five modes flawless" title="Monster Mastery · All five modes flawless">${trophyIcon}</span> Trophy 1</span>`:""}</div></div><span class="levelStats">${p.average}–${p.average + 5} average</span></div></div>
+        <div class="botCardHeading">${avatar}<div><span class="levelNumber">Level ${E.localLevel(p.level)}</span><div class="levelTitle"><h3 id="bot-title-${p.level}">${p.name} ${gold?`<span class="monsterMasterTrophy" role="img" aria-label="${p.name} mastery trophy: all five modes flawless" title="Monster Mastery · All five modes flawless">${trophyIcon}</span>`:""}</h3><div class="completionMedals"><span class="${wins.length ? "won beatenCount" : ""}">${wins.length ? `✓ Wins ${wins.length}/${E.MODES.length}` : unlocked ? "" : "🔒 Locked"}</span>${wins.length ? `<span class="gold flawlessCount">★ Flawless ${flawless}/${E.MODES.length}</span>` : ""}</div></div><span class="levelStats">${p.average}–${p.average + 5} average</span></div></div>
         <div class="modeMarks" role="group" aria-label="Match formats for ${p.name}">${E.MODES.map(mode => modeChip(p.level, mode, selectedMode)).join("")}</div>
         ${testMode && selectedMode!==null && missingWin===undefined ? `<div class="matchActions botCardControls">
           <button type="button" class="primary" data-test-level="${p.level}" data-test-mode="${selectedMode}" data-test-result="win">Mark as won</button>
