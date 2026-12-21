@@ -185,7 +185,7 @@ test("bot games open fullscreen with the player's first name and the bot's name"
   assert.equal(g.els.names[1].value,"Billy Bot");
   assert.equal(g.ctx.fullscreen,true);
   assert.equal(g.ctx.document.getElementById("monsterBotSplash").hidden,true);
-  assert.equal(g.ctx.callouts[0].file,"bot-start.m4a");
+  assert.equal(g.ctx.callouts.length,0);
 });
 test("a Game on clip already heard during launch is not announced twice",async()=>{
   const g=await harness({introPlayed:true});
@@ -219,7 +219,7 @@ test("games start automatically even when autoplay is blocked, without a late Ga
   assert.equal(g.ctx.document.getElementById("monsterBotSplash").hidden,true);
   for(const fn of g.ctx.window.eventHandlers.pointerdown||[]) fn();
   for(const fn of g.ctx.window.eventHandlers.keydown||[]) fn();
-  assert.equal(g.ctx.callouts.length,1);
+  assert.equal(g.ctx.callouts.length,0);
   g.score(60);assert.equal(g.state.players[0].score,441);
   const guest=await harness({account:null});assert.equal(guest.ctx.callouts.length,0);
 });
@@ -413,8 +413,7 @@ test("Restart cancels loss audio and starts the combined cue without speech duck
   assert.equal(cancelled,1);assert.equal(g.ctx.callouts.length,before);
   assert.equal(g.ctx.document.getElementById("monsterBotSplash").hidden,false);
   assert.equal([...g.timers.values()].some(t=>t.delay===400),false);await restart;
-  assert.equal(g.ctx.callouts.length,before+1);
-  assert.equal(g.ctx.callouts.at(-1).file,"bot-start.m4a");
+  assert.equal(g.ctx.callouts.length,before);
   assert.equal(g.ctx.document.getElementById("monsterBotSplash").hidden,true);
 });
 test("first-leg restarts reuse an attempt; completed legs and losses start another",async()=>{

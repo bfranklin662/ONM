@@ -61,7 +61,7 @@
   }
   let listening = null, checkTimer, meterAudio, enabled = false, blocked = false, startupRetries = 0;
 
-  let pendingDisplay;
+  let pendingDisplay, sharedMeterAudio;
   function showPreview(score) {
     preview.hidden = !Number.isInteger(score);
     preview.textContent = preview.hidden ? "" : String(score);
@@ -98,6 +98,7 @@
   }
 
   function releaseMeter(session) {
+    session.meterReleased = true;
     cancelAnimationFrame(session.frame);
     session.stream?.getTracks().forEach(track => track.stop());
     session.source?.disconnect();
@@ -116,11 +117,12 @@
   }
 
   async function startMeter(session) {
-    if (!navigator.mediaDevices?.getUserMedia || !meterAudio) return;
+    const media = voiceHost.navigator?.mediaDevices || navigator.mediaDevices;
+    if (!media?.getUserMedia || !meterAudio || session.meterReleased) return;
     try {
       const audio = meterAudio;
-      const stream = await navigator.mediaDevices.getUserMedia({ audio: { echoCancellation: true } });
-      if (session !== listening) {
+      const stream = await media.getUserMedia({ audio: { echoCancellation: true } });
+      if (session !== listening || session.meterReleased) {
         stream.getTracks().forEach(track => track.stop());
         return;
       }
@@ -227,6 +229,7 @@
     };
     recognition.onspeechend = () => {
       if (session !== listening) return;
+      releaseMeter(session);
       if (session.interim) settleInterim(350);
     };
     function settleInterim(delay) {
@@ -349,16 +352,15 @@
     clearTimeout(checkTimer);
     if (!enabled) {
       stop();
-      meterAudio?.suspend().catch(() => {});
+      if (!sharedMeterAudio) meterAudio?.suspend().catch(() => {});
     } else if (blocked) status.textContent = "Speech recognition is unavailable in this browser. Use the keypad.";
     else {
       const AudioContext = window.AudioContext || window.webkitAudioContext;
-      if (AudioContext) {
-        try {
-          meterAudio ||= new AudioContext();
-          meterAudio.resume().catch(() => {});
-        } catch { /* Speech recognition works without the visual meter. */ }
-      }
+      try {
+        sharedMeterAudio = launch?.voiceContext?.(window);
+        meterAudio ||= sharedMeterAudio || (AudioContext ? new AudioContext() : null);
+        meterAudio?.resume().catch(() => {});
+      } catch { /* Speech recognition works without the visual meter. */ }
       checkTurn();
     }
   }
@@ -381,7 +383,7 @@
   window.addEventListener("pagehide", () => {
     clearTimeout(checkTimer);
     stop();
-    meterAudio?.suspend().catch(() => {});
+    if (!sharedMeterAudio) meterAudio?.suspend().catch(() => {});
   });
   window.addEventListener("pageshow", () => {
     if (enabled) meterAudio?.resume().catch(() => {});

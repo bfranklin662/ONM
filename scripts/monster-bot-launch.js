@@ -1,9 +1,8 @@
 (function(root){
   "use strict";
-  const GAME_ON="audio/darts/bot-start.m4a?v=20261031-soft-chime";
-  const audio=typeof Audio==="function"?new Audio(GAME_ON):null;
+  const audio=typeof Audio==="function"?new Audio():null;
   if(audio){audio.preload="auto";audio.playsInline=true;}
-  let busy=false, launchRecognition=null;
+  let launchRecognition=null;
   let frame=null, context=null;
   let announcedSource=null,opening=false,generation=0;
   // Actual silence: do not loop the announcement at volume zero to prime audio.
@@ -13,13 +12,6 @@
     const AudioContext=root.AudioContext||root.webkitAudioContext;
     try{if(AudioContext){context ||= new AudioContext();context.resume()?.catch(()=>{});}}catch{}
     if(audio){audio.pause();audio.src=SILENCE;audio.volume=1;audio.loop=true;try{audio.play()?.catch(()=>{});}catch{}}
-  }
-  function tone(frequency,start,duration){
-    if(!context)return;
-    const oscillator=context.createOscillator(),gain=context.createGain();
-    oscillator.type="sine";oscillator.frequency.value=frequency;
-    gain.gain.setValueAtTime(0, start);gain.gain.linearRampToValueAtTime(.12,start+.015);gain.gain.exponentialRampToValueAtTime(.001,start+duration);
-    oscillator.connect(gain);gain.connect(context.destination);oscillator.start(start);oscillator.stop(start+duration+.02);
   }
   function clearLaunchVoice(){
     const launch=launchRecognition;
@@ -71,16 +63,11 @@
     if(announcedSource===source)return true;
     announcedSource=source;opening=false;
     const splash=document.getElementById("botLaunchSplash");if(splash)splash.hidden=true;
-    if(silent){stop();return true;}
-    clearLaunchVoice();
-    // The gentle chime is in the same clip as Game on, keeping both in sync.
-    if(audio){audio.loop=false;audio.pause();audio.src=GAME_ON;audio.currentTime=0;audio.volume=1;
-      try{audio.play()?.catch(()=>{});}catch{}
-    }
+    stop();
+    if(!silent)clearLaunchVoice();
     return true;
   }
   function celebrate(dialog){
-    try{context?.resume()?.catch(()=>{});if(context)[523.25,659.25,783.99,1046.5].forEach((note,i)=>tone(note,context.currentTime+i*.12,.28));}catch{}
     if(!dialog||root.matchMedia?.("(prefers-reduced-motion: reduce)").matches)return;
     for(let i=0;i<42;i++){
       const spark=document.createElement("span");spark.className="botUnlockSpark";spark.setAttribute("aria-hidden","true");
@@ -93,23 +80,7 @@
   function close(){++generation;opening=false;announcedSource=null;clearLaunchVoice();stop();frame?.remove();frame=null;document.body.style.overflow="";}
   function stop(){if(audio){audio.pause();audio.loop=false;}}
   function resetAnnouncement(source){if(frame?.contentWindow===source){stop();announcedSource=null;try{context?.resume()?.catch(()=>{});}catch{}}}
-  function start(done){
-    if(busy)return;
-    if(!audio){done(false);return;}
-    busy=true;
-    let finished=false;
-    const finish=played=>{
-      if(finished)return;
-      finished=true;busy=false;clearTimeout(watchdog);
-      audio.onended=null;audio.onerror=null;audio.pause();
-      done(played);
-    };
-    const watchdog=setTimeout(()=>finish(false),6000);
-    audio.onended=()=>finish(true);audio.onerror=()=>finish(false);
-    audio.loop=false;audio.src=GAME_ON;audio.currentTime=0;audio.volume=1;
-    // This call must stay synchronous inside the user's Play/Restart click.
-    try{audio.play()?.catch(()=>finish(false));}catch{finish(false);}
-  }
+  function start(done){done(false);}
   function prepareRestart(source){if(frame?.contentWindow===source){announcedSource=null;prime();}}
   function takeVoice(source){
     if(frame?.contentWindow!==source)return null;
@@ -119,6 +90,7 @@
     return launch;
   }
   function voiceHost(source){return frame?.contentWindow===source ? root : null;}
+  function voiceContext(source){return frame?.contentWindow===source ? context : null;}
   function voiceAudio(source){return frame?.contentWindow===source && announcedSource===source ? audio : null;}
-  root.ONMBotLaunch={start,open,ready,takeVoice,voiceHost,voiceAudio,celebrate,stop,close,resetAnnouncement,prepareRestart,isPlaying:()=>Boolean(audio&&!audio.paused&&audio.src.includes("/bot-start.m4a"))};
+  root.ONMBotLaunch={start,open,ready,takeVoice,voiceHost,voiceContext,voiceAudio,celebrate,stop,close,resetAnnouncement,prepareRestart,isPlaying:()=>false};
 })(typeof window!=="undefined"?window:globalThis);
