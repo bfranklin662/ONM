@@ -56,10 +56,17 @@
     $("casualLocked").hidden=Boolean(casualUnlocked());$("casualForm").hidden=!selected;
   }
   const botProfileNames = {1:"Billiams",2:"Andy",3:"Luke",4:"Remzi",5:"Nick",6:"Ricky",7:"Jack",8:"Andre",9:"James B",10:"Filip",11:"George T",12:"Paddy",13:"Phil L",14:"Fraser",15:"Bobby",16:"James R",17:"Rob",18:"Seb",19:"Gary",20:"Codon",21:"Lloyd"};
-  const botPracticeBios = {
-    2:"Croft Bot takes his time over the first dart. Leave him a finish and he’ll make you wish you’d taken yours.",
-    4:"Istan Bot likes to work the board and leave a tidy double. Give him a second visit at it and he’ll usually take it.",
-    18:"Seb Bot starts quietly, then finds a rhythm in the middle of the leg. Keep scoring and don’t leave him an easy double."
+  const botBios = {
+    1: "An original Monster with endless stories and a love of late nights. Famously vanished for three days in 2023. The authorities were contacted, and he was found in his bed.",
+    2: "Takes his time over the first dart, but leave him a finish and he’ll make you wish you’d taken yours.",
+    3: "The budget Luke Littler, a young gun and Exeter City fan who loves a Paddy Power board.",
+    4: "Our Turkish representative, a Millwall fan and a loose cannon with a knack for pulling off wins when they look out of reach.",
+    5: "Co-founder and captain. Game designer and bookkeeper of the Monsters. Shows some promise at the oche occasionally too.",
+    6: "Co-founder and captain. Argyle fan who loves the armband. Quit the team in November 2026 and rejoined in December 2026. Don’t mention the bike.",
+    7: "Scouted from the Alex Beckett League. A darting machine from down under, a premium signing usually found in the smoking area.",
+    8: "Alex Beckett round-the-board record holder and the first Monster to nail a ton-plus bull finish. Calm and quietly deadly.",
+    18: "Seb Bot starts quietly, then finds a rhythm in the middle of the leg. Keep scoring and don’t leave him an easy double.",
+    21: "An original Monster now living in New Zealand. Still easily talked into ‘just one beer’. Claimed he hit six 180s in 2026, but evidence was never shown."
   };
   let botProfiles;
   function loadBotProfiles() {
@@ -71,20 +78,81 @@
       return [];
     });
   }
+  const monsterProfile = (level, profiles) => profiles.find(profile =>
+    botProfileNames[level] && (profile.publicName === botProfileNames[level] || profile.aliases?.includes(botProfileNames[level])));
+  const monsterBio = (level, profile) => botBios[level] || profile?.bio ||
+    "This Monster makes you earn every leg. Keep the pressure on and be ready when your double comes up.";
+
   function showMonsterBio(level, nicknameId, bioId, isCurrent) {
     const nickname = $(nicknameId), bio = $(bioId);
     nickname.hidden = true;
     bio.hidden = true;
     loadBotProfiles().then(profiles => {
       if (!isCurrent()) return;
-      const name = botProfileNames[level];
-      const entry = name && profiles.find(profile => profile.publicName === name || profile.aliases?.includes(name));
+      const entry = monsterProfile(level, profiles);
       nickname.textContent = entry?.nickname ? `“${entry.nickname}”` : "";
-      bio.textContent = entry?.bio || botPracticeBios[level] || "This Monster makes you earn every leg. Keep the pressure on and be ready when your double comes up.";
+      bio.textContent = monsterBio(level, entry);
       nickname.hidden = !nickname.textContent;
       bio.hidden = !bio.textContent;
     });
   }
+  let clubStatSources, infoRequest = 0;
+  async function showMonsterInfo(level) {
+    if (!ready || !E.isLadderLevel(level) || !E.isUnlocked(level, progress, bestScores, survivalBest())) return;
+    const request = ++infoRequest;
+    const dialog = $("monsterInfoDialog");
+    const isCurrent = () => request === infoRequest && dialog.open;
+    $("monsterInfoTitle").textContent = botName(level);
+    $("monsterInfoAvatar").src = botAvatar(level);
+    $("monsterInfoStats").hidden = true;
+    $("monsterInfoJoined").hidden = true;
+    $("monsterInfoStatus").textContent = botProfileNames[level] ? "Loading club stats…" : "Club stats are unavailable for this bot.";
+    if (!dialog.open) dialog.showModal();
+    showMonsterBio(level, "monsterInfoNickname", "monsterInfoBio", isCurrent);
+    const legacyName = botProfileNames[level];
+    if (!legacyName) return;
+
+    try {
+      const data = window.PlayerData;
+      const statKeys = [data.KEYS.played, data.KEYS.checkouts, data.KEYS.one80s, data.KEYS.bulls, data.KEYS.tonPlus];
+      const [profiles, [tables, appearances]] = await Promise.all([
+        loadBotProfiles(),
+        clubStatSources ||= Promise.all([
+          Promise.all(data.STAT_LEAGUES.flatMap(league => league.seasons.map(season =>
+            data.fetchCSV(data.SHEETS[league.sheetKey][season])))),
+          Promise.all(Object.values(data.SHEETS.appearances).map(data.fetchCSV))
+        ])
+      ]);
+      if (!isCurrent()) return;
+      const profile = monsterProfile(level, profiles);
+      const names = [...new Set([profile?.publicName, legacyName, ...(profile?.aliases || [])].filter(Boolean))];
+      const totals = [0, 0, 0, 0, 0];
+      let found = false;
+      for (const rows of tables) {
+        const summary = names.map(name => rows.find(row =>
+          String(row.Player || row.Name || "").trim().toLowerCase() === name.toLowerCase())).find(Boolean);
+        if (!summary) continue;
+        found = true;
+        statKeys.forEach((keys, index) => { totals[index] += data.getStatFromRow(summary, keys); });
+      }
+      const dates = appearances.flat().filter(row => names.some(name => data.playerAppearsInRow(row, name)))
+        .map(row => data.safeParseDate(row["Date Played"] || row["Match Date"] || row.Date))
+        .filter(date => date && Number.isFinite(Number(date))).sort((a, b) => a - b);
+      if (dates.length) {
+        $("monsterInfoJoined").textContent = "Joined " + dates[0].toLocaleDateString("en-GB", { month: "long", year: "numeric" });
+        $("monsterInfoJoined").hidden = false;
+      }
+      const ids = ["monsterInfoAppearances", "monsterInfoCheckouts", "monsterInfo180s", "monsterInfoBulls", "monsterInfoTon"];
+      ids.forEach((id, index) => { $(id).textContent = totals[index].toLocaleString("en-GB"); });
+      $("monsterInfoStats").hidden = !found;
+      $("monsterInfoStatus").textContent = found ? "" : "No recorded club totals available.";
+      if (!tables.some(rows => rows.length)) clubStatSources = null;
+    } catch {
+      clubStatSources = null;
+      if (isCurrent()) $("monsterInfoStatus").textContent = "Couldn’t load club stats. Close and reopen to retry.";
+    }
+  }
+  $("closeMonsterInfo").addEventListener("click", () => $("monsterInfoDialog").close());
   let unlockNoticeLevel=null;
   const earnedTrophy = level => E.isLadderLevel(level) && E.MODES.every(mode => isFlawless(level, mode));
   const unlockQueueKey=()=>storageKey+"-unlocks";
@@ -377,6 +445,7 @@
       if (gold) complete++;
       const avatar = botAvatar(p.level) ? `<img class="botAvatar" src="${botAvatar(p.level)}" alt="${p.name} ${p.level>20?"avatar coming soon":"cartoon avatar"}">` : "";
       return `<article class="botLevel ${gold ? "complete flawlessComplete" : beaten ? "beatenComplete" : ""} ${unlocked ? "unlocked" : "locked"}" id="bot-level-${p.level}" aria-labelledby="bot-title-${p.level}">
+        <button type="button" class="monsterInfoButton" data-monster-info="${p.level}" aria-label="About ${escape(p.name)}" aria-haspopup="dialog">i</button>
         <div class="botCardHeading">${avatar}<div><span class="levelNumber">Level ${E.localLevel(p.level)}</span><div class="levelTitle"><h3 id="bot-title-${p.level}">${p.name} ${gold?`<span class="monsterMasterTrophy" role="img" aria-label="${p.name} mastery trophy: all five modes flawless" title="Monster Mastery · All five modes flawless">${trophyIcon}</span>`:""}</h3><div class="completionMedals"><span class="${wins.length ? "won beatenCount" : ""}">${wins.length ? `✓ Wins ${wins.length}/${E.MODES.length}` : unlocked ? "" : "🔒 Locked"}</span>${wins.length ? `<span class="gold flawlessCount">★ Flawless ${flawless}/${E.MODES.length}</span>` : ""}</div></div><span class="levelStats">${p.average}–${p.average + 5} average</span></div></div>
         <div class="modeMarks" role="group" aria-label="Match formats for ${p.name}">${E.MODES.map(mode => modeChip(p.level, mode, selectedMode)).join("")}</div>
         ${testMode && selectedMode!==null && missingWin===undefined ? `<div class="matchActions botCardControls">
@@ -683,6 +752,11 @@
     $("challengeSetup").hidden = false; $("matchPanel").hidden = true; renderLevels();
   }
   $("botLevels").addEventListener("click", event => {
+    const info = event.target.closest("[data-monster-info]");
+    if (info) {
+      showMonsterInfo(Number(info.dataset.monsterInfo));
+      return;
+    }
     const choice = event.target.closest("[data-choose-mode]");
     if (choice) {
       const level = Number(choice.dataset.chooseLevel), mode = Number(choice.dataset.chooseMode);

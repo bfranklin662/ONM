@@ -191,3 +191,20 @@ html.monsterGameDocument body.monsterLadderPage:has(#ladderTierProgress:not([hid
   font-weight: 800;
   letter-spacing: .035em;
 }
+
+.monsterLadderPage .botLevel.unlocked { position: relative; }
+.monsterLadderPage .botLevel.unlocked .botCardHeading { padding-right: 27px; }
+.monsterInfoButton { position: absolute; top: 9px; right: 9px; display: grid; place-items: center; width: 26px; height: 26px; border: 1px solid #537561; border-radius: 50%; background: #152f24; color: #d4eee0; font: 700 15px Georgia, serif; }
+.monsterInfoButton:hover, .monsterInfoButton:focus-visible { background: #315b45; color: #fff; }
+.monsterInfoDialog { max-height: calc(100dvh - 24px); overflow: auto; }
+.monsterInfoHeading { display: flex; gap: 12px; align-items: center; }
+.monsterInfoHeading img { object-fit: contain; flex: none; }
+.monsterInfoHeading h2, .monsterInfoHeading p { margin: 0 0 4px; }
+#monsterInfoJoined { font-size: 12px; opacity: .85; }
+#monsterInfoStatus:empty { display: none; }
+.monsterInfoStats { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 7px; margin-bottom: 12px; }
+.monsterInfoStats > div { display: grid; gap: 5px; padding: 9px; border: 1px solid #416550; border-radius: 8px; background: #10271e; }
+.monsterInfoStats span, .monsterInfoStats dt { font-size: 12px; color: #c0d9cb; }
+.monsterInfoStats strong, .monsterInfoStats dd { font-size: 18px; font-weight: 800; margin: 0; }
+.monsterInfoSpecials { grid-column: 1 / -1; }
+.monsterInfoSpecials dl { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 6px; margin: 0; }
