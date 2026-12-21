@@ -61,7 +61,7 @@
   }
   let listening = null, checkTimer, meterAudio, enabled = false, blocked = false, startupRetries = 0;
 
-  let pendingDisplay, sharedMeterAudio;
+  let pendingDisplay, sharedMeterAudio, editingWithKeypad = false;
   function showPreview(score) {
     preview.hidden = !Number.isInteger(score);
     preview.textContent = preview.hidden ? "" : String(score);
@@ -71,7 +71,11 @@
   window.ONMMonsterVoice = {
     preferred: () => Boolean(Recognition) && prefersVoice(),
     isActive: () => enabled && !blocked,
+    keypadVisitSubmitted() {
+      if (editingWithKeypad) setEnabled(true);
+    },
     resetVisit() {
+      if (editingWithKeypad) setEnabled(true);
       stop();
       pendingDisplay = null;
       correctionPending = false;
@@ -330,11 +334,13 @@
   toggle.closest(".scoreEntry").classList.add("botVoiceAvailable");
   edit.addEventListener("click", () => {
     if (!scorer.voiceVisit().editable) return;
-    toggle.click();
+    setEnabled(false);
+    editingWithKeypad = true;
     scorer.undo();
-    document.getElementById("scoreInput").focus();
+    document.getElementById("scoreInput").focus({ preventScroll: true });
   });
   function setEnabled(value) {
+    editingWithKeypad = false;
     enabled = value;
     pendingDisplay = null;
     showPreview();

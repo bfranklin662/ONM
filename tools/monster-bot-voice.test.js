@@ -31,6 +31,7 @@ test("voice scoring listens on entry and reopens only after the bot and callouts
   const element = id => {
     if (!elements.has(id)) elements.set(id, {
       hidden: true, value: "", classList: { add() {}, remove() {}, toggle() {} }, querySelector: () => ({ setAttribute() {}, removeAttribute() {} }), style: { setProperty() {} }, setAttribute() {}, closest: () => ({ classList }),
+      focus() { this.focused = true; },
       addEventListener(_event, handler) { this.click = handler; }
     });
     return elements.get(id);
@@ -44,6 +45,7 @@ test("voice scoring listens on entry and reopens only after the bot and callouts
       stop() { this.stopped = true; }
     },
     ONMMonsterScorer: {
+      undo() { this.undone = true; },
       voiceReady: () => ready,
       voiceVisit: () => ({ score: visits.at(-1)?.[0], remaining: 40, editable: ready && visits.length > 0 }),
       voiceScore(score, correction, gameShot) { visits.push(gameShot ? [score, correction, gameShot] : [score, correction]); playbackReady = window.ONMMonsterVoice.calloutCallback(); ready = false; }
@@ -127,6 +129,17 @@ test("voice scoring listens on entry and reopens only after the bot and callouts
   assert.equal(element("botVoiceSpoken").value, "40");
   restored.onresult(command("forty"));
   assert.equal(visits.length, previousVisits + 1);
+
+  ready = true;
+  next();
+  element("botVoiceEdit").click();
+  assert.equal(window.ONMMonsterScorer.undone, true);
+  assert.equal(element("botVoicePanel").hidden, true);
+  assert.equal(element("scoreInput").focused, true);
+  assert.equal(window.ONMMonsterVoice.preferred(), true);
+  ready = false;
+  window.ONMMonsterVoice.keypadVisitSubmitted();
+  assert.equal(element("botVoicePanel").hidden, false);
 });
 
 test("the Play click starts the saved microphone session and primes the marker audio", () => {
