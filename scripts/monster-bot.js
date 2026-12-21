@@ -57,7 +57,7 @@
   const unlockQueueKey=()=>storageKey+"-unlocks";
   const tierAnnouncementKey=(tier=2)=>testMode ? storageKey+`-tier${tier}-announced` : `onm-tier${tier}-announced-${user.uid}`;
   function showUnlockNotices(){
-    if(!ready||!user||$("ladderWelcomeDialog").open||$("ladderUnlockedDialog").open)return;
+    if(!ready||!user||$("ladderWelcomeDialog").open||$("ladderUnlockedDialog").open||$("billyTrialWalkthrough").open)return;
     $("ladderUnlockedDialog").classList.toggle("ladderTrophyCelebration", false);
     $("ladderUnlockedDialog").classList.toggle("ladderUnlockCelebration", false);
     $("ladderUnlockedDialog").classList.toggle("ladderTierCelebration", false);
@@ -306,7 +306,7 @@
     });
     $("accountLoading").hidden = ready;
     $("guestLanding").hidden = !ready || Boolean(user);
-    $("botLevels").hidden = !ready || !user;
+    $("botLevels").hidden = !ready;
     $("progressSummary").hidden = !ready;
     if (!ready) { $("botLevels").innerHTML = ""; return; }
     let complete = 0;
@@ -346,7 +346,7 @@
     $("botLevels").scrollTop = scrollTop;
   }
   async function claimBillyTrial() {
-    if (testMode || new URLSearchParams(window.location.search).get("claimBilly") !== "1") return;
+    if (testMode) return;
     const pendingKey = "onm-monster-bot-billy-trial";
     let owner;
     try { owner = sessionStorage.getItem(pendingKey); } catch { return; }
@@ -356,6 +356,9 @@
     bestScores["1-1"] = { won: 1, lost: 0 };
     await window.ONMBotData.withTimeout(syncAccount());
     sessionStorage.removeItem(pendingKey);
+    try {
+      for (const intro of ["survival", "tiers"]) localStorage.setItem(`onm-intro-${intro}-v1-${user.uid}`, "1");
+    } catch {}
     $("saveStatus").textContent = "Billy Bot win saved to your account.";
     $("saveStatus").hidden = false;
     loadCommunity(true);
@@ -388,6 +391,7 @@
     const realKey = `onm-monster-bot-${user?.uid}`;
     realProgress = testMode ? new Set(safeLoad(realKey)) : progress;
     realScores = testMode ? readScores(realKey + "-scores") : bestScores;
+    let trialClaimed = false;
     if (user) {
       try {
         const { db, firestoreSdk: sdk } = await window.ONMBotData.withTimeout(window.ONMFirebase.ready);
@@ -399,7 +403,7 @@
         }
         (playerProfile.monsterBotWins || []).filter(k => validKeys.has(k)).forEach(k => realProgress.add(k));
         for (const [key, score] of Object.entries(snap.data()?.monsterBotBestScores || {})) if (E.validWinningScore(key, score)) realScores[key] = E.bestScore(realScores[key], score);
-        const trialClaimed = await claimBillyTrial();
+        trialClaimed = await claimBillyTrial();
         // Retry wins that were saved on this device while offline.
         if (!trialClaimed && !testMode && progress.size) window.ONMBotData.withTimeout(syncAccount(),5000).catch(()=>{
           $("saveStatus").textContent = "Your saved progress is loaded. Account sync is unavailable; retry when connected.";
@@ -419,7 +423,8 @@
     ready = true;
     renderLevels();
     $("botLaunchSplash").hidden=true;
-    welcomeNewPlayer();
+    if (trialClaimed && !$("billyTrialWalkthrough").open) $("billyTrialWalkthrough").showModal();
+    else welcomeNewPlayer();
     showUnlockNotices();
     loadCommunity(Boolean(user));
   }
@@ -682,6 +687,12 @@
     renderMatch(); scheduleBot();
   });
   $("leaveMatch").addEventListener("click", levels); $("backToLevels").addEventListener("click", levels);
+  $("closeBillyTrialWalkthrough").addEventListener("click", () => $("billyTrialWalkthrough").close());
+  $("billyTrialLeaderboard").addEventListener("click", event => {
+    event.preventDefault();
+    $("billyTrialWalkthrough").close();
+    showTab(true);
+  });
   $("playBillyTrial").addEventListener("click", event => {
     event.preventDefault();
     launchBillyTrial();
@@ -738,7 +749,7 @@
         clearTimeout(timer); match = null; undo = null; busy = false; pendingCheckout = null;
         $("bullCheckoutDialog").close(); $("matchPanel").hidden = true; $("challengeSetup").hidden = false;
         user = null; testMode = false; lastTestResult = null; progress = new Set(); bestScores = {}; ready = false;
-        $("ladderWelcomeDialog").close(); $("ladderUnlockedDialog").close();
+        $("ladderWelcomeDialog").close(); $("ladderUnlockedDialog").close(); $("billyTrialWalkthrough").close();
         loadProgress();
       });
     } catch { /* A failed auth connection never enables guest play. */ }

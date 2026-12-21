@@ -399,17 +399,15 @@ test("selecting an unfinished pill updates Play without completion counts or lin
   assert.doesNotMatch(g.element("botLevels").innerHTML,/class="lockedHint"/);
 });
 
-test("visitors see only the first two levels and all modes but cannot play", async () => {
+test("visitors can see the first two levels and their formats", async () => {
   const stored = new Map([["onm-monster-bot-guest",JSON.stringify(["1-1","1-3"])]]);
   const g = await gameHarness(stored,null);
   const html = g.element("botLevels").innerHTML;
   assert.equal((html.match(/Sign up to play/g)||[]).length,0);
   assert.equal(g.element("guestLanding").hidden,false);
-  assert.equal(g.element("botLevels").hidden,true);
+  assert.equal(g.element("botLevels").hidden,false);
   assert.equal((html.match(/Requirements to play/g)||[]).length,1);
   assert.doesNotMatch(html,/Filip Bot/); assert.match(html,/Bull or Bust/);
-  assert.match(g.element("saveStatus").innerHTML,/mode=login&redirect=monster-bot.html/);
-  assert.equal(g.element("bot-level-1").scrolledIntoView.block,"start");
   assert.match(g.element("progressSummary").textContent,/0 formats won/);
   g.start(); g.score(180); g.bot();
   assert.equal(g.element("matchTitle").textContent,"");
@@ -887,7 +885,11 @@ test("a new trophy is celebrated once before other queued unlocks", async () => 
 test("a guest winner can claim the Billy trial once on the account return", async () => {
   const pending = "onm-monster-bot-billy-trial";
   const storage = new Map([[pending, "won"]]);
-  const g = await gameHarness(storage, {uid:"member", initialSearch:"?claimBilly=1"});
+  const g = await gameHarness(storage, {uid:"member"});
+  assert.equal(g.element("billyTrialWalkthrough").open, true);
+  g.element("billyTrialLeaderboard").listeners.click({preventDefault(){}});
+  assert.equal(g.element("billyTrialWalkthrough").open, false);
+  assert.equal(g.location.hash, "#leaderboard");
   assert.equal(g.element("playerSummaryBeaten").textContent, "✓ Wins 1");
   assert.equal(g.writes.length, 1);
   assert.equal(g.writes[0].path, "users/member");

@@ -90,9 +90,9 @@
       <div class="matchActions"><button id="undoLadderTestResult" type="button" class="secondary" disabled>Undo last test result</button><button id="previewLadderWelcome" type="button" class="secondary">Preview welcome</button></div>
     </section>
     <h2 id="challengeHeading" class="srOnly">Choose your Monster</h2>
-    <section id="guestLanding" class="guestLanding" aria-labelledby="guestLadderTitle" hidden>
-      <div class="guestLadderPreview" aria-hidden="true"><div class="guestPreviewCard"><span>LEVEL 2 · LOCKED</span><img src="graphics/bots/croft-bot.png" alt=""><div class="guestPreviewPills"><i>BO1 ○</i><i>BO3 ○</i><i>BO5 ○</i><i>BO7 ○</i></div></div><div class="guestPreviewCard"><span>LEVEL 1 · BILLY BOT</span><img src="graphics/bots/billy-bot.png" alt=""><div class="guestPreviewPills"><i>BO1 ○</i><i>BO3 ○</i><i>BO5 ○</i><i>BO7 ○</i></div></div></div>
-      <div class="guestLadderGate"><h2 id="guestLadderTitle">Billy Bot · BO1</h2><p>Play one leg of 501. Sign in after a win to save it and join the leaderboard.</p><a id="playBillyTrial" class="primary signupToPlay" href="dart-scorer.html?mode=bot&amp;level=1&amp;format=1&amp;guest=1">Play Billy Bot · BO1 <span aria-hidden="true">→</span></a><p class="guestSignIn">Already registered? <a href="auth.html?mode=login&amp;redirect=monster-bot.html">Sign in</a></p></div>
+    <section id="guestLanding" class="matchActions" aria-label="Guest play" hidden>
+      <a id="playBillyTrial" class="primary signupToPlay" href="dart-scorer.html?mode=bot&amp;level=1&amp;format=1&amp;guest=1">Play Billy Bot · BO1</a>
+      <a class="secondary" href="auth.html?mode=login&amp;redirect=monster-bot.html">Sign in</a>
     </section>
 
     <div class="challengeBar"><p id="progressSummary" class="srOnly" aria-live="polite"></p><p id="saveStatus" role="status" hidden></p><button id="retryAccount" type="button" class="secondary" hidden>Retry sign-in check</button></div>
@@ -123,6 +123,20 @@
     <h3>Visit history</h3><ol id="visitHistory" class="visitHistory"></ol>
   </section>
 </main>
+<dialog id="billyTrialWalkthrough" class="completionDialog ladderWelcomeDialog" aria-labelledby="billyTrialWalkthroughTitle">
+  <h2 id="billyTrialWalkthroughTitle">You’re on the leaderboard!</h2>
+  <p>Your Billy Bot BO1 win and gold star are saved. Billy’s BO3 is open.</p>
+  <ul>
+    <li><strong>Ladder.</strong> Win each format to unlock the next. Win all five without dropping a leg to earn the bot’s trophy.</li>
+    <li><strong>Casual.</strong> Practise against unlocked bots without affecting Ladder results.</li>
+    <li><strong>Survival.</strong> Once unlocked, see how many bots you can beat in one run.</li>
+    <li><strong>Ton+ Outs.</strong> Work through three-dart checkouts from 100 to 170.</li>
+  </ul>
+  <div class="matchActions">
+    <button id="closeBillyTrialWalkthrough" type="button" class="primary">Continue the Ladder</button>
+    <a id="billyTrialLeaderboard" href="#leaderboard">View leaderboard</a>
+  </div>
+</dialog>
 <dialog id="ladderWelcomeDialog" class="completionDialog ladderWelcomeDialog" aria-labelledby="ladderWelcomeTitle">
   <h2 id="ladderWelcomeTitle">Welcome to the Monster Bot Ladder</h2>
   <p>Can you beat all of the Oche Ness Monsters darts bots? Start with Billy Bot, unlock tougher opponents and climb the Ladder.</p>
@@ -160,6 +174,6 @@
   <div class="matchActions"><button id="confirmBullStart" type="button" class="primary">Confirm and play <span aria-hidden="true">→</span></button><button id="cancelBullStart" type="button" class="secondary">Back to ladder</button></div>
 </dialog>
 <dialog id="bullCheckoutDialog" class="completionDialog" aria-labelledby="bullCheckoutTitle"><h2 id="bullCheckoutTitle">How did you check out?</h2><p>Only a Bullseye (50) finish wins Bull or Bust. Any other finish loses the challenge.</p><div class="matchActions"><button id="confirmBullCheckout" type="button" class="primary">Bullseye 🎯</button><button id="otherCheckout" type="button" class="secondary">Other finish — I lose</button></div></dialog>
-<script src="scripts/firebase-client.js?v=20261104-player-identity"></script><script src="scripts/monster-bot-data.js?v=20261219-three-tiers"></script><script src="scripts/monster-bot-attempts.js?v=20261219-three-tiers"></script><script src="scripts/monster-bot-engine.js?v=20261219-three-tiers"></script><script src="scripts/dart-nick-clips.js?v=20261025-flow"></script><script src="scripts/monster-bot-launch.js?v=20261219-voice-score"></script><script src="scripts/monster-bot.js?v=20261221-guest-welcome"></script>
+<script src="scripts/firebase-client.js?v=20261104-player-identity"></script><script src="scripts/monster-bot-data.js?v=20261219-three-tiers"></script><script src="scripts/monster-bot-attempts.js?v=20261219-three-tiers"></script><script src="scripts/monster-bot-engine.js?v=20261219-three-tiers"></script><script src="scripts/dart-nick-clips.js?v=20261025-flow"></script><script src="scripts/monster-bot-launch.js?v=20261219-voice-score"></script><script src="scripts/monster-bot.js?v=20261221-trial-walkthrough"></script>
 <script src="scripts/monster-game-navigation.js?v=20261117-mode-player-panel"></script>
 <script src="/scripts/site-ui.js?v=20261125-header-nav"></script></body></html>
