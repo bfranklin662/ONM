@@ -85,7 +85,7 @@ test("player summary switches between separate Tier 1 and Tier 2 progress",async
   g.click("ladderTierOne");assert.equal(g.element("playerSummaryBeaten").textContent,"✓ Wins 25");
 });
 test("leaderboard shows trophy totals and raw challenge counts without a fixed denominator",async()=>{
-  const g=await gameHarness(new Map(),null,async()=>({completions:{},leaderboard:[{name:"Alex",level:11,unlocked:8,completed:22,flawless:20,trophies:4}]}));
+  const g=await gameHarness(new Map(),{uid:"member"},async()=>({completions:{},leaderboard:[{name:"Alex",level:11,unlocked:8,completed:22,flawless:20,trophies:4}]}));
   const html=g.element("leaderboardRows").innerHTML;assert.match(html,/challengesTotal">22<\/td>/);assert.match(html,/trophiesTotal">.*platinumTrophy.*<span>4</);assert.match(html,/<td>8<\/td>/);assert.doesNotMatch(html,/\/ 50/);
 });
 test("switching tabs updates the URL so reload restores the last viewed tab",async()=>{
@@ -125,7 +125,7 @@ test("returning to ladder announces new bots without an obsolete Casual mileston
 });
 test("leaderboard refresh icon fetches fresh results and resets its loading state",async()=>{
   const requests=[];
-  const g=await gameHarness(new Map(),null,async options=>{requests.push(options);return{completions:{},leaderboard:[]};});
+  const g=await gameHarness(new Map(),{uid:"member"},async options=>{requests.push(options);return{completions:{},leaderboard:[]};});
   g.click("leaderboardTab");await new Promise(done=>setImmediate(done));
   const before=requests.length;
   g.click("refreshLeaderboard");assert.equal(g.element("refreshLeaderboard").disabled,true);
@@ -134,7 +134,7 @@ test("leaderboard refresh icon fetches fresh results and resets its loading stat
   assert.equal(g.element("refreshLeaderboard").disabled,false);
 });
 test("leaderboard displays photo, player name and nationality flag in order",async()=>{
-  const g=await gameHarness(new Map(),null,async()=>({completions:{},leaderboard:[{name:"Nick",photoUrl:"https://example.test/nick.jpg",nationality:"Australia",flag:"🇦🇺",level:2,completed:4,flawless:3}]}));
+  const g=await gameHarness(new Map(),{uid:"member"},async()=>({completions:{},leaderboard:[{name:"Nick",photoUrl:"https://example.test/nick.jpg",nationality:"Australia",flag:"🇦🇺",level:2,completed:4,flawless:3}]}));
   const html=g.element("leaderboardRows").innerHTML;
   assert.match(html,/src="https:\/\/example.test\/nick.jpg"/);
   assert.ok(html.indexOf("botLeaderboardPhoto")<html.indexOf("<span>Nick</span>"));
@@ -173,8 +173,9 @@ test("player summary shows identity, beaten and flawless totals and completion p
 });
 test("real play buttons open the league scorer in bot mode and respect locks",async()=>{
   const g=await gameHarness();assert.equal(g.playButton(2),"");
-  assert.equal(g.playButton(1,7),"dart-scorer.html?mode=bot&level=1&format=7");
-  const visitor=await gameHarness(new Map(),null);assert.equal(visitor.playButton(),"");
+  assert.equal(g.playButton(1,7),"");
+  assert.equal(g.playButton(1,1),"dart-scorer.html?mode=bot&level=1&format=1");
+  const visitor=await gameHarness(new Map(),null);assert.equal(visitor.playButton(),"dart-scorer.html?mode=bot&level=1&format=1&guest=1");
 });
 test("casual menu only launches ladder-unlocked opponents",async()=>{
   const wins=E.LEVELS.slice(0,2).flatMap(p=>E.MODES.map(mode=>`${p.level}-${mode}`));
@@ -205,18 +206,18 @@ test("Play keeps gesture-authorised audio alive until the embedded scorer is rea
   assert.deepEqual(opened,["dart-scorer.html?mode=bot&level=1&format=3"]);
   assert.equal(g.location.href,"");assert.equal(g.element("botLaunchSplash").hidden,false);
 });
-test("leaderboard loads while account verification is pending and account timeout offers Retry",async()=>{
+test("leaderboard stays locked while account verification is pending and timeout offers Retry",async()=>{
   const g=await gameHarness(new Map(),{authPending:true},async()=>({completions:{},leaderboard:[{name:"Public player",level:2,completed:2,flawless:1}]}));
   g.click("leaderboardTab");
-  assert.match(g.element("leaderboardRows").innerHTML,/Public player/);
+  assert.equal(g.element("leaderboardRows").innerHTML,"");
   assert.equal(g.playButton(),"");
   await new Promise(resolve=>setTimeout(resolve,10));
   assert.equal(g.element("retryAccount").hidden,false);
-  assert.match(g.element("leaderboardRows").innerHTML,/Public player/);
+  assert.equal(g.element("leaderboardRows").innerHTML,"");
 });
 test("a failed leaderboard request can be retried successfully",async()=>{
   let calls=0;
-  const g=await gameHarness(new Map(),{authPending:true},async()=>{calls++;if(calls===1)throw Error("Service unavailable");return{completions:{},leaderboard:[{name:"Recovered player",level:1,completed:1,flawless:1}]};});
+  const g=await gameHarness(new Map(),{uid:"member"},async()=>{calls++;if(calls===1)throw Error("Service unavailable");return{completions:{},leaderboard:[{name:"Recovered player",level:1,completed:1,flawless:1}]};});
   assert.equal(g.element("retryLeaderboard").hidden,false);
   g.click("retryLeaderboard");await new Promise(resolve=>setImmediate(resolve));
   assert.match(g.element("leaderboardRows").innerHTML,/Recovered player/);
@@ -884,13 +885,13 @@ test("a new trophy is celebrated once before other queued unlocks", async () => 
 
 test("a guest winner can claim the Billy trial once on the account return", async () => {
   const pending = "onm-monster-bot-billy-trial";
-  const storage = new Map([[pending, "won"]]);
+  const storage = new Map([[pending, "won"], [E.guestScoreKey, '{"1-3":{"won":2,"lost":1}}']]);
   const g = await gameHarness(storage, {uid:"member"});
   assert.equal(g.element("billyTrialWalkthrough").open, true);
   g.element("billyTrialLeaderboard").listeners.click({preventDefault(){}});
   assert.equal(g.element("billyTrialWalkthrough").open, false);
   assert.equal(g.location.hash, "#leaderboard");
-  assert.equal(g.element("playerSummaryBeaten").textContent, "✓ Wins 1");
+  assert.equal(g.element("playerSummaryBeaten").textContent, "✓ Wins 2");
   assert.equal(g.writes.length, 1);
   assert.equal(g.writes[0].path, "users/member");
   assert.equal(g.writes[0].data.monsterBotBestScores["1-1"].lost, 0);
@@ -902,10 +903,19 @@ test("first-time guests see the Ladder welcome and can play Billy from it", asyn
   const g = await gameHarness(storage, null);
   assert.equal(g.element("ladderWelcomeDialog").open, true);
   assert.equal(g.element("closeLadderWelcome").textContent, "Play Billy Bot · BO1");
-  g.element("playBillyTrial").href = "dart-scorer.html?mode=bot&level=1&format=1&guest=1";
   g.click("closeLadderWelcome");
-  assert.equal(g.location.href, g.element("playBillyTrial").href);
+  assert.equal(g.location.href, "dart-scorer.html?mode=bot&level=1&format=1&guest=1");
   g.element("ladderWelcomeDialog").listeners.close();
   const retried = await gameHarness(storage, null);
   assert.notEqual(retried.element("ladderWelcomeDialog").open, true);
+});
+
+test("guest session progress unlocks BO3 while leaderboard data stays locked", async () => {
+  const storage = new Map([[E.guestScoreKey, '{"1-1":{"won":1,"lost":0}}']]);
+  const g = await gameHarness(storage, null, async () => assert.fail("Guests must not load rankings"));
+  assert.match(g.element("botLevels").innerHTML, /Play Billy Bot · Best of 3/);
+  assert.match(g.playButton(1,3), /format=3&guest=1/);
+  g.click("leaderboardTab");
+  assert.equal(g.element("lockedBotLeaderboard").hidden, false);
+  assert.equal(g.element("botLeaderboardContent").hidden, true);
 });
