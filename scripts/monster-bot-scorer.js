@@ -269,7 +269,8 @@
     if (visit.legWon && !E.checkoutPossible(visit.visitScore,dartsUsed)) { showImpossibleMessage("That checkout is not possible with those darts"); return; }
     humanVisit({...visit,dartsUsed,doublesAttempted,bullOut});
   }
-  function afterVisit({legWon} = {}) {
+  function afterVisit({playerIndex, legWon} = {}) {
+    if (playerIndex === 0) window.ONMMonsterVoice?.keypadVisitSubmitted();
     if (legWon) { undoFrame = null; replayVisit = null; onRender(); }
     if (state.winnerIndex !== null) {
       reportSurvivalResult();

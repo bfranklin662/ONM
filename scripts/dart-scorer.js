@@ -1098,7 +1098,7 @@ function unlockDartAudio() {
 
       console.log("Dart audio unlocked");
 
-      primeNotificationAudio();
+      if (!BOT_MODE) primeNotificationAudio();
     })
     .catch(err => {
       console.warn("Could not unlock dart audio:", err);
