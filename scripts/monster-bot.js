@@ -344,6 +344,22 @@
     $("progressSummary").textContent = `${progress.size} formats won · ★ ${E.goldStars(progress,bestScores)} gold stars · ${E.trophies(progress,bestScores)} trophies`;
     $("botLevels").scrollTop = scrollTop;
   }
+  async function claimBillyTrial() {
+    if (testMode || new URLSearchParams(window.location.search).get("claimBilly") !== "1") return;
+    const pendingKey = "onm-monster-bot-billy-trial";
+    let owner;
+    try { owner = sessionStorage.getItem(pendingKey); } catch { return; }
+    if (owner !== "won" && owner !== user.uid) return;
+    sessionStorage.setItem(pendingKey, user.uid);
+    progress.add("1-1");
+    bestScores["1-1"] = { won: 1, lost: 0 };
+    await window.ONMBotData.withTimeout(syncAccount());
+    sessionStorage.removeItem(pendingKey);
+    $("saveStatus").textContent = "Billy Bot win saved to your account.";
+    $("saveStatus").hidden = false;
+    loadCommunity(true);
+    return true;
+  }
   async function loadProgress() {
     ready = false;
     $("botLaunchText").textContent="Loading your Monster Bot ladder…";
@@ -382,12 +398,13 @@
         }
         (playerProfile.monsterBotWins || []).filter(k => validKeys.has(k)).forEach(k => realProgress.add(k));
         for (const [key, score] of Object.entries(snap.data()?.monsterBotBestScores || {})) if (E.validWinningScore(key, score)) realScores[key] = E.bestScore(realScores[key], score);
+        const trialClaimed = await claimBillyTrial();
         // Retry wins that were saved on this device while offline.
-        if (!testMode && progress.size) window.ONMBotData.withTimeout(syncAccount(),5000).catch(()=>{
+        if (!trialClaimed && !testMode && progress.size) window.ONMBotData.withTimeout(syncAccount(),5000).catch(()=>{
           $("saveStatus").textContent = "Your saved progress is loaded. Account sync is unavailable; retry when connected.";
           $("saveStatus").hidden = false;
         });
-        $("saveStatus").textContent = testMode ? "Signed in. Ladder test mode is active." : "Signed in. Progress synced to your account.";
+        if ($("saveStatus").hidden) $("saveStatus").textContent = testMode ? "Signed in. Ladder test mode is active." : "Signed in. Progress synced to your account.";
       } catch {
         if (!testMode) {
           $("saveStatus").textContent = "Your account progress could not be loaded. Please retry.";
@@ -397,7 +414,7 @@
           renderLevels(); $("botLaunchSplash").hidden=true; return;
         }
       }
-    } else $("saveStatus").innerHTML = `No active sign-in was found in this browser. <a href="${authUrl("login")}">Sign in and return to the game</a> or <a href="${authUrl("register")}">sign up</a>.`;
+    }
     ready = true;
     renderLevels();
     $("botLaunchSplash").hidden=true;
@@ -658,6 +675,10 @@
     renderMatch(); scheduleBot();
   });
   $("leaveMatch").addEventListener("click", levels); $("backToLevels").addEventListener("click", levels);
+  $("playBillyTrial").addEventListener("click", event => {
+    event.preventDefault();
+    if (ready && !user) launch(event.currentTarget.href, "Loading Billy Bot · BO1");
+  });
   $("ladderTab").addEventListener("click", () => window.location.hash==="#casual"?openCasual():showTab(false));
   $("leaderboardTab").addEventListener("click", () => showTab(true));
   $("casualTab").addEventListener("click",openCasual);

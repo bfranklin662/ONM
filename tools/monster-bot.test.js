@@ -45,6 +45,7 @@ async function gameHarness(stored = new Map(), account = { uid: "test-member" },
       } })
     }, location: {href:"",origin:"https://ochenessmonsters.com",pathname:"/monster-bot.html",search:account?.initialSearch||"",hash:account?.initialHash||""}, history:{replaceState(_state,_title,url){if(typeof url==="string")context.window.location.hash=url;else Object.assign(context.window.location,{href:url.href,search:url.search,hash:url.hash});}}, addEventListener() {} },
     document: { getElementById: element },
+    sessionStorage: { getItem:k=>stored.get(k), setItem:(k,v)=>stored.set(k,v), removeItem:k=>stored.delete(k) },
     localStorage: { getItem: k => stored.get(k) || null, setItem: (k, v) => stored.set(k, v) },
     requestAnimationFrame: fn => fn(), setTimeout: fn => { callback = fn; return 1; }, clearTimeout: () => { callback = null; }, confirm: () => true, Math, URL, URLSearchParams
   };
@@ -881,4 +882,15 @@ test("a new trophy is celebrated once before other queued unlocks", async () => 
   g.click("closeLadderUnlocked");
   assert.equal(storage.get("onm-monster-bot-member-unlocks"), "[2]");
   assert.equal(g.element("ladderUnlockedTitle").textContent, "You've unlocked Croft Bot!");
+});
+
+test("a guest winner can claim the Billy trial once on the account return", async () => {
+  const pending = "onm-monster-bot-billy-trial";
+  const storage = new Map([[pending, "won"]]);
+  const g = await gameHarness(storage, {uid:"member", initialSearch:"?claimBilly=1"});
+  assert.equal(g.element("playerSummaryBeaten").textContent, "✓ Wins 1");
+  assert.equal(g.writes.length, 1);
+  assert.equal(g.writes[0].path, "users/member");
+  assert.equal(g.writes[0].data.monsterBotBestScores["1-1"].lost, 0);
+  assert.equal(storage.has(pending), false);
 });
