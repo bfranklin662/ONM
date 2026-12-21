@@ -73,6 +73,9 @@ body.monsterBotScorer .botVoiceToggle{grid-column:-2 / -1;grid-row:1;display:gri
 .botVoicePanel{display:grid;place-content:center;justify-items:center;gap:8px;height:100%;min-height:0;padding:4px 8px;box-sizing:border-box;border:1px solid #375849;border-radius:12px;background:#102820;text-align:center}
 .botVoicePanel p{margin:0;color:#c4dfd5;font-size:12px;line-height:1.25}
 .botVoiceMeter{display:block;width:min(360px,100%);height:clamp(38px,10vh,80px);overflow:visible}
+.botVoicePreview,.botVoiceMeter{grid-row:1;grid-column:1}
+.botVoicePreview{display:grid;place-items:center;height:clamp(38px,10vh,80px);font-size:clamp(2rem,8vh,4.5rem);font-weight:850;line-height:1;color:#91edc6;font-variant-numeric:tabular-nums}
+.botVoicePreview[hidden],.botVoiceMeter[hidden]{display:none}
 .botVoiceBaseline{stroke:#527a68;opacity:.7}
 .botVoiceMeter path{stroke-linecap:round;stroke-width:2}
 .botVoiceSignal{fill:none;stroke:#91edc6;filter:drop-shadow(0 0 5px #67e0bd80)}

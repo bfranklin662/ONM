@@ -54,13 +54,15 @@
     $("monsterBotSplash").hidden = true;
     document.body.classList.remove("monsterBotLoading");
     render();
-    if(window.parent!==window && window.parent?.ONMBotLaunch?.ready(window)) {
+    window.ONMMonsterVoice?.resetVisit();
+    const silentStart = window.ONMMonsterVoice?.preferred();
+    if(window.parent!==window && window.parent?.ONMBotLaunch?.ready(window, silentStart)) {
       // The gesture-authorised parent audio plays as the ready scorer is revealed.
     } else if(params.get("intro")==="played") {
       // Consume the launch cue so a later refresh is treated as a fresh game.
       const url=new URL(window.location.href);url.searchParams.delete("intro");
       window.history?.replaceState(null,"",url.pathname+url.search+url.hash);
-    } else playDartCallout("bot-start.m4a");
+    } else if (!silentStart) playDartCallout("bot-start.m4a");
   }
   const clone = value => JSON.parse(JSON.stringify(value));
   function humanVisit(visit) {
@@ -242,7 +244,7 @@
     if (error && previousScore-score>=0 && previousScore-score!==1) return error;
     if (correction) {
       undo();
-      playDartCallout("correction.m4a");
+      if (!window.ONMMonsterVoice?.isActive()) playDartCallout("correction.m4a");
     }
     if (score === 0 && !bullMode) {
       humanVisit({ playerIndex: 0, visitScore: 0, previousScore, legWon: false, bust: false, dartsUsed: 3, doublesAttempted: 0 });
@@ -299,7 +301,7 @@
         replayVisit = null;
         els.submit.disabled = false;
         applyVisit({playerIndex:1,visitScore:visit.score,previousScore,legWon:visit.remaining === 0,bust:Boolean(visit.bust),dartsUsed:visit.darts,doublesAttempted:casual?visit.attempts||0:0,bullOut:visit.remaining === 0 && visit.hits?.at(-1) === 50});
-      },1000);
+      },window.ONMMonsterVoice?.isActive() ? 250 : 1000);
     }
     waitForAnnouncement();
   }
@@ -414,7 +416,7 @@
       els.gameTitleText.textContent = `${startingScore} · ${formatLabel} · ${profile.name}`;
       if(casual)$("screenTitleText").textContent="Casual Bot Game";
       if(survival)$("screenTitleText").textContent="Monster Survival";
-      $("monsterBotNotice").textContent = bullMode ? "301 · One-shot Bull or Bust: finish on Bull and confirm it. Below 50, a bust or a zero visit when on a finish loses. You can't intentionally bust to return to 50 or more." : "You throw first in leg one; the starting player alternates each leg. The bot throws one second after the announcement finishes.";
+      $("monsterBotNotice").textContent = bullMode ? "301 · One-shot Bull or Bust: finish on Bull and confirm it. Below 50, a bust or a zero visit when on a finish loses. You can't intentionally bust to return to 50 or more." : "You throw first in leg one; the starting player alternates each leg. The bot throws after the announcement finishes.";
       if(survival)$("monsterBotNotice").textContent=`Survival · Round ${survivalRound}/10 · One 501 leg. Lose, quit or restart and your run begins again with ${survivalFirst}.`;
       $("botRestartGame").hidden = false;
       if(survival)$("botRestartGame").textContent=`Restart run from ${survivalFirst}`;
@@ -451,7 +453,7 @@
   $("closeBotUnlocked").addEventListener("click",()=>$("botUnlockedDialog").close());
   $("continueGuestLadder").addEventListener("click", exit);
   $("botRestartGame").addEventListener("click",rematch);
-  window.ONMMonsterScorer = {init,submit,undo,voiceVisit,voiceReady,voiceScore,confirmCheckout,afterVisit,onRender,showResult,showUnlock,exit,rematch,photo,tracksCheckouts:()=>casual,cancelCheckout:()=>{if(bullMode && pendingCheckoutPrompt?.legWon){lose("Bull checkout was not confirmed.");return true;}return false;},canPlay:()=>active && state.currentPlayer === 0 && state.winnerIndex === null};
+  window.ONMMonsterScorer = {init,submit,undo,voiceVisit,voiceReady,voiceScore,voiceCheckoutPending:()=>Boolean(pendingCheckoutPrompt),preloadVoiceScore:(score,gameShot)=>preloadDartCallout(dartCalloutSource(gameShot ? "game-shot.mp3" : `score-${score}.mp3`)),confirmCheckout,afterVisit,onRender,showResult,showUnlock,exit,rematch,photo,tracksCheckouts:()=>casual,cancelCheckout:()=>{if(bullMode && pendingCheckoutPrompt?.legWon){lose("Bull checkout was not confirmed.");return true;}return false;},canPlay:()=>active && state.currentPlayer === 0 && state.winnerIndex === null};
   window.addEventListener("pagehide",()=>{exited=true;active=false;clearTimeout(timer);clearTimeout(lossVoiceTimer);window.speechSynthesis?.cancel();});
   init();
 })();
