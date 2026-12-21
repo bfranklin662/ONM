@@ -60,7 +60,7 @@
 
     <a href="/match">Match</a>
   </div>
-<link rel="stylesheet" href="styles/monster-game-layout.css?v=20261221-unlock-celebrations">
+<link rel="stylesheet" href="styles/monster-game-layout.css?v=20261221-ladder-identity">
 <main>
   <nav id="modeNavigation" class="modeNavigation" aria-label="Game modes"></nav>
   <div class="ladderSurface">
@@ -70,6 +70,10 @@
       <div id="ladderPlayerIdentity" class="gameModeIdentity" hidden>
         <img id="playerSummaryPhoto" src="graphics/logoWoText.png" alt="">
         <strong id="playerSummaryName"></strong>
+      </div>
+      <div id="guestPlayerIdentity" class="gameModeIdentity" hidden>
+        <span class="guestPlayerAvatar" aria-hidden="true"></span>
+        <a href="auth.html?mode=login&amp;redirect=%2Fmonster-bot.html%23game">Sign in</a>
       </div>
     </div>
     <div id="ladderTierTabs" class="ladderTierTabs" role="tablist" aria-label="Ladder tiers" hidden><button id="ladderTierOne" type="button" role="tab" aria-selected="true">Tier 1</button><button id="ladderTierTwo" type="button" role="tab" aria-selected="false" hidden>Tier 2</button><button id="ladderTierThree" type="button" role="tab" aria-selected="false" hidden>Tier 3</button></div>
@@ -90,10 +94,6 @@
       <div class="matchActions"><button id="undoLadderTestResult" type="button" class="secondary" disabled>Undo last test result</button><button id="previewLadderWelcome" type="button" class="secondary">Preview welcome</button></div>
     </section>
     <h2 id="challengeHeading" class="srOnly">Choose your Monster</h2>
-    <section id="guestLanding" class="matchActions" aria-label="Guest play" hidden>
-      <button id="guestLadderHelp" class="secondary" type="button">How to play</button>
-      <a class="secondary" href="auth.html?mode=login&amp;redirect=monster-bot.html">Sign in</a>
-    </section>
 
     <div class="challengeBar"><p id="progressSummary" class="srOnly" aria-live="polite"></p><p id="saveStatus" role="status" hidden></p><button id="retryAccount" type="button" class="secondary" hidden>Retry sign-in check</button></div>
     <div id="accountLoading" class="accountLoading" role="status" aria-live="polite"><img src="graphics/logoWText.png" alt="Oche Ness Monsters"><span id="accountSpinner" class="accountSpinner" aria-hidden="true"></span><p id="accountLoadingText">Loading your Monster Bot progress…</p></div>
@@ -175,6 +175,6 @@
   <div class="matchActions"><button id="confirmBullStart" type="button" class="primary">Confirm and play <span aria-hidden="true">→</span></button><button id="cancelBullStart" type="button" class="secondary">Back to ladder</button></div>
 </dialog>
 <dialog id="bullCheckoutDialog" class="completionDialog" aria-labelledby="bullCheckoutTitle"><h2 id="bullCheckoutTitle">How did you check out?</h2><p>Only a Bullseye (50) finish wins Bull or Bust. Any other finish loses the challenge.</p><div class="matchActions"><button id="confirmBullCheckout" type="button" class="primary">Bullseye 🎯</button><button id="otherCheckout" type="button" class="secondary">Other finish — I lose</button></div></dialog>
-<script src="scripts/firebase-client.js?v=20261104-player-identity"></script><script src="scripts/monster-bot-data.js?v=20261219-three-tiers"></script><script src="scripts/monster-bot-attempts.js?v=20261219-three-tiers"></script><script src="scripts/monster-bot-engine.js?v=20261221-guest-ladder"></script><script src="scripts/dart-nick-clips.js?v=20261025-flow"></script><script src="scripts/monster-bot-launch.js?v=20261219-voice-score"></script><script src="scripts/monster-bot.js?v=20261221-guest-ladder"></script>
-<script src="scripts/monster-game-navigation.js?v=20261117-mode-player-panel"></script>
+<script src="scripts/firebase-client.js?v=20261104-player-identity"></script><script src="scripts/monster-bot-data.js?v=20261219-three-tiers"></script><script src="scripts/monster-bot-attempts.js?v=20261219-three-tiers"></script><script src="scripts/monster-bot-engine.js?v=20261221-guest-ladder"></script><script src="scripts/dart-nick-clips.js?v=20261025-flow"></script><script src="scripts/monster-bot-launch.js?v=20261219-voice-score"></script><script src="scripts/monster-bot.js?v=20261221-ladder-identity"></script>
+<script src="scripts/monster-game-navigation.js?v=20261221-ladder-identity"></script>
 <script src="/scripts/site-ui.js?v=20261125-header-nav"></script></body></html>

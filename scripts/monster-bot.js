@@ -55,7 +55,7 @@
     $("casualSelectedName").textContent=selected?`${selected.name} · ${selected.average}–${selected.average+5} average`:"";
     $("casualLocked").hidden=Boolean(casualUnlocked());$("casualForm").hidden=!selected;
   }
-  const botProfileNames = {1:"Billiams",2:"Andy",3:"Luke",4:"Remzi",5:"Nick",6:"Ricky",7:"Jack",8:"Andre",10:"Filip",11:"George T",12:"Paddy",13:"Phil L",15:"Bobby",16:"James R",17:"Rob",19:"Gary",20:"Codon",21:"Lloyd"};
+  const botProfileNames = {1:"Billiams",2:"Andy",3:"Luke",4:"Remzi",5:"Nick",6:"Ricky",7:"Jack",8:"Andre",9:"James B",10:"Filip",11:"George T",12:"Paddy",13:"Phil L",15:"Bobby",16:"James R",17:"Rob",19:"Gary",20:"Codon",21:"Lloyd"};
   const botProfiles = typeof fetch === "function" ? fetch("data/player-profile.json")
     .then(response => response.ok ? response.json() : {}).catch(() => ({})) : Promise.resolve({});
   function showMonsterBio(level, nicknameId, bioId, isCurrent) {
@@ -156,8 +156,9 @@
       : onLeaderboard ? "Leaderboard · Ladder" : "Monster Bot Ladder";
     $("botPageTitle").classList.toggle("srOnly", onLadder);
     $("ladderPlayerIdentity").hidden = !ready || !user;
+    $("guestPlayerIdentity").hidden = !ready || Boolean(user);
     $("playerSummaryProgress").hidden = !ready || mode === "#casual" || (onLeaderboard && !user);
-    $("ladderTierTabs").hidden = !onLadder || !tierVisible(2);
+    $("ladderTierTabs").hidden = !ready || !onLadder;
     $("playerSummaryCompletion").hidden = !onLadder;
     $("ladderTierProgress").hidden = !ready || !onLadder;
     if (!ready) return;
@@ -336,7 +337,6 @@
       $(id).setAttribute("aria-selected",String(selectedTier===index+1));
     });
     $("accountLoading").hidden = ready;
-    $("guestLanding").hidden = !ready || Boolean(user);
     $("botLevels").hidden = !ready;
     $("progressSummary").hidden = !ready;
     if (!ready) { $("botLevels").innerHTML = ""; return; }
@@ -731,7 +731,6 @@
     $("billyTrialWalkthrough").close();
     showTab(true);
   });
-  $("guestLadderHelp").addEventListener("click", showWelcome);
   $("ladderTab").addEventListener("click", () => window.location.hash==="#casual"?openCasual():showTab(false));
   $("leaderboardTab").addEventListener("click", () => showTab(true));
   $("casualTab").addEventListener("click",openCasual);
@@ -750,7 +749,7 @@
     if(!casualUnlocked()||!Number.isSafeInteger(legs)||legs<1||legs%2!==1||![301,501,701].includes(start)||!allBots.some(p=>p.level===level&&isCasualBotUnlocked(level))){$("casualError").textContent="Choose an unlocked bot and an odd best-of length: 1, 3, 5, 7…";return;}
     launch(`dart-scorer.html?mode=bot&casual=1&level=${level}&format=1&legs=${legs}&start=${start}`,`Loading casual ${botName(level)} · BO${legs}`);
   });
-  window.ONMMonsterLadder={returnToLadder:async(casual)=>{
+  window.ONMMonsterLadder={showWelcome,returnToLadder:async(casual)=>{
     window.ONMBotLaunch?.close?.();if(casual)openCasual();else showTab(false);
     if (testMode && !casual) { renderLevels(); return; }
     await loadProgress();

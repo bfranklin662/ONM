@@ -167,3 +167,8 @@ html.monsterGameDocument body.monsterLadderPage:has(#ladderTierProgress:not([hid
 .ladderUnlockCelebration #ladderUnlockedAvatar { box-sizing: border-box; border: 1px solid #6bc59b; border-radius: 24px; padding: 8px; background: #102719; box-shadow: 0 0 30px #6bc59b44; animation: ladderTrophyReveal .45s ease-out both; }
 .ladderTierCelebration #ladderUnlockedAvatar { border-color: #dfb75d; box-shadow: 0 0 36px #dfb75d55; }
 @media (prefers-reduced-motion: reduce) { .ladderUnlockCelebration #ladderUnlockedAvatar { animation: none; } }
+
+.monsterLadderPage #guestPlayerIdentity { display: flex; align-items: center; gap: 8px; margin-left: auto; }
+.monsterLadderPage #guestPlayerIdentity a { color: var(--game-card-text); font-weight: 700; white-space: nowrap; }
+.monsterLadderPage .guestPlayerAvatar { display: block; width: 28px; height: 28px; flex: none; border: 1px solid var(--game-card-border); border-radius: 50%; background: #20372d; }
+.monsterLadderPage #playerSummary .gameModeSummaryHeading:has(#guestPlayerIdentity:not([hidden])) .gameHelpButton { margin-left: 0; }
