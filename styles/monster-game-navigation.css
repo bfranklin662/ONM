@@ -11,3 +11,6 @@
 .gameModeSummaryHeading .gameHelpButton { margin-inline-start: auto; }
 .gameModeIdentity { display: flex; align-items: center; gap: 9px; min-width: 0; }
 .gameModeIdentity > img { width: 40px; height: 40px; object-fit: cover; border-radius: 50%; flex: none; }
+
+.warmUpNavigation[hidden] { display: none; }
+.warmUpNavigation.modeNavigation { margin-top: -5px; }
