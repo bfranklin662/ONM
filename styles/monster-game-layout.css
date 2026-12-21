@@ -84,8 +84,8 @@ html.monsterGameDocument body.monsterLadderPage:has(#ladderTierProgress:not([hid
 .monsterLadderPage .ladderBotStrips .flawless { background: #efc656; }
 .monsterLadderPage .playerSummaryCompletion { margin: 0; }
 .monsterLadderPage #ladderPanel { min-height: 0; }
-.monsterLadderPage .ladderScrollFrame { display: flex; flex-direction: column; flex: 1; min-height: 0; margin-top: 0; }
-.monsterLadderPage .ladderScrollFrame .botLevels { flex: 1; min-height: 0; max-height: none; overscroll-behavior: contain; }
+.monsterLadderPage .ladderScrollFrame { display: flex; flex-direction: column; flex: 0 1 auto; min-height: 0; margin-top: 0; }
+.monsterLadderPage .ladderScrollFrame .botLevels { flex: 0 1 auto; min-height: 0; max-height: none; overscroll-behavior: contain; }
 .monsterLadderPage .challengeBar:not(:has(#saveStatus:not([hidden]), #retryAccount:not([hidden]))) { margin: 0; }
 .monsterLadderPage #ladderTestControls { padding-top: 4px; margin-top: 3px; }
 .monsterLadderPage #ladderTestControls h3, .monsterLadderPage #ladderTestControls p { margin: 3px 0; }
@@ -96,7 +96,7 @@ html.monsterGameDocument body.monsterLadderPage:has(#ladderTierProgress:not([hid
 .monsterLadderPage #playerSummary .playerSummaryTotals { margin: 0; }
 .monsterLadderPage:has(#ladderTierProgress:not([hidden])) :is(#challengeSetup, #ladderPanel) {
   display: flex;
-  flex: 1;
+  flex: 0 1 auto;
   flex-direction: column;
   min-height: 0;
   overflow: hidden;
@@ -105,7 +105,7 @@ html.monsterGameDocument body.monsterLadderPage:has(#ladderTierProgress:not([hid
 .monsterLadderPage:has(#ladderTierProgress:not([hidden])) .ladderSurface {
   display: flex;
   flex-direction: column;
-  flex: 1;
+  flex: 0 1 auto;
   min-height: 0;
   overflow: hidden;
   border: 1px solid var(--game-card-border);
@@ -157,3 +157,5 @@ html.monsterGameDocument body.monsterLadderPage:has(#ladderTierProgress:not([hid
 .ladderTrophyHero .platinumTrophy { width: 54px; height: 54px; color: inherit; }
 @keyframes ladderTrophyReveal { from { opacity: 0; transform: scale(.6); } to { opacity: 1; transform: scale(1); } }
 @media (prefers-reduced-motion: reduce) { .ladderTrophyHero { animation: none; } }
+
+.monsterLadderPage .ladderScrollFrame .botLevel { flex: none; }
