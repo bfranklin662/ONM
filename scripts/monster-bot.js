@@ -52,10 +52,12 @@
     $("casualLocked").hidden=Boolean(casualUnlocked());$("casualForm").hidden=!selected;
   }
   let unlockNoticeLevel=null;
+  const earnedTrophy = level => E.isLadderLevel(level) && E.MODES.every(mode => isFlawless(level, mode));
   const unlockQueueKey=()=>storageKey+"-unlocks";
   const tierAnnouncementKey=(tier=2)=>testMode ? storageKey+`-tier${tier}-announced` : `onm-tier${tier}-announced-${user.uid}`;
   function showUnlockNotices(){
     if(!ready||!user||$("ladderWelcomeDialog").open||$("ladderUnlockedDialog").open)return;
+    $("ladderUnlockedKicker").textContent = "NEW MONSTER UNLOCKED";
     try{
       for(const intro of testMode ? [] : ["survival","tiers"]){
         if(localStorage.getItem(`onm-intro-${intro}-v1-${user.uid}`))continue;
@@ -67,6 +69,19 @@
       }
     }catch{}
     let queue=[];try{queue=JSON.parse(localStorage.getItem(unlockQueueKey())||"[]");for(const level of tierEntryLevels)if(E.isUnlocked(level,progress,bestScores)&&!localStorage.getItem(tierAnnouncementKey(E.tierOf(level)))&&!queue.includes(level))queue.push(level);}catch{}
+    const mastery = Array.isArray(queue) && queue.find(item =>
+      typeof item === "string" && item.startsWith("trophy:") && earnedTrophy(Number(item.slice(7))));
+    if (mastery) {
+      const level = Number(mastery.slice(7));
+      unlockNoticeLevel = mastery;
+      $("ladderUnlockedKicker").innerHTML = trophyIcon + " MASTERY TROPHY";
+      $("ladderUnlockedTitle").textContent = botName(level) + " trophy earned!";
+      $("ladderUnlockedAvatar").src = botAvatar(level);
+      $("ladderUnlockedDetail").textContent = "You won all five formats without dropping a leg.";
+      $("ladderUnlockedDialog").showModal();
+      window.ONMBotLaunch?.celebrate?.($("ladderUnlockedDialog"));
+      return;
+    }
     const next=Array.isArray(queue)?queue.find(level=>Number.isInteger(level)&&level>1&&E.isLadderLevel(level)&&E.isUnlocked(level,progress,bestScores,survivalBest())):null;
     if(next){
       unlockNoticeLevel=next;const bot=allBots[next-1];
@@ -403,6 +418,7 @@
     lastTestResult = { progress: [...progress], bestScores: { ...bestScores }, queue: [...queue], announced, selectedTier };
     const unlocked = () => ladderBots.filter(bot => E.isUnlocked(bot.level, progress, bestScores, survivalBest())).map(bot => bot.level);
     const before = new Set(unlocked());
+    const hadTrophy = earnedTrophy(level);
     const key = `${level}-${format}`;
     if (result === "loss") {
       progress.delete(key);
@@ -413,7 +429,8 @@
       modes.delete(level);
     }
     const after = unlocked();
-    queue = [...new Set([...queue.filter(level => after.includes(level)), ...after.filter(level => !before.has(level))])];
+    if (!hadTrophy && earnedTrophy(level)) queue.push("trophy:" + level);
+    queue = [...new Set([...queue.filter(item => typeof item === "number" ? after.includes(item) : typeof item === "string" && earnedTrophy(Number(item.slice(7)))), ...after.filter(level => !before.has(level))])];
     try {
       localStorage.setItem(unlockQueueKey(), JSON.stringify(queue));
       for(const id of tierEntryLevels)if(!after.includes(id))localStorage.removeItem(tierAnnouncementKey(E.tierOf(id)));
@@ -609,7 +626,7 @@
   $("cancelBullStart").addEventListener("click",()=>{pendingBullGame=null;$("bullStartDialog").close();});
   $("bullStartDialog").addEventListener("cancel",()=>{pendingBullGame=null;});
   $("closeLadderUnlocked").addEventListener("click",()=>{
-    if(typeof unlockNoticeLevel==="string")try{localStorage.setItem(`onm-intro-${unlockNoticeLevel}-v1-${user.uid}`,"1");}catch{}
+    if(["survival","tiers"].includes(unlockNoticeLevel))try{localStorage.setItem(`onm-intro-${unlockNoticeLevel}-v1-${user.uid}`,"1");}catch{}
     if(tierEntryLevels.includes(unlockNoticeLevel))try{localStorage.setItem(tierAnnouncementKey(E.tierOf(unlockNoticeLevel)),"1");}catch{}
     let queue=[];try{queue=JSON.parse(localStorage.getItem(unlockQueueKey())||"[]");}catch{}
     try{localStorage.setItem(unlockQueueKey(),JSON.stringify(Array.isArray(queue)?queue.filter(level=>level!==unlockNoticeLevel):[]));}catch{}

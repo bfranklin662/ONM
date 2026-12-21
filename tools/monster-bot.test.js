@@ -865,3 +865,18 @@ test("the personal leaderboard summary combines all tiers", async () => {
   g.click("ladderTab");
   assert.equal(g.element("playerSummaryBeaten").textContent, "✓ Wins 5");
 });
+
+test("a new trophy is celebrated once before other queued unlocks", async () => {
+  const wins = E.MODES.map(mode => "1-" + mode);
+  const scores = Object.fromEntries(wins.map(key => [key, { won:E.legsNeeded(Number(key.split("-")[1])), lost:0 }]));
+  const storage = new Map([
+    ["onm-monster-bot-member-unlocks", '["trophy:1",2]'],
+    ["onm-intro-survival-v1-member","1"],
+    ["onm-intro-tiers-v1-member","1"]
+  ]);
+  const g = await gameHarness(storage, {uid:"member", seedWins:wins, seedScores:scores});
+  assert.equal(g.element("ladderUnlockedTitle").textContent, "Billy Bot trophy earned!");
+  g.click("closeLadderUnlocked");
+  assert.equal(storage.get("onm-monster-bot-member-unlocks"), "[2]");
+  assert.equal(g.element("ladderUnlockedTitle").textContent, "You've unlocked Croft Bot!");
+});
