@@ -76,10 +76,12 @@ body.monsterBotScorer .botVoiceToggle{grid-column:-2 / -1;grid-row:1;display:gri
 .botVoicePreview,.botVoiceMeter{grid-row:1;grid-column:1}
 .botVoicePreview{display:grid;place-items:center;height:clamp(38px,10vh,80px);font-size:clamp(2rem,8vh,4.5rem);font-weight:850;line-height:1;color:#91edc6;font-variant-numeric:tabular-nums}
 .botVoicePreview[hidden],.botVoiceMeter[hidden]{display:none}
-.botVoiceBaseline{stroke:#527a68;opacity:.7}
+.botVoiceMeter{--wave-colour:#81d9a9;--wave-glow:#67e0bd80}
+.botVoiceMeter.micListening{--wave-colour:#ffdb65;--wave-glow:#ffdb6580}
+.botVoiceBaseline{stroke:var(--wave-colour);opacity:.7}
 .botVoiceMeter path{stroke-linecap:round;stroke-width:2}
-.botVoiceSignal{fill:none;stroke:#91edc6;filter:drop-shadow(0 0 5px #67e0bd80)}
-.botVoiceSpeech{display:none;fill:none;stroke:#67e0bd;transform-origin:center;animation:botVoicePulse .46s ease-in-out infinite alternate}
+.botVoiceSignal{fill:none;stroke:var(--wave-colour);filter:drop-shadow(0 0 5px var(--wave-glow))}
+.botVoiceSpeech{display:none;fill:none;stroke:var(--wave-colour);transform-origin:center;animation:botVoicePulse .46s ease-in-out infinite alternate}
 .botVoiceMeter.speechDetected:not(.hasSignal) .botVoiceSpeech{display:block}
 @keyframes botVoicePulse{from{transform:scaleY(.55)}to{transform:scaleY(1.15)}}
 @media(prefers-reduced-motion:reduce){.botVoiceSpeech{animation:none}}

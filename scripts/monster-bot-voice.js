@@ -114,6 +114,7 @@
   function stop(session = listening) {
     if (!session || session !== listening) return;
     listening = null;
+    meter.classList.remove("micListening");
     clearTimeout(session.timeout);
     clearTimeout(session.finalTimer);
     try { session.recognition.abort(); } catch { /* The recogniser may have already closed. */ }
@@ -190,7 +191,7 @@
     updateLastVisit();
     if (!scorer.voiceReady()) {
       stop();
-      status.textContent = "Waiting for your turn…";
+      status.textContent = "Mic paused · waiting for your turn…";
       queueCheck();
       return;
     }
@@ -217,8 +218,12 @@
     recognition.onaudiostart = () => {
       if (session !== listening) return;
       clearTimeout(session.timeout);
+      meter.classList.add("micListening");
       startupRetries = 0;
       startMeter(session);
+    };
+    recognition.onaudioend = () => {
+      if (session === listening) meter.classList.remove("micListening");
     };
     recognition.onsoundstart = () => {
       if (session === listening) meter.classList.add("speechDetected");
