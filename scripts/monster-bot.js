@@ -16,10 +16,11 @@
   const welcomeKey = () => storageKey + "-welcome-v1";
   function showWelcome() {
     const dialog = $("ladderWelcomeDialog");
+    $("closeLadderWelcome").textContent = user ? "Start the Ladder" : "Play Billy Bot · BO1";
     if (!dialog.open) dialog.showModal();
   }
   function welcomeNewPlayer() {
-    if (!ready || !user || $("ladderPanel").hidden || progress.size || (!testMode && playerProfile.monsterBotStarted)) return;
+    if (!ready || $("ladderPanel").hidden || progress.size || (!testMode && playerProfile.monsterBotStarted)) return;
     try { if (!localStorage.getItem(welcomeKey())) showWelcome(); } catch {}
   }
   const requestedTier=Number(new URLSearchParams(window.location.search).get("tier"));
@@ -484,9 +485,15 @@
     selectTier(previous.selectedTier);
   });
   $("previewLadderWelcome").addEventListener("click", () => { if (testMode) showWelcome(); });
-  $("closeLadderWelcome").addEventListener("click", () => $("ladderWelcomeDialog").close());
+  function launchBillyTrial() {
+    if (ready && !user) launch($("playBillyTrial").href, "Loading Billy Bot · BO1");
+  }
+  $("closeLadderWelcome").addEventListener("click", () => {
+    $("ladderWelcomeDialog").close();
+    launchBillyTrial();
+  });
   $("ladderWelcomeDialog").addEventListener("close", () => {
-    if (!ready || !user) return;
+    if (!ready) return;
     try { localStorage.setItem(welcomeKey(), "1"); } catch {}
     showUnlockNotices();
   });
@@ -677,7 +684,7 @@
   $("leaveMatch").addEventListener("click", levels); $("backToLevels").addEventListener("click", levels);
   $("playBillyTrial").addEventListener("click", event => {
     event.preventDefault();
-    if (ready && !user) launch(event.currentTarget.href, "Loading Billy Bot · BO1");
+    launchBillyTrial();
   });
   $("ladderTab").addEventListener("click", () => window.location.hash==="#casual"?openCasual():showTab(false));
   $("leaderboardTab").addEventListener("click", () => showTab(true));

@@ -894,3 +894,16 @@ test("a guest winner can claim the Billy trial once on the account return", asyn
   assert.equal(g.writes[0].data.monsterBotBestScores["1-1"].lost, 0);
   assert.equal(storage.has(pending), false);
 });
+
+test("first-time guests see the Ladder welcome and can play Billy from it", async () => {
+  const storage = new Map();
+  const g = await gameHarness(storage, null);
+  assert.equal(g.element("ladderWelcomeDialog").open, true);
+  assert.equal(g.element("closeLadderWelcome").textContent, "Play Billy Bot · BO1");
+  g.element("playBillyTrial").href = "dart-scorer.html?mode=bot&level=1&format=1&guest=1";
+  g.click("closeLadderWelcome");
+  assert.equal(g.location.href, g.element("playBillyTrial").href);
+  g.element("ladderWelcomeDialog").listeners.close();
+  const retried = await gameHarness(storage, null);
+  assert.notEqual(retried.element("ladderWelcomeDialog").open, true);
+});
