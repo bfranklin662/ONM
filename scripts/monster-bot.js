@@ -87,18 +87,21 @@
 
   function showMonsterBio(level, nicknameId, bioId, isCurrent) {
     const nickname = $(nicknameId), bio = $(bioId);
+    const isUnlock = nicknameId === "unlockMonsterNickname";
+    const nicknameLabel = isUnlock ? "Nickname: " : "";
+    const bioLabel = isUnlock ? "Bio: " : "";
     const fallback = botNicknameFallback[level];
-    nickname.textContent = fallback ? `“${fallback}”` : "—";
-    nickname.hidden = !fallback && nicknameId !== "monsterInfoNickname";
-    bio.textContent = monsterBio(level);
+    nickname.textContent = nicknameLabel + (fallback ? `“${fallback}”` : "—");
+    nickname.hidden = !fallback && !isUnlock && nicknameId !== "monsterInfoNickname";
+    bio.textContent = bioLabel + monsterBio(level);
     bio.hidden = false;
     loadBotProfiles().then(profiles => {
       if (!isCurrent()) return;
       const entry = monsterProfile(level, profiles);
       const displayNickname = entry?.nickname?.trim() || fallback;
-      nickname.textContent = displayNickname ? `“${displayNickname}”` : "—";
-      bio.textContent = monsterBio(level, entry);
-      nickname.hidden = !displayNickname && nicknameId !== "monsterInfoNickname";
+      nickname.textContent = nicknameLabel + (displayNickname ? `“${displayNickname}”` : "—");
+      bio.textContent = bioLabel + monsterBio(level, entry);
+      nickname.hidden = !displayNickname && !isUnlock && nicknameId !== "monsterInfoNickname";
       bio.hidden = !bio.textContent;
     });
   }
@@ -214,7 +217,7 @@
       $("closeLadderUnlocked").textContent = "Back to the Ladder";
       $("ladderUnlockedAvatar").src=botAvatar(next);
       showMonsterBio(next, "unlockMonsterNickname", "unlockMonsterBio", () => unlockNoticeLevel === next && $("ladderUnlockedDialog").open);
-      $("ladderUnlockedDetail").textContent=tierUnlocked ? `${bot.name} is ready to play, with more Monsters to discover in Tier ${E.tierOf(next)}.${next===11?" Reach Level 3 to unlock this tier’s Survival run.":""}` : `You can now challenge ${bot.name} in BO1. Tier ${E.tierOf(next)} · Level ${E.localLevel(next)} · ${bot.average}–${bot.average+5} average.`;
+      $("ladderUnlockedDetail").textContent=tierUnlocked ? `${bot.name} is ready to play, with more Monsters to discover in Tier ${E.tierOf(next)}.${next===11?" Reach Level 3 to unlock this tier’s Survival run.":""}` : `You can now challenge ${bot.name} in BO1. ${bot.average}–${bot.average+5} average.`;
       $("ladderUnlockedDialog").showModal();window.ONMBotLaunch?.celebrate?.($("ladderUnlockedDialog"));return;
     }
   }
