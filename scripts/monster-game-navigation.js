@@ -13,7 +13,10 @@
   if(heading?.parentElement){
     helpButton=document.createElement("button");helpButton.type="button";helpButton.className="gameHelpButton";helpButton.textContent="?";helpButton.setAttribute("aria-label","How it works");helpButton.setAttribute("aria-haspopup","dialog");heading.parentElement.appendChild(helpButton);
     helpDialog=document.createElement("dialog");helpDialog.className="modeHelpDialog";helpDialog.setAttribute("aria-labelledby","modeHelpTitle");helpDialog.innerHTML='<div class="modeHelpHeading"><h2 id="modeHelpTitle"></h2><button type="button" aria-label="Close explanation">✕</button></div><div class="modeHelpBody"></div>';
-    document.body.appendChild(helpDialog);helpButton.addEventListener("click",()=>helpDialog.showModal());helpDialog.querySelector("button").addEventListener("click",()=>helpDialog.close());helpDialog.addEventListener("close",()=>helpButton.focus());
+    document.body.appendChild(helpDialog);helpButton.addEventListener("click", () => {
+      if (active() === "ladder" && window.ONMMonsterLadder?.showWelcome) window.ONMMonsterLadder.showWelcome();
+      else helpDialog.showModal();
+    });helpDialog.querySelector("button").addEventListener("click",()=>helpDialog.close());helpDialog.addEventListener("close",()=>helpButton.focus());
   }
   function render(){
     mount.innerHTML=modes.map(mode=>`<a href="${destination(mode)}" ${active()===mode.key?'aria-current="page"':""}><svg viewBox="0 0 24 24" aria-hidden="true">${paths[mode.key]}</svg><span>${mode.name}</span></a>`).join("");

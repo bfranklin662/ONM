@@ -69,7 +69,7 @@ async function gameHarness(stored = new Map(), account = { uid: "test-member" },
 test("tier selector appears when Tier 2 is unlocked",async()=>{
   const wins=E.LEVELS.slice(0,4).flatMap(p=>E.MODES.map(m=>`${p.level}-${m}`)),scores=Object.fromEntries(wins.map(key=>[key,{won:E.legsNeeded(Number(key.split("-")[1])),lost:0}]));
   const locked=await gameHarness(new Map(),{uid:"member",seedWins:wins.filter(key=>key.startsWith("1-")),seedScores:scores});
-  assert.equal(locked.element("ladderTierTabs").hidden,true);assert.equal(locked.element("ladderTierTwo").hidden,true);locked.click("ladderTierTwo");assert.doesNotMatch(locked.element("botLevels").innerHTML,/data-play-level="11"/);
+  assert.equal(locked.element("ladderTierTabs").hidden,false);assert.equal(locked.element("ladderTierTwo").hidden,true);locked.click("ladderTierTwo");assert.doesNotMatch(locked.element("botLevels").innerHTML,/data-play-level="11"/);
   for(const mode of [1,3,5,7]){const key=`5-${mode}`;wins.push(key);scores[key]={won:E.legsNeeded(mode),lost:0};}
   const unlocked=await gameHarness(new Map(),{uid:"member",seedWins:wins,seedScores:scores,initialSearch:"?tier=2"});assert.equal(unlocked.element("ladderTierTabs").hidden,false);assert.equal(unlocked.element("ladderTierTwo")["aria-selected"],"true");
   assert.match(unlocked.element("botLevels").innerHTML,/data-play-level="11"/);
@@ -405,7 +405,8 @@ test("visitors can see the first two levels and their formats", async () => {
   const g = await gameHarness(stored,null);
   const html = g.element("botLevels").innerHTML;
   assert.equal((html.match(/Sign up to play/g)||[]).length,0);
-  assert.equal(g.element("guestLanding").hidden,false);
+  assert.equal(g.element("guestPlayerIdentity").hidden,false);
+  assert.equal(g.element("ladderTierTabs").hidden,false);
   assert.equal(g.element("botLevels").hidden,false);
   assert.equal((html.match(/Requirements to play/g)||[]).length,1);
   assert.doesNotMatch(html,/Filip Bot/); assert.match(html,/Bull or Bust/);
