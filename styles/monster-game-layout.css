@@ -144,7 +144,7 @@ html.monsterGameDocument body.monsterLadderPage:has(#ladderTierProgress:not([hid
 .ladderStripTrophy .platinumTrophy { width: 13px; height: 13px; color: inherit; }
 .monsterLadderPage .mysteryBot { display: grid; grid-template-columns: clamp(52px, 15vw, 82px) minmax(0, 1fr); align-items: center; gap: 6px 12px; }
 .monsterLadderPage .mysteryBot .mysteryPreview { position: relative; display: grid; place-items: center; height: 80px; opacity: 1; filter: none; }
-.monsterLadderPage .mysteryBot .mysteryPreview img { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: contain; filter: brightness(.28) saturate(.45) drop-shadow(0 0 2px #a4c0bc); }
+.monsterLadderPage .mysteryBot .mysteryPreview img { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: contain; filter: brightness(0) drop-shadow(0 0 2px #a4c0bc); }
 .monsterLadderPage .mysteryBot .mysteryPreview span { position: relative; color: #efc656; font-size: 26px; font-weight: 900; text-shadow: 0 2px 4px #000; }
 .monsterLadderPage .mysteryBot .mysteryLock { position: static; min-height: 0; align-items: start; text-align: left; }
 .mysteryTitleLock { display: inline-block; vertical-align: -1px; width: 13px; height: 13px; }
