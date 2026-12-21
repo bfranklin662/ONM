@@ -58,7 +58,10 @@
   function showUnlockNotices(){
     if(!ready||!user||$("ladderWelcomeDialog").open||$("ladderUnlockedDialog").open)return;
     $("ladderUnlockedDialog").classList.toggle("ladderTrophyCelebration", false);
-    $("ladderUnlockedKicker").textContent = "NEW MONSTER UNLOCKED";
+    $("ladderUnlockedDialog").classList.toggle("ladderUnlockCelebration", false);
+    $("ladderUnlockedDialog").classList.toggle("ladderTierCelebration", false);
+    $("closeLadderUnlocked").textContent = "Continue";
+    $("ladderUnlockedKicker").textContent = "LADDER GUIDE";
     try{
       for(const intro of testMode ? [] : ["survival","tiers"]){
         if(localStorage.getItem(`onm-intro-${intro}-v1-${user.uid}`))continue;
@@ -88,8 +91,13 @@
     if(next){
       unlockNoticeLevel=next;const bot=allBots[next-1];
       $("ladderUnlockedTitle").textContent=tierEntryLevels.includes(next)?`You've unlocked Tier ${E.tierOf(next)} Ladder!`:`You've unlocked ${bot.name}!`;
+      const tierUnlocked = tierEntryLevels.includes(next);
+      $("ladderUnlockedDialog").classList.toggle("ladderUnlockCelebration", true);
+      $("ladderUnlockedDialog").classList.toggle("ladderTierCelebration", tierUnlocked);
+      $("ladderUnlockedKicker").textContent = tierUnlocked ? "NEW TIER UNLOCKED" : "NEW CHALLENGER UNLOCKED";
+      $("closeLadderUnlocked").textContent = "Back to the Ladder";
       $("ladderUnlockedAvatar").src=botAvatar(next);
-      $("ladderUnlockedDetail").textContent=next===11?"Tier 2 has also been added to Survival. Reach Level 3 on the Tier 2 Ladder to unlock its Survival run.":`Tier ${E.tierOf(next)} · Level ${E.localLevel(next)} · ${bot.average}–${bot.average+5} average. Your next Monster is ready.`;
+      $("ladderUnlockedDetail").textContent=tierUnlocked ? `${bot.name} is ready to play, with more Monsters to discover in Tier ${E.tierOf(next)}.${next===11?" Reach Level 3 to unlock this tier’s Survival run.":""}` : `You can now challenge ${bot.name} in BO1. Tier ${E.tierOf(next)} · Level ${E.localLevel(next)} · ${bot.average}–${bot.average+5} average.`;
       $("ladderUnlockedDialog").showModal();window.ONMBotLaunch?.celebrate?.($("ladderUnlockedDialog"));return;
     }
   }
