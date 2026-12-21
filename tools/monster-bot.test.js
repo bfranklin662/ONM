@@ -363,7 +363,8 @@ test("all five flawless formats award a mastery trophy and remove the play butto
   const wins=E.MODES.map(mode=>`1-${mode}`),scores=Object.fromEntries(wins.map(key=>[key,{won:E.legsNeeded(Number(key.split("-")[1])),lost:0}]));
   const g=await gameHarness(new Map([["onm-monster-bot-test-member",JSON.stringify(wins)],["onm-monster-bot-test-member-scores",JSON.stringify(scores)]]));
   const card=g.element("botLevels").innerHTML.split('id="bot-level-1"')[1].split("</article>")[0];
-  assert.match(card,/class="monsterMasterTrophy"/);assert.doesNotMatch(card,/data-play-level|data-casual-level|aria-pressed="true"/);
+  assert.match(card, /<h3[^>]*>Billy Bot <span class="monsterMasterTrophy"/);
+  assert.doesNotMatch(card, /Trophy 1/);assert.doesNotMatch(card,/data-play-level|data-casual-level|aria-pressed="true"/);
   const set=new Set(wins);set.add("1-1");scores["1-1"]=E.bestScore(scores["1-1"],{won:1,lost:0});
   assert.equal(set.size,5);assert.equal(E.goldStars(set,scores),5);
 });
@@ -876,6 +877,7 @@ test("a new trophy is celebrated once before other queued unlocks", async () => 
   ]);
   const g = await gameHarness(storage, {uid:"member", seedWins:wins, seedScores:scores});
   assert.equal(g.element("ladderUnlockedTitle").textContent, "Billy Bot trophy earned!");
+  assert.match(g.element("ladderUnlockedKicker").innerHTML, /ladderTrophyHero/);
   g.click("closeLadderUnlocked");
   assert.equal(storage.get("onm-monster-bot-member-unlocks"), "[2]");
   assert.equal(g.element("ladderUnlockedTitle").textContent, "You've unlocked Croft Bot!");
