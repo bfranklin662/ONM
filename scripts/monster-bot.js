@@ -56,6 +56,8 @@
     $("casualLocked").hidden=Boolean(casualUnlocked());$("casualForm").hidden=!selected;
   }
   const botProfileNames = {1:"Billiams",2:"Andy",3:"Luke",4:"Remzi",5:"Nick",6:"Ricky",7:"Jack",8:"Andre",9:"James B",10:"Filip",11:"George T",12:"Paddy",13:"Phil L",14:"Fraser",15:"Bobby",16:"James R",17:"Rob",18:"Seb",19:"Gary",20:"Codon",21:"Lloyd"};
+  // Public nicknames provide an immediate fallback while the live profiles load.
+  const botNicknameFallback = {"1": "Billie Arrows", "2": "Tomb Raider", "3": "The Ventilator", "4": "Istan-Bullseye", "5": "The Monster", "6": "Mr Plows", "7": "Jackzilla", "8": "Round-The-Board Royalty", "9": "Bailout", "10": "Average Merchant", "11": "Tap-In", "12": "Baby Guinness Bandit", "13": "Philthy", "14": "The Translator Required", "15": "Smeagol With Delts", "16": "Russell Sprout", "17": "Piesse Out", "18": "Sabotage", "19": "Voice Note Menace", "20": "Cod Red", "21": "Just One More"};
   const botBios = {
     1: "An original Monster with endless stories and a love of late nights. Famously vanished for three days in 2023. The authorities were contacted, and he was found in his bed.",
     2: "Takes his time over the first dart, but leave him a finish and he’ll make you wish you’d taken yours.",
@@ -85,14 +87,18 @@
 
   function showMonsterBio(level, nicknameId, bioId, isCurrent) {
     const nickname = $(nicknameId), bio = $(bioId);
-    nickname.hidden = true;
-    bio.hidden = true;
+    const fallback = botNicknameFallback[level];
+    nickname.textContent = fallback ? `“${fallback}”` : "—";
+    nickname.hidden = !fallback && nicknameId !== "monsterInfoNickname";
+    bio.textContent = monsterBio(level);
+    bio.hidden = false;
     loadBotProfiles().then(profiles => {
       if (!isCurrent()) return;
       const entry = monsterProfile(level, profiles);
-      nickname.textContent = entry?.nickname ? `“${entry.nickname}”` : "";
+      const displayNickname = entry?.nickname?.trim() || fallback;
+      nickname.textContent = displayNickname ? `“${displayNickname}”` : "—";
       bio.textContent = monsterBio(level, entry);
-      nickname.hidden = !nickname.textContent;
+      nickname.hidden = !displayNickname && nicknameId !== "monsterInfoNickname";
       bio.hidden = !bio.textContent;
     });
   }
@@ -144,6 +150,7 @@
       }
       const ids = ["monsterInfoAppearances", "monsterInfoCheckouts", "monsterInfo180s", "monsterInfoBulls", "monsterInfoTon"];
       ids.forEach((id, index) => { $(id).textContent = totals[index].toLocaleString("en-GB"); });
+      $("monsterInfoRatio").textContent = totals[0] ? (totals[1] / totals[0]).toFixed(2) : "—";
       $("monsterInfoStats").hidden = !found;
       $("monsterInfoStatus").textContent = found ? "" : "No recorded club totals available.";
       if (!tables.some(rows => rows.length)) clubStatSources = null;
