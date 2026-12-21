@@ -75,7 +75,7 @@ test("voice scoring listens on entry and reopens only after the bot and callouts
   assert.equal(element("botVoiceSpoken").value, "");
   assert.equal(visits.length, 0);
   sessions[1].onspeechend();
-  assert.equal(sessions[1].stopped, true);
+  assert.equal(sessions[1].stopped, undefined);
   const final = Object.assign([{ transcript: "45" }], { isFinal: true });
   sessions[1].onresult({ resultIndex: 0, results: [final] });
   assert.equal(element("botVoicePreview").textContent, "45");
@@ -114,4 +114,14 @@ test("voice scoring listens on entry and reopens only after the bot and callouts
   loadScorer();
   assert.equal(sessions.length, previousSessions + 1);
   assert.equal(element("botVoicePanel").hidden, false);
+
+  const restored = sessions.at(-1);
+  const previousVisits = visits.length;
+  restored.onresult({ resultIndex: 0, results: [[{ transcript: "forty" }]] });
+  restored.onspeechend();
+  restored.onend();
+  playbackReady();
+  assert.equal(element("botVoiceSpoken").value, "40");
+  restored.onresult(command("forty"));
+  assert.equal(visits.length, previousVisits + 1);
 });
