@@ -753,6 +753,11 @@
         <time id="molVictoryDate" class="versusResultDate" hidden></time>
       </div>
       <p id="monsterBotResultAttempts" class="monsterBotAttemptPill" hidden></p>
+      <div id="billyTrialSave" hidden>
+        <p>Save your Billy Bot win and join the leaderboard.</p>
+        <a class="btn btnPrimary" target="_top" href="auth.html?mode=login&amp;redirect=monster-bot.html%3FclaimBilly%3D1">Sign in to save your win</a>
+        <a class="btn btnGhost" target="_top" href="auth.html?mode=register&amp;redirect=monster-bot.html%3FclaimBilly%3D1">Create an account</a>
+      </div>
 
       <div class="readyPlayersGrid molVictoryPlayers">
         <div class="readyPlayerCard molVictoryPlayerCard">
@@ -868,7 +873,7 @@
 <script defer src="scripts/tournament-scorer-layout.js?v=20261204"></script>
 <script defer src="scripts/dart-scorer.js?v=20261204-tournament-match-controls"></script>
   <script defer src="scripts/monster-bot-launch.js?v=20261219-voice-score"></script>
-  <script defer src="scripts/monster-bot-scorer.js?v=20261221-trophy-notice"></script>
+  <script defer src="scripts/monster-bot-scorer.js?v=20261221-billy-trial"></script>
   <script defer src="scripts/monster-bot-voice.js?v=20261219-voice-stable"></script>
   <script>
     function toggleSidebar() {

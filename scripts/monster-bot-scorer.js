@@ -7,7 +7,7 @@
   const casual = params.get("casual")==="1";
   const survival=params.get("survival")==="1",survivalRun=params.get("run");
   const survivalTier=Number(params.get("tier")||1),survivalRound=E.localLevel(level),survivalBots=survivalTier===2?E.TIER2_LEVELS:E.LEVELS,survivalFirst=survivalBots[0].name;
-  let survivalReported=false;
+  let survivalReported=false, guestTrial=false;
   const casualLegs = Number(params.get("legs"));
   const casualStart=Number(params.get("start")||501);
   const formatLabel = survival ? `Survival · Round ${survivalRound}/10` : casual ? `Casual · BO${casualLegs}` : E.modeLabel(format);
@@ -18,7 +18,7 @@
   let user = null, active = false, timer = null, recorded = false, resultMessage = "", saving = null;
   let botPresenceKey = "", stopBotPresence;
   function publishBotPresence() {
-    if (!active || exited || state.winnerIndex !== null || stopBotPresence) return;
+    if (!user || !active || exited || state.winnerIndex !== null || stopBotPresence) return;
     stopBotPresence = window.ONMLiveDarts?.trackMonsterBotGame?.(botPresenceKey);
   }
   function clearBotPresence() {
@@ -113,7 +113,14 @@
     else if (playable) els.turnMessage.textContent = els.names[0].value === "You" ? "Your turn" : `${els.names[0].value}'s turn`;
   }
   async function saveVictory() {
-    if (survival || casual || recorded || !user || state.winnerIndex !== 0) return;
+    if (survival || casual || recorded || state.winnerIndex !== 0) return;
+    if (guestTrial) {
+      recorded = true;
+      try { sessionStorage.setItem("onm-monster-bot-billy-trial", "won"); } catch {}
+      showResult();
+      return;
+    }
+    if (!user) return;
     recorded = true;
     const score = {won:state.players[0].legs,lost:state.players[1].legs};
     const tier=E.tierOf(level),previouslyUnlocked = E.highestUnlocked(knownWins,knownScores,tier,ladderSurvivalBest);
@@ -170,7 +177,8 @@
     if(survival)status.textContent=won?(survivalRound===10?"All ten Monsters defeated. Survival complete!":`${profile.name} defeated · ${survivalRound}/10 Monsters beaten`):`Run over. Your next attempt starts with ${survivalFirst}.`;
     status.classList.toggle("flawlessResult",!survival&&!casual&&won&&state.players[1].legs===0);
     const attempts=$("monsterBotResultAttempts");
-    attempts.hidden=Boolean(ladderPreview)||survival||casual||!window.ONMBotAttempts;
+    attempts.hidden=guestTrial||Boolean(ladderPreview)||survival||casual||!window.ONMBotAttempts;
+    $("billyTrialSave").hidden = !guestTrial || !won;
     attempts.textContent=attempts.hidden?"":`Your attempts: ${window.ONMBotAttempts.counts(user.uid)[key]||0}`;
   }
   function reportSurvivalResult(){
@@ -339,7 +347,8 @@
     if (!profile || (!casual&&!survival&&!E.isLadderLevel(level)) || !E.MODES.includes(format) || survival&&(casual||format!==1||![1,2].includes(survivalTier)||E.tierOf(level)!==survivalTier) || casual&&(!Number.isSafeInteger(casualLegs)||casualLegs<1||casualLegs%2!==1||![301,501,701].includes(casualStart))) { exit(); return; }
     try {
       user = await window.ONMBotData.withTimeout(window.ONMFirebase.currentFirebaseUser());
-      if (!user) {
+      guestTrial = !user && params.get("guest") === "1" && level === 1 && format === 1 && !casual && !survival && !ladderPreview;
+      if (!user && !guestTrial) {
         const url=`auth.html?mode=login&redirect=${encodeURIComponent(gameUrl)}`;
         if(window.parent!==window&&(window.parent?.ONMMonsterLadder||window.parent?.ONMMonsterSurvival))window.parent.location.href=url;
         else window.location.href=url;
@@ -362,27 +371,29 @@
         openMolVictoryScreen(buildLocalMatchStatsData());
         return;
       }
-      const {db,firestoreSdk:sdk} = await window.ONMBotData.withTimeout(window.ONMFirebase.ready);
-      if(survival&&!window.parent?.ONMMonsterSurvival?.authorize(survivalRun,level,user.uid)){exit();return;}
-      const local = localProgress(user.uid), scores = {...local.scores}, wins = new Set(local.wins);
-      let firstName = "";
-      let accountProfile = {uid:user.uid,userId:user.uid};
-      try { const cached = JSON.parse(localStorage.getItem("onmUser") || "null"); if (cached?.uid === user.uid) accountProfile = {...accountProfile,...cached}; } catch {}
-      try {
-        const snap = await window.ONMBotData.withTimeout(sdk.getDoc(sdk.doc(db,"users",user.uid))), data = snap.data() || {};
-        accountProfile = {...accountProfile,...data,uid:user.uid,userId:user.uid};
-        firstName = typeof data.firstName === "string" ? data.firstName.trim() : "";
-        (data.monsterBotWins || []).forEach(win => wins.add(win));
-        for (const [key,score] of Object.entries(data.monsterBotBestScores || {})) if (E.validWinningScore(key,score)) scores[key] = E.bestScore(E.validWinningScore(key,scores[key]) ? scores[key] : null,score);
-      } catch { /* Retain this account's locally saved progress while offline. */ }
-      let deviceSurvivalBest=0;try{deviceSurvivalBest=Number(localStorage.getItem(`onm-survival-best-${user.uid}`))||0;}catch{}
-      ladderSurvivalBest=Math.max(accountProfile.monsterSurvivalCompleted?10:Number(accountProfile.monsterSurvivalBest)||0,deviceSurvivalBest);
-      if(survival&&E.highestUnlocked(wins,scores,survivalTier)<(survivalTier===2?13:3)){exit();return;}
-      if (!survival&&(!E.isUnlocked(level,wins,scores,ladderSurvivalBest) || !casual&&(!E.isFormatUnlocked(level,format,wins)||wins.has(key)&&E.validWinningScore(key,scores[key])&&scores[key].lost===0))) { exit(); return; }
-      knownWins = wins; knownScores = scores;
-      if(!casual&&!survival)window.ONMBotAttempts?.load(user.uid,accountProfile);
-      botPresenceKey = accountProfile.linkedPlayerKey || accountProfile.playerKey || user.uid;
-      loadPlayerPhoto(accountProfile);
+      let sdk, db, firstName = "";
+      if (user) {
+        ({db,firestoreSdk:sdk} = await window.ONMBotData.withTimeout(window.ONMFirebase.ready));
+        if(survival&&!window.parent?.ONMMonsterSurvival?.authorize(survivalRun,level,user.uid)){exit();return;}
+        const local = localProgress(user.uid), scores = {...local.scores}, wins = new Set(local.wins);
+        let accountProfile = {uid:user.uid,userId:user.uid};
+        try { const cached = JSON.parse(localStorage.getItem("onmUser") || "null"); if (cached?.uid === user.uid) accountProfile = {...accountProfile,...cached}; } catch {}
+        try {
+          const snap = await window.ONMBotData.withTimeout(sdk.getDoc(sdk.doc(db,"users",user.uid))), data = snap.data() || {};
+          accountProfile = {...accountProfile,...data,uid:user.uid,userId:user.uid};
+          firstName = typeof data.firstName === "string" ? data.firstName.trim() : "";
+          (data.monsterBotWins || []).forEach(win => wins.add(win));
+          for (const [key,score] of Object.entries(data.monsterBotBestScores || {})) if (E.validWinningScore(key,score)) scores[key] = E.bestScore(E.validWinningScore(key,scores[key]) ? scores[key] : null,score);
+        } catch { /* Retain this account's locally saved progress while offline. */ }
+        let deviceSurvivalBest=0;try{deviceSurvivalBest=Number(localStorage.getItem(`onm-survival-best-${user.uid}`))||0;}catch{}
+        ladderSurvivalBest=Math.max(accountProfile.monsterSurvivalCompleted?10:Number(accountProfile.monsterSurvivalBest)||0,deviceSurvivalBest);
+        if(survival&&E.highestUnlocked(wins,scores,survivalTier)<(survivalTier===2?13:3)){exit();return;}
+        if (!survival&&(!E.isUnlocked(level,wins,scores,ladderSurvivalBest) || !casual&&(!E.isFormatUnlocked(level,format,wins)||wins.has(key)&&E.validWinningScore(key,scores[key])&&scores[key].lost===0))) { exit(); return; }
+        knownWins = wins; knownScores = scores;
+        if(!casual&&!survival)window.ONMBotAttempts?.load(user.uid,accountProfile);
+        botPresenceKey = accountProfile.linkedPlayerKey || accountProfile.playerKey || user.uid;
+        loadPlayerPhoto(accountProfile);
+      }
       MATCH_MODE = "local"; STATS_MODE = "casual"; window.STATS_MODE = STATS_MODE;
       applyMatchSettings({startScore:startingScore,gameType:"bestOf",legsCount:casual?casualLegs:bullMode ? 1 : format,inMode:"straight"});
       newGame(); state.winnerIndex = null; state.matchStartedAt = new Date();
@@ -409,7 +420,7 @@
         if (!active || document.fullscreenElement) return;
         document.documentElement?.requestFullscreen?.()?.catch?.(() => {});
       }, {once:true});
-      if(!casual&&!survival)sdk.updateDoc(sdk.doc(db,"users",user.uid),{monsterBotStarted:true}).catch(()=>{});
+      if(user&&!casual&&!survival)sdk.updateDoc(sdk.doc(db,"users",user.uid),{monsterBotStarted:true}).catch(()=>{});
       if (sdk && (await window.ONMFirebase.ready).authSdk?.onAuthStateChanged) {
         const {auth,authSdk} = await window.ONMFirebase.ready;
         let authLossTimer=null;

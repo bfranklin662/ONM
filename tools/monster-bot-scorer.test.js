@@ -1,6 +1,6 @@
 const test=require("node:test"),assert=require("node:assert/strict"),fs=require("node:fs"),vm=require("node:vm");
 const E=require("../scripts/monster-bot-engine");
-async function harness({format=1,level=1,account={uid:"member"},botFinish=false,seedWins=null,seedScores=null,profilePhoto=null,audioBlocked=false,introPlayed=false,casual=false,legs=3,start=501,completed=false,survival=false,authorized=true,survivalBest=0,ladderPreview}={}){
+async function harness({format=1,level=1,account={uid:"member"},botFinish=false,seedWins=null,seedScores=null,profilePhoto=null,audioBlocked=false,introPlayed=false,casual=false,legs=3,start=501,completed=false,survival=false,authorized=true,survivalBest=0,ladderPreview,guestTrial}={}){
   const nodes=new Map(),timers=new Map(),writes=[],stored=new Map();let nextTimer=0,bullSelected=false,authChanged;
   const element=id=>{if(!nodes.has(id))nodes.set(id,{id,value:"",textContent:"",hidden:false,disabled:false,dataset:{},children:[],style:{setProperty(){}},setAttribute(){},appendChild(child){this.children.push(child);},remove(){},classList:{add(){},remove(){},toggle(){}},querySelector(){return element("kicker");},querySelectorAll(){return [];},before(){},after(){},blur(){},showModal(){this.open=true;},close(){this.open=false;},addEventListener(event,fn){(this.listeners ||= {})[event]=fn;}});return nodes.get(id);};
   const player=()=>({score:501,legs:0,totalScored:0,dartsThrown:0,currentLegDarts:0,firstNineScored:0,firstNineDarts:0,currentLegFirstNineScored:0,currentLegFirstNineDarts:0,highScore:0,checkoutHits:0,checkoutAttempts:0,highestOut:0,oneEightys:0,bullOuts:0,legDarts:[],lastScore:null});
@@ -14,6 +14,7 @@ async function harness({format=1,level=1,account={uid:"member"},botFinish=false,
     window:{MonsterBotEngine:{...E,botVisit:(remaining,darts,profile)=>{ctx.lastBotProfile=profile.level;return botFinish?{score:remaining,remaining:0,darts:3,attempts:1,hits:[remaining]}:{score:30,remaining:remaining-30,darts:3,attempts:0,hits:[10,10,10]};}},ONMFirebase:{currentFirebaseUser:async()=>account,ready:Promise.resolve({db:{},firestoreSdk:sdk,auth:{},authSdk:{onAuthStateChanged:(_auth,fn)=>{authChanged=fn;}}})},location:{href:"",reload(){ctx.reloaded=true;}},eventHandlers:{},addEventListener(type,fn){(this.eventHandlers[type] ||= []).push(fn);}},
     document:{body:{classList:{add(){},remove(){}}},getElementById:element,createElement:()=>element(`created${nodes.size}`),querySelector:()=>bullSelected?{dataset:{value:"Yes"}}:null},
     localStorage:{getItem:k=>stored.get(k)||null,setItem:(k,v)=>stored.set(k,v)},
+    sessionStorage:{setItem:(k,v)=>stored.set(k,v)},
     setTimeout:(fn,delay)=>{const id=++nextTimer;timers.set(id,{fn,delay});return id;},clearTimeout:id=>timers.delete(id),Date,
     enterScorerFullscreen(){ctx.fullscreen=true;},syncMainViews(){},applyMatchSettings(settings){ctx.STARTING_SCORE=settings.startScore;ctx.targetLegs=settings.gameType==="firstTo"?settings.legsCount:Math.floor(settings.legsCount/2)+1;ctx.LEGS_TO_WIN=ctx.targetLegs;for(const p of state.players)p.score=settings.startScore;},newGame(){state.players=[player(),player()];for(const p of state.players)p.score=ctx.STARTING_SCORE;state.visitHistory=[];state.legJustWon=false;},setVisiblePlayerNames:(a,b)=>{els.names[0].value=a;els.names[1].value=b;},
     render:()=>ctx.window.ONMMonsterScorer?.onRender(),switchPlayer(){state.currentPlayer=state.currentPlayer===0?1:0;},updateLegTarget(){ctx.LEGS_TO_WIN=ctx.targetLegs||E.legsNeeded(format);},resetLeg(){for(const p of state.players){p.score=ctx.STARTING_SCORE;p.currentLegDarts=0;}},
@@ -23,6 +24,7 @@ async function harness({format=1,level=1,account={uid:"member"},botFinish=false,
     openCheckoutPrompt:config=>{ctx.pendingCheckoutPrompt=config;},closeCheckoutPrompt:()=>{ctx.pendingCheckoutPrompt=null;},getSelectedPromptValue:()=>3,
     buildLocalMatchStatsData:()=>({}),openMolVictoryScreen:()=>{ctx.resultOpened=true;ctx.window.ONMMonsterScorer.showResult();ctx.window.ONMMonsterScorer.showUnlock();}
   };
+  if (guestTrial) ctx.params.set("guest", "1");
   if (ladderPreview) ctx.params.set("ladderPreview", ladderPreview);
   if(survival){ctx.params.set("survival","1");ctx.params.set("run","test-run");ctx.survivalResults=[];ctx.survivalReturns=[];ctx.window.parent={ONMMonsterSurvival:{authorize:(id,current,uid)=>authorized&&id==="test-run"&&current===level&&uid===account?.uid,recordAttempt:attempt=>(ctx.survivalAttempts ||= []).push(attempt),recordResult:result=>ctx.survivalResults.push(result),returnFromGame:restart=>ctx.survivalReturns.push(restart)}};}
   if(introPlayed){ctx.params.set("intro","played");ctx.URL=URL;ctx.window.location.href=`https://ochenessmonsters.com/dart-scorer.html?mode=bot&level=${level}&format=${format}&intro=played`;ctx.window.history={replaceState(_state,_title,url){ctx.cleanedUrl=url;}};}
@@ -558,4 +560,18 @@ test("a spoken zero scores immediately in Casual both on a double and from a hig
     assert.equal(g.state.currentPlayer, 1);
     assert.equal(g.ctx.pendingCheckoutPrompt, null);
   }
+});
+
+test("only Billy BO1 can be played as a guest and a win stays in the browser until sign-in", async () => {
+  const g = await harness({account:null, guestTrial:true});
+  assert.equal(g.api.canPlay(), true);
+  g.state.players[0].score = 40;
+  g.score(40);
+  assert.equal(g.state.winnerIndex, 0);
+  assert.equal(g.stored.get("onm-monster-bot-billy-trial"), "won");
+  assert.equal(g.ctx.document.getElementById("billyTrialSave").hidden, false);
+  assert.equal(g.writes.length, 0);
+  const locked = await harness({account:null, guestTrial:true, format:3});
+  assert.equal(locked.api.canPlay(), false);
+  assert.match(locked.ctx.window.location.href, /auth\.html/);
 });
