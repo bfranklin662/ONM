@@ -114,13 +114,7 @@
   }
   async function saveVictory() {
     if (survival || casual || recorded || state.winnerIndex !== 0) return;
-    if (guestTrial) {
-      recorded = true;
-      try { sessionStorage.setItem("onm-monster-bot-billy-trial", "won"); } catch {}
-      showResult();
-      return;
-    }
-    if (!user) return;
+    if (!user && !guestTrial) return;
     recorded = true;
     const score = {won:state.players[0].legs,lost:state.players[1].legs};
     const tier=E.tierOf(level),previouslyUnlocked = E.highestUnlocked(knownWins,knownScores,tier,ladderSurvivalBest);
@@ -132,22 +126,27 @@
     const earnedTrophy = E.trophies(knownWins,knownScores,tier) > priorTrophies;
     const newEntries=tierEntries.filter(id=>!priorEntries.has(id)&&E.isUnlocked(id,knownWins,knownScores));
     const nowUnlocked = E.highestUnlocked(knownWins,knownScores,tier,ladderSurvivalBest);
-    const local = localProgress(user.uid);
+    const local = guestTrial ? {wins: [], scores: E.guestScores(sessionStorage)} : localProgress(user.uid);
     local.wins = [...new Set([...local.wins,key])];
     local.scores[key] = E.bestScore(E.validWinningScore(key,local.scores[key]) ? local.scores[key] : null,score);
     try {
-      localStorage.setItem(storageKey(user.uid),JSON.stringify(local.wins));
-      localStorage.setItem(storageKey(user.uid)+"-scores",JSON.stringify(local.scores));
+      if (guestTrial) sessionStorage.setItem(E.guestScoreKey, JSON.stringify(local.scores));
+      else {
+        localStorage.setItem(storageKey(user.uid),JSON.stringify(local.wins));
+        localStorage.setItem(storageKey(user.uid)+"-scores",JSON.stringify(local.scores));
+      }
       if(nowUnlocked>previouslyUnlocked||newEntries.length||earnedTrophy){
-        const noticeKey=storageKey(user.uid)+"-unlocks";
-        let queue=[];try{queue=JSON.parse(localStorage.getItem(noticeKey)||"[]");}catch{}
+        const noticeStore = guestTrial ? sessionStorage : localStorage;
+        const noticeKey = (guestTrial ? "onm-monster-bot-guest" : storageKey(user.uid)) + "-unlocks";
+        let queue=[];try{queue=JSON.parse(noticeStore.getItem(noticeKey)||"[]");}catch{}
         if(!Array.isArray(queue))queue=[];
         if(earnedTrophy && !queue.includes(`trophy:${level}`))queue.push(`trophy:${level}`);
         for(let next=previouslyUnlocked+1;next<=nowUnlocked;next++)if(!queue.includes(next))queue.push(next);
         for(const id of newEntries)if(!queue.includes(id))queue.push(id);
-        localStorage.setItem(noticeKey,JSON.stringify(queue));
+        noticeStore.setItem(noticeKey,JSON.stringify(queue));
       }
     } catch { /* Account save below still runs when browser storage is blocked. */ }
+    if (guestTrial) { showResult(); return; }
     resultMessage = "Victory saved on this device. Syncing to your account…";
     try {
       const {db,firestoreSdk:sdk} = await window.ONMBotData.withTimeout(window.ONMFirebase.ready);
@@ -178,7 +177,9 @@
     status.classList.toggle("flawlessResult",!survival&&!casual&&won&&state.players[1].legs===0);
     const attempts=$("monsterBotResultAttempts");
     attempts.hidden=guestTrial||Boolean(ladderPreview)||survival||casual||!window.ONMBotAttempts;
-    $("billyTrialSave").hidden = !guestTrial || !won;
+    els.molVictoryCloseBtn.hidden = guestTrial;
+    els.molVictoryCloseBtn.classList.toggle("hidden", guestTrial);
+    $("billyTrialSave").hidden = !guestTrial;
     attempts.textContent=attempts.hidden?"":`Your attempts: ${window.ONMBotAttempts.counts(user.uid)[key]||0}`;
   }
   function reportSurvivalResult(){
@@ -347,7 +348,7 @@
     if (!profile || (!casual&&!survival&&!E.isLadderLevel(level)) || !E.MODES.includes(format) || survival&&(casual||format!==1||![1,2].includes(survivalTier)||E.tierOf(level)!==survivalTier) || casual&&(!Number.isSafeInteger(casualLegs)||casualLegs<1||casualLegs%2!==1||![301,501,701].includes(casualStart))) { exit(); return; }
     try {
       user = await window.ONMBotData.withTimeout(window.ONMFirebase.currentFirebaseUser());
-      guestTrial = !user && params.get("guest") === "1" && level === 1 && format === 1 && !casual && !survival && !ladderPreview;
+      guestTrial = !user && params.get("guest") === "1" && !casual && !survival && !ladderPreview;
       if (!user && !guestTrial) {
         const url=`auth.html?mode=login&redirect=${encodeURIComponent(gameUrl)}`;
         if(window.parent!==window&&(window.parent?.ONMMonsterLadder||window.parent?.ONMMonsterSurvival))window.parent.location.href=url;
@@ -370,6 +371,12 @@
         window.parent?.ONMBotLaunch?.ready(window);
         openMolVictoryScreen(buildLocalMatchStatsData());
         return;
+      }
+      if (guestTrial) {
+        knownScores = E.guestScores(sessionStorage);
+        knownWins = new Set(Object.keys(knownScores));
+        if (!E.isUnlocked(level, knownWins, knownScores) || !E.isFormatUnlocked(level, format, knownWins) ||
+            (knownScores[key] && knownScores[key].lost === 0)) { exit(); return; }
       }
       let sdk, db, firstName = "";
       if (user) {
@@ -442,6 +449,7 @@
   }
   function photo(index) { return index === 1 ? level===21?"graphics/bots/lloyd-bot.png":level===20?"graphics/bots/cod-bot.png":level===19?"graphics/bots/gary-bot.png":level===18?"graphics/bots/seb-bot.png":level===17?"graphics/bots/piesse-bot.png":level===16?"graphics/bots/russ-bot.png?v=20261027-fixed":level===15?"graphics/bots/bobby-bot.png":level===14?"graphics/bots/scottsman-bot.png":level===13?"graphics/bots/phil-bot.png":level===12?"graphics/bots/paddy-bot.png":level===11?"graphics/bots/george-bot.png":level<=10?`graphics/bots/${avatars[level-1]}-bot.png`:"graphics/logoWoText.png" : playerPhoto; }
   $("closeBotUnlocked").addEventListener("click",()=>$("botUnlockedDialog").close());
+  $("continueGuestLadder").addEventListener("click", exit);
   $("botRestartGame").addEventListener("click",rematch);
   window.ONMMonsterScorer = {init,submit,undo,voiceVisit,voiceReady,voiceScore,confirmCheckout,afterVisit,onRender,showResult,showUnlock,exit,rematch,photo,tracksCheckouts:()=>casual,cancelCheckout:()=>{if(bullMode && pendingCheckoutPrompt?.legWon){lose("Bull checkout was not confirmed.");return true;}return false;},canPlay:()=>active && state.currentPlayer === 0 && state.winnerIndex === null};
   window.addEventListener("pagehide",()=>{exited=true;active=false;clearTimeout(timer);clearTimeout(lossVoiceTimer);window.speechSynthesis?.cancel();});

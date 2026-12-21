@@ -220,9 +220,16 @@ async function showLinkedPlayersModal(user) {
 
 function continueAfterAuth() {
   const params = new URLSearchParams(window.location.search);
-  const redirect = params.get("redirect") || "index.html";
+  let redirect = params.get("redirect");
+  if (!redirect) {
+    try {
+      if (sessionStorage.getItem("onm-monster-bot-guest-scores") || sessionStorage.getItem("onm-monster-bot-billy-trial")) {
+        redirect = "/monster-bot.html#game";
+      }
+    } catch {}
+  }
 
-  window.location.href = redirect;
+  window.location.href = redirect || "index.html";
 }
 
 const registrationTeam = document.getElementById("registerTeam");
