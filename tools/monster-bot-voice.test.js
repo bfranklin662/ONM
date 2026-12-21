@@ -28,9 +28,10 @@ test("voice scoring listens on entry and reopens only after the bot and callouts
   let ready = true, nextId = 0, playbackReady;
   const saved = new Map();
   const classList = { add() {}, toggle() {} };
+  const meterClasses = new Set();
   const element = id => {
     if (!elements.has(id)) elements.set(id, {
-      hidden: true, value: "", classList: { add() {}, remove() {}, toggle() {} }, querySelector: () => ({ setAttribute() {}, removeAttribute() {} }), style: { setProperty() {} }, setAttribute() {}, closest: () => ({ classList }),
+      hidden: true, value: "", classList: { add: name => meterClasses.add(name), remove: (...names) => names.forEach(name => meterClasses.delete(name)), toggle() {} }, querySelector: () => ({ setAttribute() {}, removeAttribute() {} }), style: { setProperty() {} }, setAttribute() {}, closest: () => ({ classList }),
       focus() { this.focused = true; },
       addEventListener(_event, handler) { this.click = handler; }
     });
@@ -71,6 +72,7 @@ test("voice scoring listens on entry and reopens only after the bot and callouts
   assert.equal(sessions[0].aborted, true);
   next();
   assert.equal(sessions.length, 2);
+  assert.equal(meterClasses.has("micListening"), true);
   const interim = [{ transcript: "40" }];
   sessions[1].onresult({ resultIndex: 0, results: [interim] });
   assert.equal(element("botVoicePreview").textContent, "40");
@@ -87,6 +89,7 @@ test("voice scoring listens on entry and reopens only after the bot and callouts
   assert.equal(element("botVoicePreview").hidden, true);
   assert.equal(window.ONMMonsterVoice.preferred(), true);
   assert.deepEqual(visits, [[45, false]]);
+  assert.equal(meterClasses.has("micListening"), false);
   assert.equal(sessions[1].aborted, true);
   assert.equal(element("botVoiceLastScore").textContent, 45);
   next();
