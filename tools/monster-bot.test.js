@@ -952,5 +952,7 @@ test("Monster info combines historical club totals and shows the first recorded 
   assert.equal(g.element("monsterInfoAppearances").textContent, "5");
   assert.equal(g.element("monsterInfoCheckouts").textContent, "7");
   assert.equal(g.element("monsterInfoBulls").textContent, "1");
+  assert.equal(g.element("monsterInfoRatio").textContent, "1.40");
+  assert.equal(g.element("monsterInfoNickname").textContent, "“Billie Arrows”");
   assert.equal(g.element("monsterInfoJoined").textContent, "Joined September 2024");
 });
