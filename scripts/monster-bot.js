@@ -7,7 +7,8 @@
   const allBots=E.ALL_LEVELS;
   const ladderBots=E.LADDER_LEVELS;
   const tierTabs=["ladderTierOne","ladderTierTwo","ladderTierThree"];
-  const tierVisible=tier=>tier===1 || ready&&E.tierEntryUnlocked(tier,progress,bestScores);
+  const tierVisible = tier => tier === 1 || (ready && E.tierEntryUnlocked(tier - 1, progress, bestScores) &&
+    E.trophies(progress, bestScores, tier - 1) >= 2);
   const tierEntryLevels=[11,21];
   let testMode = false;
   let lastTestResult = null;

@@ -67,11 +67,17 @@ async function gameHarness(stored = new Map(), account = { uid: "test-member" },
   const playButton = (level=1,mode=1) => {element(`bot-mode-${level}`).value=String(mode);element("botLevels").listeners.click({target:{closest:selector=>selector==="[data-play-level]"?{dataset:{playLevel:String(level)}}:null}});return context.window.location.href;};
   return { element, click, bot, score, stored, writes, start, signOut, playButton, location:context.window.location, returnToLadder:context.window.ONMMonsterLadder.returnToLadder };
 }
-test("tier selector appears when Tier 2 is unlocked",async()=>{
+test("Tier 2 preview opens after two trophies and stays locked until requirements are met",async()=>{
   const wins=E.LEVELS.slice(0,4).flatMap(p=>E.MODES.map(m=>`${p.level}-${m}`)),scores=Object.fromEntries(wins.map(key=>[key,{won:E.legsNeeded(Number(key.split("-")[1])),lost:0}]));
   const locked=await gameHarness(new Map(),{uid:"member",seedWins:wins.filter(key=>key.startsWith("1-")),seedScores:scores});
   assert.equal(locked.element("ladderTierTabs").hidden,false);assert.equal(locked.element("ladderTierTwo").hidden,true);locked.click("ladderTierTwo");assert.doesNotMatch(locked.element("botLevels").innerHTML,/data-play-level="11"/);
   for(const mode of [1,3,5,7]){const key=`5-${mode}`;wins.push(key);scores[key]={won:E.legsNeeded(mode),lost:0};}
+  const preview = await gameHarness(new Map(), {uid:"member", seedWins:wins.slice(0,10), seedScores:scores});
+  assert.equal(preview.element("ladderTierTwo").hidden, false);
+  preview.click("ladderTierTwo");
+  assert.match(preview.element("botLevels").innerHTML, /Earn 3 Tier 1 mastery trophies \(2\/3\)/);
+  assert.match(preview.element("botLevels").innerHTML, /Collect 20 Tier 1 gold stars \(10\/20\)/);
+  assert.doesNotMatch(preview.element("botLevels").innerHTML, /data-play-level="11"/);
   const unlocked=await gameHarness(new Map(),{uid:"member",seedWins:wins,seedScores:scores,initialSearch:"?tier=2"});assert.equal(unlocked.element("ladderTierTabs").hidden,false);assert.equal(unlocked.element("ladderTierTwo")["aria-selected"],"true");
   assert.match(unlocked.element("botLevels").innerHTML,/data-play-level="11"/);
   await unlocked.returnToLadder(false);
@@ -827,13 +833,17 @@ test("first-time Ladder players see a welcome once and returning players skip it
   assert.notEqual(experienced.element("ladderWelcomeDialog").open, true);
 });
 
-test("Tier Three appears once unlocked and opens with Lloyd", async () => {
+test("Tier Three previews after two Tier Two trophies and opens with Lloyd", async () => {
   const wins = [1,2,3,4,11,12,13,14].flatMap(id => E.MODES.map(mode => `${id}-${mode}`));
   const scores = Object.fromEntries(wins.map(key => [key, { won:E.legsNeeded(Number(key.split("-")[1])), lost:0 }]));
   const locked = await gameHarness(new Map(), { uid:"member", seedWins:wins.slice(0,25), seedScores:scores });
   locked.click("ladderTierThree");
   assert.equal(locked.element("ladderTierThree").hidden, true);
   assert.equal(locked.element("ladderTierTwo").hidden, false);
+  const preview = await gameHarness(new Map(), {uid:"member", seedWins:wins.slice(0,30), seedScores:scores, initialSearch:"?tier=3"});
+  assert.equal(preview.element("ladderTierThree").hidden, false);
+  assert.match(preview.element("botLevels").innerHTML, /Earn 3 Tier 2 mastery trophies \(2\/3\)/);
+  assert.doesNotMatch(preview.element("botLevels").innerHTML, /data-play-level="21"/);
   const unlocked = await gameHarness(new Map(), { uid:"member", seedWins:wins, seedScores:scores, initialSearch:"?tier=3" });
   assert.equal(unlocked.element("ladderTierThree")["aria-selected"], "true");
   assert.match(unlocked.element("botLevels").innerHTML,/lloyd-bot.png/);
