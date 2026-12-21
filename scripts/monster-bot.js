@@ -298,7 +298,7 @@
     if(tierEntryLevels.includes(level)&&!E.isUnlocked(level,progress,bestScores,survivalBest())){
       const tier=E.tierOf(level), previous=tier-1;
       const trophies=E.trophies(progress,bestScores,previous),stars=E.tierStars(progress,bestScores,previous);
-      return `<div class="unlockRequirements"><h4>Unlock Tier ${tier}</h4><ul><li class="${trophies>=3?"met":""}">${trophies>=3?"✓":"○"} Earn 3 Tier ${previous} mastery trophies (${trophies}/3)</li><li class="${stars>=20?"met":""}">${stars>=20?"✓":"○"} Collect 20 Tier ${previous} gold stars (${stars}/20)</li></ul></div>`;
+      return `<div class="unlockRequirements"><h4>Unlock requirements</h4><ul><li class="${trophies>=3?"met":""}">${trophies>=3?"✓":"○"} Earn 3 Tier ${previous} mastery trophies (${trophies}/3)</li><li class="${stars>=20?"met":""}">${stars>=20?"✓":"○"} Collect 20 Tier ${previous} gold stars (${stars}/20)</li></ul></div>`;
     }
     const local=E.localLevel(level),tier=E.tierOf(level),stars=E.tierStars(progress,bestScores,tier);
     if (local >= 3) {
@@ -441,7 +441,18 @@
     let complete = 0;
     const scrollTop = $("botLevels").scrollTop;
     const highest=E.highestUnlocked(progress,bestScores,selectedTier,survivalBest());
-    const visibleThrough = highest ? highest+1 : E.firstLevel(selectedTier);
+    $("progressSummary").textContent = `${progress.size} formats won · ★ ${E.goldStars(progress,bestScores)} gold stars · ${E.trophies(progress,bestScores)} trophies`;
+    if (!highest && selectedTier > 1) {
+      $("botLevels").innerHTML = `<section class="ladderTierLockScreen" aria-labelledby="tierLockTitle">
+        <span class="ladderTierLockIcon">${lockIcon}</span>
+        <h3 id="tierLockTitle">Tier ${selectedTier} is locked</h3>
+        <p>Keep climbing Tier ${selectedTier - 1} to unlock these Monsters.</p>
+        ${requirements(E.firstLevel(selectedTier))}
+      </section>`;
+      $("botLevels").scrollTop = 0;
+      return;
+    }
+    const visibleThrough = highest + 1;
     $("botLevels").innerHTML = ladderBots.filter(p => E.tierOf(p.level)===selectedTier&&p.level <= visibleThrough).reverse().map(p => {
       const wins = E.MODES.filter(mode => progress.has(`${p.level}-${mode}`));
       const flawless = wins.filter(mode => {
@@ -472,7 +483,6 @@
         ${requirements(p.level)}</article>`;
     }).join("");
     complete = E.LEVELS.filter(p => E.MODES.every(mode => progress.has(`${p.level}-${mode}`))).length;
-    $("progressSummary").textContent = `${progress.size} formats won · ★ ${E.goldStars(progress,bestScores)} gold stars · ${E.trophies(progress,bestScores)} trophies`;
     $("botLevels").scrollTop = scrollTop;
   }
   async function claimBillyTrial() {

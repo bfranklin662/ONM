@@ -218,3 +218,17 @@ html.monsterGameDocument body.monsterLadderPage:has(#ladderTierProgress:not([hid
 .monsterInfoSpecials .monsterInfoTonBadge { border-color: #3e8bb4; background: #184665; color: #d7f0ff; }
 
 .monsterInfoSpecials li:has([data-zero="true"]) { border-color: #66716d; background: #343e3a; color: #c2cac6; }
+
+.ladderTierLockScreen {
+  box-sizing: border-box;
+  padding: clamp(16px, 4vw, 32px);
+  border: 1px solid #466552;
+  border-radius: 12px;
+  background: radial-gradient(ellipse at top, #253c32, #111f19 76%);
+  text-align: center;
+}
+.ladderTierLockIcon { display: grid; place-items: center; width: 58px; height: 58px; margin: 0 auto 8px; border: 1px solid #597568; border-radius: 50%; background: #182c23; }
+.ladderTierLockIcon svg { width: 31px; height: 31px; fill: none; stroke: #c6e2d3; stroke-width: 1.4; }
+.ladderTierLockScreen h3 { margin: 0 0 6px; font-size: clamp(19px, 4vw, 25px); }
+.ladderTierLockScreen p { margin: 0; color: #aecaba; font-size: 13px; }
+.ladderTierLockScreen .unlockRequirements { max-width: 360px; margin: 14px auto 0; padding: 10px 14px; border: 1px solid #3a5447; border-radius: 9px; background: #10221a; text-align: left; }
