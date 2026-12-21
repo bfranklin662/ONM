@@ -27,6 +27,7 @@ test("voice scoring listens on entry and reopens only after the bot and callouts
   const visits = [];
   let ready = true, nextId = 0, playbackReady;
   const saved = new Map();
+  let meterRequests = 0;
   const classList = { add() {}, toggle() {} };
   const meterClasses = new Set();
   const element = id => {
@@ -39,6 +40,7 @@ test("voice scoring listens on entry and reopens only after the bot and callouts
   };
   const window = {
     addEventListener() {},
+    AudioContext: class { resume() { return Promise.resolve(); } suspend() { return Promise.resolve(); } },
     localStorage: { getItem: key => saved.get(key), setItem: (key, value) => saved.set(key, value) },
     SpeechRecognition: class {
       start() { sessions.push(this); this.onstart(); this.onaudiostart(); }
@@ -53,7 +55,10 @@ test("voice scoring listens on entry and reopens only after the bot and callouts
     }
   };
   const loadScorer = () => vm.runInNewContext(fs.readFileSync(require.resolve("../scripts/monster-bot-voice"), "utf8"), {
-    window, navigator: {}, document: { body: { classList }, getElementById: element, addEventListener() {} },
+    window, navigator: {
+      userAgent: "Mozilla/5.0 (iPhone; CPU iPhone OS 18_0 like Mac OS X)",
+      mediaDevices: { getUserMedia() { meterRequests++; } }
+    }, document: { body: { classList }, getElementById: element, addEventListener() {} },
     performance: { now: () => 1 },
     cancelAnimationFrame() {},
     setTimeout(fn, delay) { timers.set(++nextId, { fn, delay }); return nextId; },
@@ -143,6 +148,7 @@ test("voice scoring listens on entry and reopens only after the bot and callouts
   ready = false;
   window.ONMMonsterVoice.keypadVisitSubmitted();
   assert.equal(element("botVoicePanel").hidden, false);
+  assert.equal(meterRequests, 0, "iPhone voice scoring never opens a second microphone stream");
 });
 
 test("the Play click starts the saved microphone session and primes the marker audio", () => {

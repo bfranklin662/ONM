@@ -53,6 +53,8 @@
   const voiceHost = launch?.voiceHost?.(window) || window;
   const Recognition = voiceHost.SpeechRecognition || voiceHost.webkitSpeechRecognition;
   const settleDelay = 1100;
+  const appleMobile = /iPhone|iPad|iPod/.test(navigator.userAgent || "") ||
+    (navigator.platform === "MacIntel" && navigator.maxTouchPoints > 1);
   const language = "en-GB";
   let preferLocal = false, correctionPending = false;
   if (typeof Recognition?.available === "function") {
@@ -122,6 +124,8 @@
   }
 
   async function startMeter(session) {
+    // On iOS, a second capture session can compete with speech recognition.
+    if (appleMobile) return;
     const media = voiceHost.navigator?.mediaDevices || navigator.mediaDevices;
     if (!media?.getUserMedia || !meterAudio || session.meterReleased) return;
     try {
