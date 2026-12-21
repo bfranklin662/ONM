@@ -42,7 +42,7 @@
     };
     speak();
   }
-  function startWithAudio(countAttempt=true) {
+  function startGame(countAttempt=true) {
     if (!initialized || active || exited) return;
     if(countAttempt&&!casual&&!survival&&user&&window.ONMBotAttempts){
       window.ONMBotAttempts.start(user.uid,key);
@@ -56,13 +56,11 @@
     render();
     window.ONMMonsterVoice?.resetVisit();
     const silentStart = window.ONMMonsterVoice?.preferred();
-    if(window.parent!==window && window.parent?.ONMBotLaunch?.ready(window, silentStart)) {
-      // The gesture-authorised parent audio plays as the ready scorer is revealed.
-    } else if(params.get("intro")==="played") {
-      // Consume the launch cue so a later refresh is treated as a fresh game.
+    if (window.parent !== window) window.parent?.ONMBotLaunch?.ready(window, silentStart);
+    if(params.get("intro")==="played") {
       const url=new URL(window.location.href);url.searchParams.delete("intro");
       window.history?.replaceState(null,"",url.pathname+url.search+url.hash);
-    } else if (!silentStart) playDartCallout("bot-start.m4a");
+    }
   }
   const clone = value => JSON.parse(JSON.stringify(value));
   function humanVisit(visit) {
@@ -339,7 +337,7 @@
     // Keep the same authenticated scorer and frame. A retry is a new game,
     // not a fresh page load or a second Firebase sign-in restoration.
     window.parent?.ONMBotLaunch?.resetAnnouncement?.(window);
-    startWithAudio(countAttempt);
+    startGame(countAttempt);
   }
   async function init() {
     document.body.classList.add("monsterBotScorer");
@@ -424,7 +422,7 @@
       state.currentPlayer = 0; syncMainViews("game"); render();
       enterScorerFullscreen();
       initialized = true;
-      startWithAudio();
+      startGame();
       window.addEventListener("pointerdown", () => {
         if (!active || document.fullscreenElement) return;
         document.documentElement?.requestFullscreen?.()?.catch?.(() => {});

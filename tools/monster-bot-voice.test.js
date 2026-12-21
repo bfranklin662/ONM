@@ -135,7 +135,9 @@ test("the Play click starts the saved microphone session and primes the marker a
   const child = {};
   const calls = [];
   let frame, recognition;
+  const context = { resume() { calls.push("meter context"); return Promise.resolve(); } };
   const window = {
+    AudioContext: function () { return context; },
     location: { href: "https://example.test/monster-bot.html", origin: "https://example.test" },
     localStorage: { getItem: () => "1" },
     SpeechRecognition: class {
@@ -156,12 +158,14 @@ test("the Play click starts the saved microphone session and primes the marker a
   vm.runInNewContext(fs.readFileSync(require.resolve("../scripts/monster-bot-launch"), "utf8"), { window, document, URL, Audio });
   const launch = window.ONMBotLaunch;
   launch.open("/dart-scorer.html?mode=bot");
-  assert.match(calls[0], /^data:audio/);
-  assert.deepEqual(calls.slice(1), ["mic", "mount"]);
+  assert.equal(calls[0], "meter context");
+  assert.match(calls[1], /^data:audio/);
+  assert.deepEqual(calls.slice(2), ["mic", "mount"]);
   assert.match(frame.allow, /microphone/);
   assert.equal(launch.ready(child, true), true);
   assert.ok(launch.voiceAudio(child));
+  assert.equal(launch.voiceContext(child), context);
   assert.equal(launch.takeVoice(child).recognition, recognition);
   assert.equal(launch.takeVoice(child), null);
-  assert.equal(calls.length, 3);
+  assert.equal(calls.length, 4);
 });
