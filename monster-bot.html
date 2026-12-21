@@ -60,7 +60,7 @@
 
     <a href="/match">Match</a>
   </div>
-<link rel="stylesheet" href="styles/monster-game-layout.css?v=20261221-ladder-progress-panel">
+<link rel="stylesheet" href="styles/monster-game-layout.css?v=20261221-monster-info">
 <main>
   <nav id="modeNavigation" class="modeNavigation" aria-label="Game modes"></nav>
   <div class="ladderSurface">
@@ -139,6 +139,24 @@
     <a id="billyTrialLeaderboard" href="#leaderboard">View leaderboard</a>
   </div>
 </dialog>
+<dialog id="monsterInfoDialog" class="completionDialog monsterInfoDialog" aria-labelledby="monsterInfoTitle">
+  <div class="monsterInfoHeading">
+    <img id="monsterInfoAvatar" alt="" width="76" height="84">
+    <div><h2 id="monsterInfoTitle"></h2><p id="monsterInfoNickname" class="gold" hidden></p><p id="monsterInfoJoined" hidden></p></div>
+  </div>
+  <p id="monsterInfoBio" hidden></p>
+  <h3>All-time club stats</h3>
+  <p id="monsterInfoStatus" role="status"></p>
+  <div id="monsterInfoStats" class="monsterInfoStats" hidden>
+    <div><span>Appearances</span><strong id="monsterInfoAppearances"></strong></div>
+    <div><span>Total checkouts</span><strong id="monsterInfoCheckouts"></strong></div>
+    <div class="monsterInfoSpecials">
+      <span>Specials</span>
+      <dl><div><dt>180s</dt><dd id="monsterInfo180s"></dd></div><div><dt>Bull-outs</dt><dd id="monsterInfoBulls"></dd></div><div><dt>Ton+ outs</dt><dd id="monsterInfoTon"></dd></div></dl>
+    </div>
+  </div>
+  <button id="closeMonsterInfo" type="button" class="primary">Close</button>
+</dialog>
 <dialog id="ladderWelcomeDialog" class="completionDialog ladderWelcomeDialog" aria-labelledby="ladderWelcomeTitle">
   <h2 id="ladderWelcomeTitle">Welcome to the Monster Bot Ladder</h2>
   <p>Can you beat all of the Oche Ness Monsters darts bots? Start with Billy Bot, unlock tougher opponents and climb the Ladder.</p>
@@ -177,6 +195,6 @@
   <div class="matchActions"><button id="confirmBullStart" type="button" class="primary">Confirm and play <span aria-hidden="true">→</span></button><button id="cancelBullStart" type="button" class="secondary">Back to ladder</button></div>
 </dialog>
 <dialog id="bullCheckoutDialog" class="completionDialog" aria-labelledby="bullCheckoutTitle"><h2 id="bullCheckoutTitle">How did you check out?</h2><p>Only a Bullseye (50) finish wins Bull or Bust. Any other finish loses the challenge.</p><div class="matchActions"><button id="confirmBullCheckout" type="button" class="primary">Bullseye 🎯</button><button id="otherCheckout" type="button" class="secondary">Other finish — I lose</button></div></dialog>
-<script src="scripts/firebase-client.js?v=20261104-player-identity"></script><script src="scripts/monster-bot-data.js?v=20261219-three-tiers"></script><script src="scripts/monster-bot-attempts.js?v=20261219-three-tiers"></script><script src="scripts/monster-bot-engine.js?v=20261221-guest-ladder"></script><script src="scripts/dart-nick-clips.js?v=20261025-flow"></script><script src="scripts/monster-bot-launch.js?v=20261219-voice-score"></script><script src="scripts/monster-bot.js?v=20261221-ladder-progress-panel"></script>
+<script src="scripts/firebase-client.js?v=20261104-player-identity"></script><script src="scripts/monster-bot-data.js?v=20261219-three-tiers"></script><script src="scripts/monster-bot-attempts.js?v=20261219-three-tiers"></script><script src="scripts/monster-bot-engine.js?v=20261221-guest-ladder"></script><script src="scripts/dart-nick-clips.js?v=20261025-flow"></script><script src="scripts/monster-bot-launch.js?v=20261219-voice-score"></script><script src="scripts/season-data.js?v=20261014-admin"></script><script src="scripts/player-data.js?v=20261016-registration"></script><script src="scripts/monster-bot.js?v=20261221-monster-info"></script>
 <script src="scripts/monster-game-navigation.js?v=20261221-warm-up"></script>
 <script src="/scripts/site-ui.js?v=20261125-header-nav"></script></body></html>

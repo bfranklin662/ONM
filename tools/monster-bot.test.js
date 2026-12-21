@@ -32,7 +32,7 @@ async function gameHarness(stored = new Map(), account = { uid: "test-member" },
   }
   element("bestOf").value = "1"; element("firstThrow").value = "player"; element("checkoutDarts").value = "3";
   const context = {
-    window: { ONMBotData:{withTimeout:(promise,ms)=>require("../scripts/monster-bot-data").withTimeout(promise,account?.authPending?5:ms),fetchCommunity:communityFetch},MonsterBotEngine: { ...E, botVisit: (remaining) => ({ remaining, score: 0, darts: 3, attempts: 0, hits: [0, 0, 0] }) }, ONMFirebase: {
+    window: { PlayerData: account?.playerData, ONMBotData:{withTimeout:(promise,ms)=>require("../scripts/monster-bot-data").withTimeout(promise,account?.authPending?5:ms),fetchCommunity:communityFetch},MonsterBotEngine: { ...E, botVisit: (remaining) => ({ remaining, score: 0, darts: 3, attempts: 0, hits: [0, 0, 0] }) }, ONMFirebase: {
       getPublicPlayerProfiles: async () => ({profiles:account?.profiles||[]}),
       config:{projectId:"oche-ness-monsters"},
       currentFirebaseUser: async () => { if (account?.authError) throw new Error("Auth unavailable"); if(account?.authPending)return new Promise(()=>{});return account; },
@@ -922,8 +922,35 @@ test("guest session progress unlocks BO3 while leaderboard data stays locked", a
   assert.equal(g.element("botLeaderboardContent").hidden, true);
 });
 
-test("welcome uses the live public nickname and bio", async () => {
+test("welcome uses the live nickname and the edited bot bio", async () => {
   const g = await gameHarness(new Map(), {uid:"member", profiles:[{publicName:"Billy",aliases:["Billiams"],nickname:"New nickname",bio:"Current bio"}]});
   assert.equal(g.element("welcomeBillyNickname").textContent, "“New nickname”");
-  assert.equal(g.element("welcomeBillyBio").textContent, "Current bio");
+  assert.match(g.element("welcomeBillyBio").textContent, /he was found in his bed/);
+});
+
+test("Monster info combines historical club totals and shows the first recorded appearance", async () => {
+  const playerData = {
+    KEYS: {played:["P"], checkouts:["CO"], one80s:["180"], bulls:["B"], tonPlus:["T"]},
+    STAT_LEAGUES: [{sheetKey:"banks", seasons:["old","new"]}],
+    SHEETS: {banks:{old:"old",new:"new"}, appearances:{old:"matches"}},
+    fetchCSV: async source => ({
+      old:[{Player:"Billiams",P:3,CO:4,"180":1,B:0,T:1}],
+      new:[{Player:"Billy",P:2,CO:3,"180":0,B:1,T:0}],
+      matches:[{Date:"2024-09-01",Player1:"Billiams"}]
+    })[source],
+    getStatFromRow: (row, [key]) => row[key],
+    playerAppearsInRow: (row,name) => row.Player1===name,
+    safeParseDate: value => new Date(value)
+  };
+  const g = await gameHarness(new Map(), {uid:"member",playerData,profiles:[{publicName:"Billy",aliases:["Billiams"],nickname:"Billie Arrows"}]});
+  const markup = g.element("botLevels").innerHTML;
+  assert.match(markup, /data-monster-info="1"/);
+  assert.doesNotMatch(markup, /data-monster-info="2"/);
+  g.element("botLevels").listeners.click({target:{closest:selector=>selector==="[data-monster-info]"?{dataset:{monsterInfo:"1"}}:null}});
+  await new Promise(resolve => setImmediate(resolve));
+  assert.equal(g.element("monsterInfoDialog").open, true);
+  assert.equal(g.element("monsterInfoAppearances").textContent, "5");
+  assert.equal(g.element("monsterInfoCheckouts").textContent, "7");
+  assert.equal(g.element("monsterInfoBulls").textContent, "1");
+  assert.equal(g.element("monsterInfoJoined").textContent, "Joined September 2024");
 });
