@@ -94,13 +94,6 @@
     catch { return false; }
   }
 
-  function finishSpeech(session) {
-    if (session !== listening || session.finishing) return;
-    session.finishing = true;
-    releaseMeter(session);
-    try { session.recognition.stop(); } catch { /* The service may already be finishing. */ }
-  }
-
   function releaseMeter(session) {
     cancelAnimationFrame(session.frame);
     session.stream?.getTracks().forEach(track => track.stop());
@@ -114,6 +107,7 @@
     if (!session || session !== listening) return;
     listening = null;
     clearTimeout(session.timeout);
+    clearTimeout(session.finalTimer);
     session.recognition.abort();
     releaseMeter(session);
   }
@@ -123,7 +117,7 @@
     try {
       const audio = meterAudio;
       const stream = await navigator.mediaDevices.getUserMedia({ audio: { echoCancellation: true } });
-      if (session !== listening || session.finishing) {
+      if (session !== listening) {
         stream.getTracks().forEach(track => track.stop());
         return;
       }
@@ -146,12 +140,6 @@
           const height = Math.max(1, peak);
           return `M${(2 + i * 356 / (barCount - 1)).toFixed(1)} ${(40 - height).toFixed(1)}v${(2 * height).toFixed(1)}`;
         });
-        const now = performance.now();
-        if (peaks.some(peak => peak > 3)) session.quietSince = now;
-        if (session.previewAt != null && now - Math.max(session.previewAt, session.quietSince ?? 0) >= 400) {
-          finishSpeech(session);
-          return;
-        }
         signal.setAttribute("d", bars.join(""));
         meter.classList.toggle("hasSignal", peaks.some(peak => peak > 2));
         session.frame = requestAnimationFrame(draw);
@@ -226,30 +214,26 @@
       if (session === listening) meter.classList.add("speechDetected");
     };
     recognition.onsoundend = () => {
-      if (session !== listening) return;
-      meter.classList.remove("speechDetected");
-      if (session.previewAt != null) finishSpeech(session);
+      if (session === listening) meter.classList.remove("speechDetected");
+    };
+    recognition.onspeechstart = () => {
+      clearTimeout(session.finalTimer);
+      session.speechEnded = false;
     };
     recognition.onspeechend = () => {
-      finishSpeech(session);
-    };
-    recognition.onresult = event => {
       if (session !== listening) return;
-      const result = event.results[event.resultIndex];
-      const entry = parseScore(result[0].transcript) ||
-        (result.isFinal ? Array.from(result).slice(1).map(item => parseScore(item.transcript))
-          .find(command => command && !command.awaitingScore) : null);
+      session.speechEnded = true;
+      // Give the recogniser time to refine the interim score before using it.
+      clearTimeout(session.finalTimer);
+      session.finalTimer = setTimeout(() => {
+        if (session !== listening) return;
+        submitRecognition(session.interim);
+      }, 1400);
+    };
+    function submitRecognition(entry) {
+      if (session !== listening) return;
       const correction = correctionPending || Boolean(entry?.correction);
       const score = entry?.gameShot ? scorer.voiceVisit(correction).remaining : entry?.score;
-      if (!result.isFinal) {
-        showPreview(score);
-        session.previewAt = Number.isInteger(score) ? performance.now() : null;
-        if (session.preloadedScore !== score && Number.isInteger(score)) {
-          session.preloadedScore = score;
-          scorer.preloadVoiceScore?.(score, Boolean(entry.gameShot));
-        }
-        return;
-      }
       stop(session);
       if (entry?.awaitingScore) {
         correctionPending = true;
@@ -270,6 +254,25 @@
       status.textContent = error || (correction ? `Correction: ${score}` : `Heard ${score}`);
       updateLastVisit();
       queueCheck(error ? 850 : 100);
+    }
+    recognition.onresult = event => {
+      if (session !== listening) return;
+      const result = event.results[event.resultIndex];
+      const entry = parseScore(result[0].transcript) ||
+        (result.isFinal ? Array.from(result).slice(1).map(item => parseScore(item.transcript))
+          .find(command => command && !command.awaitingScore) : null);
+      const correction = correctionPending || Boolean(entry?.correction);
+      const score = entry?.gameShot ? scorer.voiceVisit(correction).remaining : entry?.score;
+      if (result.isFinal) {
+        submitRecognition(entry);
+        return;
+      }
+      session.interim = Number.isInteger(score) && !entry.gameShot ? entry : null;
+      showPreview(score);
+      if (session.preloadedScore !== score && Number.isInteger(score)) {
+        session.preloadedScore = score;
+        scorer.preloadVoiceScore?.(score, Boolean(entry.gameShot));
+      }
     };
     recognition.onerror = event => {
       if (session !== listening) return;
@@ -294,6 +297,10 @@
     };
     recognition.onend = () => {
       if (session !== listening) return;
+      if (session.speechEnded && session.interim) {
+        submitRecognition(session.interim);
+        return;
+      }
       stop(session);
       showPreview();
       queueCheck(300);
