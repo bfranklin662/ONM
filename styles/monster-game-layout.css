@@ -202,7 +202,7 @@ html.monsterGameDocument body.monsterLadderPage:has(#ladderTierProgress:not([hid
 .monsterInfoHeading h2, .monsterInfoHeading p { margin: 0 0 4px; }
 #monsterInfoJoined { font-size: 12px; opacity: .85; }
 #monsterInfoStatus:empty { display: none; }
-.monsterInfoStats { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 7px; margin-bottom: 12px; }
+.monsterInfoStats { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)) auto; gap: 7px; margin-bottom: 12px; }
 .monsterInfoMeta, .monsterInfoBio { line-height: 1.5; }
 .monsterInfoStats .monsterInfoStatCard { display: grid; align-content: center; justify-items: center; gap: 2px; min-height: 68px; padding: 8px; border: 1px solid #416550; border-radius: 9px; background: #132820; text-align: center; }
 .monsterInfoStatCard > span { font-size: 11px; color: #d3e4da; text-transform: uppercase; font-weight: 800; }
@@ -210,10 +210,11 @@ html.monsterGameDocument body.monsterLadderPage:has(#ladderTierProgress:not([hid
 .monsterInfoRatio { display: flex; align-items: baseline; justify-content: center; gap: 4px; white-space: nowrap; }
 .monsterInfoRatio > span { color: #c0d9cb; }
 .monsterInfoRatio .gold { color: #f9d46d; }
-.monsterInfoSpecials { grid-column: 1 / -1; }
-.monsterInfoSpecials > span { color: #c0d9cb; font-size: 12px; }
-.monsterInfoSpecials ul { display: flex; flex-wrap: wrap; gap: 5px; padding: 0; margin: 4px 0 0; list-style: none; }
-.monsterInfoSpecials li { padding: 3px 8px; border: 1px solid; border-radius: 999px; font-size: 12px; font-weight: 800; }
+.monsterInfoSpecials { align-self: center; }
+.monsterInfoSpecials ul { display: flex; flex-direction: column; align-items: stretch; gap: 4px; padding: 0; margin: 0; list-style: none; }
+.monsterInfoSpecials li { padding: 3px 7px; border: 1px solid; border-radius: 999px; font-size: 11px; font-weight: 800; text-align: center; white-space: nowrap; }
 .monsterInfoSpecials .monsterInfo180Badge { border-color: #b39943; background: #4a421d; color: #ffecad; }
 .monsterInfoSpecials .monsterInfoBullBadge { border-color: #2d8c63; background: #174c37; color: #ceffe7; }
 .monsterInfoSpecials .monsterInfoTonBadge { border-color: #3e8bb4; background: #184665; color: #d7f0ff; }
+
+.monsterInfoSpecials li:has([data-zero="true"]) { border-color: #66716d; background: #343e3a; color: #c2cac6; }

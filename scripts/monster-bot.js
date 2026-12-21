@@ -149,7 +149,11 @@
         $("monsterInfoJoined").hidden = false;
       }
       const ids = ["monsterInfoAppearances", "monsterInfoCheckouts", "monsterInfo180s", "monsterInfoBulls", "monsterInfoTon"];
-      ids.forEach((id, index) => { $(id).textContent = totals[index].toLocaleString("en-GB"); });
+      ids.forEach((id, index) => {
+        const count = $(id);
+        count.textContent = totals[index].toLocaleString("en-GB");
+        if (index >= 2) count.setAttribute("data-zero", String(totals[index] === 0));
+      });
       $("monsterInfoRatio").textContent = totals[0] ? (totals[1] / totals[0]).toFixed(2) : "—";
       $("monsterInfoStats").hidden = !found;
       $("monsterInfoStatus").textContent = found ? "" : "No recorded club totals available.";
