@@ -82,6 +82,7 @@ body.monsterBotScorer .botVoiceToggle{grid-column:-2 / -1;grid-row:1;display:gri
 .botVoiceMeter path{stroke-linecap:round;stroke-width:2}
 .botVoiceSignal{fill:none;stroke:var(--wave-colour);filter:drop-shadow(0 0 5px var(--wave-glow))}
 .botVoiceSpeech{display:none;fill:none;stroke:var(--wave-colour);transform-origin:center;animation:botVoicePulse .46s ease-in-out infinite alternate}
-.botVoiceMeter.speechDetected:not(.hasSignal) .botVoiceSpeech{display:block}
+.botVoiceMeter.micListening:not(.hasSignal) .botVoiceSpeech{display:block;opacity:.65}
+.botVoiceMeter.micListening.speechDetected:not(.hasSignal) .botVoiceSpeech{opacity:1}
 @keyframes botVoicePulse{from{transform:scaleY(.55)}to{transform:scaleY(1.15)}}
 @media(prefers-reduced-motion:reduce){.botVoiceSpeech{animation:none}}
