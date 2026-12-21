@@ -119,8 +119,10 @@
     const tier=E.tierOf(level),previouslyUnlocked = E.highestUnlocked(knownWins,knownScores,tier,ladderSurvivalBest);
     const tierEntries=[11,21];
     const priorEntries=new Set(tierEntries.filter(id=>E.isUnlocked(id,knownWins,knownScores)));
+    const priorTrophies = E.trophies(knownWins,knownScores,tier);
     knownWins.add(key);
     knownScores[key] = E.bestScore(E.validWinningScore(key,knownScores[key]) ? knownScores[key] : null,score);
+    const earnedTrophy = E.trophies(knownWins,knownScores,tier) > priorTrophies;
     const newEntries=tierEntries.filter(id=>!priorEntries.has(id)&&E.isUnlocked(id,knownWins,knownScores));
     const nowUnlocked = E.highestUnlocked(knownWins,knownScores,tier,ladderSurvivalBest);
     const local = localProgress(user.uid);
@@ -129,10 +131,11 @@
     try {
       localStorage.setItem(storageKey(user.uid),JSON.stringify(local.wins));
       localStorage.setItem(storageKey(user.uid)+"-scores",JSON.stringify(local.scores));
-      if(nowUnlocked>previouslyUnlocked||newEntries.length){
+      if(nowUnlocked>previouslyUnlocked||newEntries.length||earnedTrophy){
         const noticeKey=storageKey(user.uid)+"-unlocks";
         let queue=[];try{queue=JSON.parse(localStorage.getItem(noticeKey)||"[]");}catch{}
         if(!Array.isArray(queue))queue=[];
+        if(earnedTrophy && !queue.includes(`trophy:${level}`))queue.push(`trophy:${level}`);
         for(let next=previouslyUnlocked+1;next<=nowUnlocked;next++)if(!queue.includes(next))queue.push(next);
         for(const id of newEntries)if(!queue.includes(id))queue.push(id);
         localStorage.setItem(noticeKey,JSON.stringify(queue));
