@@ -33,6 +33,7 @@ async function gameHarness(stored = new Map(), account = { uid: "test-member" },
   element("bestOf").value = "1"; element("firstThrow").value = "player"; element("checkoutDarts").value = "3";
   const context = {
     window: { ONMBotData:{withTimeout:(promise,ms)=>require("../scripts/monster-bot-data").withTimeout(promise,account?.authPending?5:ms),fetchCommunity:communityFetch},MonsterBotEngine: { ...E, botVisit: (remaining) => ({ remaining, score: 0, darts: 3, attempts: 0, hits: [0, 0, 0] }) }, ONMFirebase: {
+      getPublicPlayerProfiles: async () => ({profiles:account?.profiles||[]}),
       config:{projectId:"oche-ness-monsters"},
       currentFirebaseUser: async () => { if (account?.authError) throw new Error("Auth unavailable"); if(account?.authPending)return new Promise(()=>{});return account; },
       loadOwnUser: async () => { throw new Error("Profile could not be loaded"); },
@@ -919,4 +920,10 @@ test("guest session progress unlocks BO3 while leaderboard data stays locked", a
   g.click("leaderboardTab");
   assert.equal(g.element("lockedBotLeaderboard").hidden, false);
   assert.equal(g.element("botLeaderboardContent").hidden, true);
+});
+
+test("welcome uses the live public nickname and bio", async () => {
+  const g = await gameHarness(new Map(), {uid:"member", profiles:[{publicName:"Billy",aliases:["Billiams"],nickname:"New nickname",bio:"Current bio"}]});
+  assert.equal(g.element("welcomeBillyNickname").textContent, "“New nickname”");
+  assert.equal(g.element("welcomeBillyBio").textContent, "Current bio");
 });

@@ -55,18 +55,32 @@
     $("casualSelectedName").textContent=selected?`${selected.name} · ${selected.average}–${selected.average+5} average`:"";
     $("casualLocked").hidden=Boolean(casualUnlocked());$("casualForm").hidden=!selected;
   }
-  const botProfileNames = {1:"Billiams",2:"Andy",3:"Luke",4:"Remzi",5:"Nick",6:"Ricky",7:"Jack",8:"Andre",9:"James B",10:"Filip",11:"George T",12:"Paddy",13:"Phil L",15:"Bobby",16:"James R",17:"Rob",19:"Gary",20:"Codon",21:"Lloyd"};
-  const botProfiles = typeof fetch === "function" ? fetch("data/player-profile.json")
-    .then(response => response.ok ? response.json() : {}).catch(() => ({})) : Promise.resolve({});
+  const botProfileNames = {1:"Billiams",2:"Andy",3:"Luke",4:"Remzi",5:"Nick",6:"Ricky",7:"Jack",8:"Andre",9:"James B",10:"Filip",11:"George T",12:"Paddy",13:"Phil L",14:"Fraser",15:"Bobby",16:"James R",17:"Rob",18:"Seb",19:"Gary",20:"Codon",21:"Lloyd"};
+  const botPracticeBios = {
+    2:"Croft Bot takes his time over the first dart. Leave him a finish and he’ll make you wish you’d taken yours.",
+    4:"Istan Bot likes to work the board and leave a tidy double. Give him a second visit at it and he’ll usually take it.",
+    18:"Seb Bot starts quietly, then finds a rhythm in the middle of the leg. Keep scoring and don’t leave him an easy double."
+  };
+  let botProfiles;
+  function loadBotProfiles() {
+    return botProfiles ||= Promise.resolve().then(() => {
+      if (!window.ONMFirebase?.getPublicPlayerProfiles) return { profiles: [] };
+      return window.ONMBotData.withTimeout(window.ONMFirebase.getPublicPlayerProfiles(), 5000);
+    }).then(result => result.profiles || []).catch(() => {
+      botProfiles = null;
+      return [];
+    });
+  }
   function showMonsterBio(level, nicknameId, bioId, isCurrent) {
     const nickname = $(nicknameId), bio = $(bioId);
     nickname.hidden = true;
     bio.hidden = true;
-    botProfiles.then(profiles => {
+    loadBotProfiles().then(profiles => {
       if (!isCurrent()) return;
-      const entry = profiles[botProfileNames[level]];
+      const name = botProfileNames[level];
+      const entry = name && profiles.find(profile => profile.publicName === name || profile.aliases?.includes(name));
       nickname.textContent = entry?.nickname ? `“${entry.nickname}”` : "";
-      bio.textContent = entry?.bio || "";
+      bio.textContent = entry?.bio || botPracticeBios[level] || "This Monster makes you earn every leg. Keep the pressure on and be ready when your double comes up.";
       nickname.hidden = !nickname.textContent;
       bio.hidden = !bio.textContent;
     });
