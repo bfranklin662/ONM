@@ -229,13 +229,9 @@
     recognition.onaudioend = () => {
       if (session === listening) meter.classList.remove("micListening");
     };
-    recognition.onsoundstart = () => {
-      if (session === listening) meter.classList.add("speechDetected");
-    };
-    recognition.onsoundend = () => {
-      if (session === listening) meter.classList.remove("speechDetected");
-    };
     recognition.onspeechstart = () => {
+      if (session !== listening) return;
+      meter.classList.add("speechDetected");
       clearTimeout(session.finalTimer);
       session.interim = null;
       showPreview();
