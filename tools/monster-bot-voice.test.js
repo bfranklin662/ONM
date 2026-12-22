@@ -193,14 +193,17 @@ test("voice scoring listens on entry and reopens only after the bot and callouts
   assert.equal(calloutStarted, true);
 });
 
-test("Play announces Game on before starting the saved microphone session", () => {
+test("Play keeps the screen awake and announces Game on before starting the saved microphone session", async () => {
   const fs = require("node:fs");
   const vm = require("node:vm");
   const child = {};
   const calls = [];
-  let frame, recognition;
+  let frame, recognition, timer;
+  const wakeRequests = [];
+  const lock = { addEventListener() {}, async release() { this.released = true; } };
   const context = { resume() { calls.push("meter context"); return Promise.resolve(); } };
   const window = {
+    navigator: { wakeLock: { async request(type) { wakeRequests.push(type); return lock; } } },
     AudioContext: function () { return context; },
     location: { href: "https://example.test/monster-bot.html", origin: "https://example.test" },
     localStorage: { getItem: () => "1" },
@@ -216,10 +219,10 @@ test("Play announces Game on before starting the saved microphone session", () =
   }
   const document = {
     body: { style: {}, appendChild: element => { frame = element; calls.push("mount"); } },
-    createElement: () => ({ style: {}, contentWindow: child }),
+    createElement: () => ({ style: {}, contentWindow: child, remove() {} }),
     getElementById: () => null
   };
-  vm.runInNewContext(fs.readFileSync(require.resolve("../scripts/monster-bot-launch"), "utf8"), { window, document, URL, Audio, setTimeout, clearTimeout });
+  vm.runInNewContext(fs.readFileSync(require.resolve("../scripts/monster-bot-launch"), "utf8"), { window, document, URL, Audio, setTimeout: fn => { timer = fn; return 1; }, clearTimeout() {} });
   const launch = window.ONMBotLaunch;
   launch.open("/dart-scorer.html?mode=bot");
   assert.equal(calls[0], "meter context");
@@ -233,9 +236,16 @@ test("Play announces Game on before starting the saved microphone session", () =
   assert.equal(launch.isPlaying(), true);
   assert.equal(launch.takeVoice(child), null);
   audio.onended();
+  assert.equal(launch.isPlaying(), true);
+  assert.equal(recognition, undefined);
+  timer();
   assert.equal(launch.isPlaying(), false);
   assert.equal(calls.at(-1), "mic");
   assert.equal(launch.takeVoice(child).recognition, recognition);
   assert.equal(launch.takeVoice(child), null);
   assert.equal(calls.length, 5);
+  await new Promise(resolve => setImmediate(resolve));
+  assert.deepEqual(wakeRequests, ["screen"]);
+  launch.close();
+  assert.equal(lock.released, true);
 });

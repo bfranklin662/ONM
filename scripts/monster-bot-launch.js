@@ -3,7 +3,7 @@
   const audio=typeof Audio==="function"?new Audio():null;
   if(audio){audio.preload="auto";audio.playsInline=true;}
   let launchRecognition=null, launchCueTimer=null;
-  let frame=null, context=null;
+  let frame=null, context=null, screenLock=null, screenLockRequest=null;
   let announcedSource=null,opening=false,generation=0;
   // Actual silence: do not loop the announcement at volume zero to prime audio.
   // Some media implementations don't honour per-element volume changes.
@@ -23,10 +23,16 @@
   }
   function playLaunchCue(id){
     if(!audio){primeVoice();return;}
+    let completed=false;
     function finished(){
-      if(id!==generation||launchCueTimer===null)return;
+      if(completed||id!==generation||launchCueTimer===null)return;
+      completed=true;
+      // Keep the recogniser closed until iOS has finished playing the spoken tail.
       stop();
-      primeVoice();
+      launchCueTimer=setTimeout(()=>{
+        launchCueTimer=null;
+        if(id===generation)primeVoice();
+      },250);
     }
     audio.pause();audio.loop=false;
     audio.src="audio/darts/game-on.mp3";
@@ -52,6 +58,25 @@
       recognition.start();
     }catch{clearLaunchVoice();}
   }
+  async function keepScreenAwake(){
+    if(!frame||document.visibilityState==="hidden"||screenLockRequest||
+      (screenLock&&!screenLock.released)||!root.navigator?.wakeLock)return;
+    const currentFrame=frame;
+    const request=root.navigator.wakeLock.request("screen");
+    screenLockRequest=request;
+    try{
+      const lock=await request;
+      if(frame!==currentFrame||document.visibilityState==="hidden"){await lock.release();return;}
+      screenLock=lock;
+      lock.addEventListener("release",()=>{if(screenLock===lock)screenLock=null;});
+    }catch{/* Safari may decline the lock when the page or device cannot stay awake. */}
+    finally{if(screenLockRequest===request)screenLockRequest=null;}
+  }
+  function releaseScreenLock(){
+    const lock=screenLock;
+    screenLock=null;screenLockRequest=null;
+    lock?.release()?.catch(()=>{});
+  }
   function open(url,wait){
     const target=new URL(url,root.location.href);
     if(target.origin!==root.location.origin||!target.pathname.endsWith("/dart-scorer.html"))return;
@@ -66,6 +91,7 @@
     frame.style.cssText="position:fixed;inset:0;width:100%;height:100%;border:0;z-index:19000;background:#080f17";
     // Keep the branded splash until the scorer explicitly reports readiness.
     frame.src=target.href;document.body.appendChild(frame);
+    void keepScreenAwake();
     document.body.style.overflow="hidden";
     };
     if(wait)Promise.resolve(wait).then(mount,()=>{if(id===generation){opening=false;clearLaunchVoice();stop();}});
@@ -75,8 +101,9 @@
     if(!frame||frame.contentWindow!==source)return false;
     if(announcedSource===source)return true;
     announcedSource=source;opening=false;
+    void keepScreenAwake();
     const splash=document.getElementById("botLaunchSplash");if(splash)splash.hidden=true;
-    if(launchCueTimer===null||!silent)stop();
+    if(launchCueTimer===null)stop();
     if(!silent)clearLaunchVoice();
     return true;
   }
@@ -90,7 +117,7 @@
       dialog.appendChild(spark);setTimeout(()=>spark.remove(),2000);
     }
   }
-  function close(){++generation;opening=false;announcedSource=null;clearLaunchVoice();stop();frame?.remove();frame=null;document.body.style.overflow="";}
+  function close(){releaseScreenLock();++generation;opening=false;announcedSource=null;clearLaunchVoice();stop();frame?.remove();frame=null;document.body.style.overflow="";}
   function stop(){
     clearTimeout(launchCueTimer);launchCueTimer=null;
     if(audio){audio.onended=audio.onerror=null;audio.pause();audio.loop=false;}
@@ -108,5 +135,7 @@
   function voiceHost(source){return frame?.contentWindow===source ? root : null;}
   function voiceContext(source){return frame?.contentWindow===source ? context : null;}
   function voiceAudio(source){return frame?.contentWindow===source && announcedSource===source ? audio : null;}
+  document.addEventListener?.("visibilitychange",keepScreenAwake);
+  root.addEventListener?.("pageshow",keepScreenAwake);
   root.ONMBotLaunch={start,open,ready,takeVoice,voiceHost,voiceContext,voiceAudio,celebrate,stop,close,resetAnnouncement,prepareRestart,isPlaying:()=>launchCueTimer!==null};
 })(typeof window!=="undefined"?window:globalThis);
