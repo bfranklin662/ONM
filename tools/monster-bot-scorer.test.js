@@ -404,7 +404,7 @@ test("Restart keeps the authenticated scorer and cancels the previous bot throw"
   g.score(60);g.bot();
   assert.equal(g.state.players[1].score,471);assert.equal(g.state.currentPlayer,0);
 });
-test("Restart cancels loss audio and starts the combined cue without speech ducking delay",async()=>{
+test("Restart cancels loss audio and plays the spoken Game on cue without speech ducking delay",async()=>{
   const g=await harness({format:9});let cancelled=0;
   g.ctx.window.SpeechSynthesisUtterance=function(text){this.text=text;};
   g.ctx.window.speechSynthesis={speak(){},cancel(){cancelled++;}};
@@ -413,7 +413,8 @@ test("Restart cancels loss audio and starts the combined cue without speech duck
   assert.equal(cancelled,1);assert.equal(g.ctx.callouts.length,before);
   assert.equal(g.ctx.document.getElementById("monsterBotSplash").hidden,false);
   assert.equal([...g.timers.values()].some(t=>t.delay===400),false);await restart;
-  assert.equal(g.ctx.callouts.length,before);
+  assert.equal(g.ctx.callouts.length,before+1);
+  assert.equal(g.ctx.callouts.at(-1).file,"game-on.mp3");
   assert.equal(g.ctx.document.getElementById("monsterBotSplash").hidden,true);
 });
 test("first-leg restarts reuse an attempt; completed legs and losses start another",async()=>{

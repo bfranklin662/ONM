@@ -339,6 +339,7 @@
     // not a fresh page load or a second Firebase sign-in restoration.
     window.parent?.ONMBotLaunch?.resetAnnouncement?.(window);
     startGame(countAttempt);
+    playDartCallout("game-on.mp3");
   }
   async function init() {
     document.body.classList.add("monsterBotScorer");
