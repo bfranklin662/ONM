@@ -8,10 +8,10 @@
   // Actual silence: do not loop the announcement at volume zero to prime audio.
   // Some media implementations don't honour per-element volume changes.
   const SILENCE="data:audio/wav;base64,UklGRsQAAABXQVZFZm10IBAAAAABAAEAQB8AAIA+AAACABAAZGF0YaAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA";
-  function prime(){
+  function prime({silent=true}={}){
     const AudioContext=root.AudioContext||root.webkitAudioContext;
     try{if(AudioContext){context ||= new AudioContext();context.resume()?.catch(()=>{});}}catch{}
-    if(audio){audio.pause();audio.src=SILENCE;audio.volume=1;audio.loop=true;try{audio.play()?.catch(()=>{});}catch{}}
+    if(audio&&silent){audio.pause();audio.src=SILENCE;audio.volume=1;audio.loop=true;try{audio.play()?.catch(()=>{});}catch{}}
   }
   function clearLaunchVoice(){
     const launch=launchRecognition;
@@ -54,7 +54,7 @@
       },250);
     }
     audio.pause();audio.loop=false;
-    audio.src="audio/darts/game-on.mp3";
+    audio.src=root.ONMNickAudio?.source("game-on.mp3")||"audio/darts/game-on.mp3";
     audio.onended=audio.onerror=finished;
     launchCueTimer=setTimeout(finished,4500);
     try{audio.play()?.catch(finished);}catch{finished();}
@@ -101,7 +101,7 @@
     const target=new URL(url,root.location.href);
     if(target.origin!==root.location.origin||!target.pathname.endsWith("/dart-scorer.html"))return;
     if(opening)return;
-    opening=true;const id=++generation;clearLaunchVoice();prime();if(prefersVoice())playLaunchCue(id);
+    opening=true;const id=++generation;clearLaunchVoice();const voice=prefersVoice();prime({silent:!voice});if(voice)playLaunchCue(id);
     const mount=()=>{
     if(id!==generation)return;
     frame?.remove();
