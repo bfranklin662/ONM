@@ -2,7 +2,7 @@
   "use strict";
   const audio=typeof Audio==="function"?new Audio():null;
   if(audio){audio.preload="auto";audio.playsInline=true;}
-  let launchRecognition=null, launchCueTimer=null;
+  let launchRecognition=null, launchCueTimer=null, originalAudioSessionType;
   let frame=null, context=null, screenLock=null, screenLockRequest=null;
   let announcedSource=null,opening=false,generation=0;
   // Actual silence: do not loop the announcement at volume zero to prime audio.
@@ -21,7 +21,26 @@
   function prefersVoice(){
     try{return root.localStorage.getItem("onm-monster-bot-voice")==="1";}catch{return false;}
   }
+  function setAudioSessionType(type){
+    try{
+      const session=root.navigator?.audioSession;
+      if(!session)return;
+      originalAudioSessionType??=session.type;
+      if(session.type!==type)session.type=type;
+    }catch{/* Some Safari versions restrict audio session changes. */}
+  }
+  function setVoiceAudioSession(source,type){
+    if(frame?.contentWindow!==source)return false;
+    setAudioSessionType(type);
+    return true;
+  }
+  function restoreAudioSession(){
+    if(originalAudioSessionType===undefined)return;
+    setAudioSessionType(originalAudioSessionType);
+    originalAudioSessionType=undefined;
+  }
   function playLaunchCue(id){
+    setAudioSessionType("playback");
     if(!audio){primeVoice();return;}
     let completed=false;
     function finished(){
@@ -55,6 +74,7 @@
       recognition.onend=recognition.onerror=()=>{
         if(launchRecognition===launch)clearLaunchVoice();
       };
+      setAudioSessionType("play-and-record");
       recognition.start();
     }catch{clearLaunchVoice();}
   }
@@ -117,7 +137,7 @@
       dialog.appendChild(spark);setTimeout(()=>spark.remove(),2000);
     }
   }
-  function close(){releaseScreenLock();++generation;opening=false;announcedSource=null;clearLaunchVoice();stop();frame?.remove();frame=null;document.body.style.overflow="";}
+  function close(){releaseScreenLock();++generation;opening=false;announcedSource=null;clearLaunchVoice();stop();frame?.remove();frame=null;restoreAudioSession();document.body.style.overflow="";}
   function stop(){
     clearTimeout(launchCueTimer);launchCueTimer=null;
     if(audio){audio.onended=audio.onerror=null;audio.pause();audio.loop=false;}
@@ -137,5 +157,5 @@
   function voiceAudio(source){return frame?.contentWindow===source && announcedSource===source ? audio : null;}
   document.addEventListener?.("visibilitychange",keepScreenAwake);
   root.addEventListener?.("pageshow",keepScreenAwake);
-  root.ONMBotLaunch={start,open,ready,takeVoice,voiceHost,voiceContext,voiceAudio,celebrate,stop,close,resetAnnouncement,prepareRestart,isPlaying:()=>launchCueTimer!==null};
+  root.ONMBotLaunch={start,open,ready,takeVoice,voiceHost,voiceContext,voiceAudio,setVoiceAudioSession,celebrate,stop,close,resetAnnouncement,prepareRestart,isPlaying:()=>launchCueTimer!==null};
 })(typeof window!=="undefined"?window:globalThis);
