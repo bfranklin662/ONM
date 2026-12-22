@@ -64,6 +64,7 @@
   let listening = null, checkTimer, meterAudio, enabled = false, blocked = false, startupRetries = 0;
 
   let pendingDisplay, sharedMeterAudio, editingWithKeypad = false;
+  let micRelease = null;
   let pagePaused = false, lastTurnCheck = 0, recovering = false;
   function showPreview(score) {
     preview.hidden = !Number.isInteger(score);
@@ -85,6 +86,12 @@
       spoken.value = "";
       showPreview();
       queueCheck(0);
+    },
+    deferCallout(callback) {
+      if (!micRelease || Date.now() >= micRelease.readyAt) return false;
+      micRelease.callback = callback;
+      micRelease.schedule();
+      return true;
     },
     calloutCallback() {
       const visit = pendingDisplay;
@@ -112,6 +119,30 @@
     session.stream = session.source = null;
     signal.removeAttribute("d");
     meter.classList.remove("speechDetected", "hasSignal");
+  }
+
+  function waitForMicRelease(session) {
+    const release = { readyAt: Date.now() + (session.audioEnded ? 100 : 300) };
+    micRelease = release;
+    const finish = () => {
+      if (micRelease !== release) return;
+      micRelease = null;
+      release.callback?.();
+    };
+    // Give iOS time to switch from recognition capture back to media playback.
+    release.schedule = () => {
+      if (!release.callback) return;
+      clearTimeout(release.timer);
+      release.timer = setTimeout(finish, Math.max(0, release.readyAt - Date.now()));
+    };
+    if (!session.audioEnded) {
+      const audioEnded = () => {
+        session.recognition.onaudioend = session.recognition.onend = null;
+        release.readyAt = Math.min(release.readyAt, Date.now() + 100);
+        release.schedule();
+      };
+      session.recognition.onaudioend = session.recognition.onend = audioEnded;
+    }
   }
 
   function stop(session = listening) {
@@ -239,6 +270,7 @@
     };
     recognition.onaudioend = () => {
       if (session !== listening) return;
+      session.audioEnded = true;
       meter.classList.remove("micListening");
       clearTimeout(session.audioEndTimer);
       session.audioEndTimer = setTimeout(() => submitRecognition(session.interim || session.zeroCandidate), 1000);
@@ -264,6 +296,7 @@
       if (session !== listening) return;
       const correction = correctionPending || Boolean(entry?.correction);
       const score = entry?.gameShot ? scorer.voiceVisit(correction).remaining : entry?.score;
+      if (appleMobile && Number.isInteger(score)) waitForMicRelease(session);
       stop(session);
       if (entry?.awaitingScore) {
         correctionPending = true;
