@@ -28,7 +28,7 @@
     const entry = text.replace(prefix, "").replace(/\bfourty\b/g, "forty");
     if (correction && !entry) return { awaitingScore: true, correction };
     if (/^(?:game ?shots?|game (?:shop|shut)|check ?out)$/.test(entry)) return { gameShot: true, correction };
-    if (/^(?:no scores?|bust(?:ed|s)?|bus|bussed)$/.test(entry)) return { score: 0, correction };
+    if (/^(?:no score[sd]?|no points?|zero scores?|bust(?:ed|s)?|bus|bussed)$/.test(entry)) return { score: 0, correction };
     const score = /^\d{1,3}$/.test(entry) ? Number(entry) : spokenScores.get(entry);
     return Number.isInteger(score) && score >= 0 && score <= 180 ? { score, correction } : null;
   }
@@ -234,6 +234,7 @@
       meter.classList.add("speechDetected");
       clearTimeout(session.finalTimer);
       session.interim = null;
+      session.zeroCandidate = null;
       showPreview();
     };
     recognition.onspeechend = () => {
@@ -274,14 +275,15 @@
       if (session !== listening) return;
       const result = event.results[event.resultIndex];
       const entry = parseScore(result[0].transcript) ||
-        (result.isFinal ? Array.from(result).slice(1).map(item => parseScore(item.transcript))
-          .find(command => command && !command.awaitingScore) : null);
+        Array.from(result).slice(1).map(item => parseScore(item.transcript))
+          .find(command => command && !command.awaitingScore && (result.isFinal || command.score === 0));
       const correction = correctionPending || Boolean(entry?.correction);
       const score = entry?.gameShot ? scorer.voiceVisit(correction).remaining : entry?.score;
       if (result.isFinal) {
-        submitRecognition(entry);
+        submitRecognition(entry || session.zeroCandidate);
         return;
       }
+      if (entry) session.zeroCandidate = entry.score === 0 ? entry : null;
       session.interim = Number.isInteger(score) && !entry.gameShot ? entry : null;
       settleInterim(settleDelay);
       showPreview(score);

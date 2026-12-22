@@ -7,7 +7,7 @@ test("voice input accepts spoken darts totals and correction commands", () => {
     ["45", 45, false], ["forty", 40, false], ["fourty", 40, false], ["forty-five", 45, false], ["Correction, forty six.", 46, true],
     ["correction 46", 46, true], ["one hundred and eighty", 180, false],
     ["one hundred forty", 140, false], ["nought", 0, false],
-    ["No score.", 0, false], ["Bust", 0, false], ["No scores", 0, false], ["Bussed", 0, false], ["Correction: fifty-seven", 57, true]
+    ["No score.", 0, false], ["No points", 0, false], ["No scored", 0, false], ["Zero score", 0, false], ["Bust", 0, false], ["No scores", 0, false], ["Bussed", 0, false], ["Correction: fifty-seven", 57, true]
   ]) assert.deepEqual(parseScore(speech), { score, correction });
   assert.deepEqual(parseScore("Correction"), { awaitingScore: true, correction: true });
   for (const call of ["Game shot", "Game shots", "Game shop", "Game shut", "Checkout", "Check out"]) {
@@ -149,6 +149,16 @@ test("voice scoring listens on entry and reopens only after the bot and callouts
   window.ONMMonsterVoice.keypadVisitSubmitted();
   assert.equal(element("botVoicePanel").hidden, false);
   assert.equal(meterRequests, 0, "iPhone voice scoring never opens a second microphone stream");
+
+  ready = true;
+  next();
+  const zeroSession = sessions.at(-1);
+  zeroSession.onresult({ resultIndex: 0, results: [[{ transcript: "unknown" }, { transcript: "no score" }]] });
+  assert.equal(element("botVoicePreview").textContent, "0");
+  zeroSession.onresult(command("unclear"));
+  assert.deepEqual(visits.at(-1), [0, false]);
+  playbackReady();
+  assert.equal(element("botVoiceSpoken").value, "0");
 });
 
 test("Play announces Game on before starting the saved microphone session", () => {
