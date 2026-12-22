@@ -151,7 +151,7 @@ test("voice scoring listens on entry and reopens only after the bot and callouts
   assert.equal(meterRequests, 0, "iPhone voice scoring never opens a second microphone stream");
 });
 
-test("the Play click starts the saved microphone session and primes the marker audio", () => {
+test("Play announces Game on before starting the saved microphone session", () => {
   const fs = require("node:fs");
   const vm = require("node:vm");
   const child = {};
@@ -177,17 +177,23 @@ test("the Play click starts the saved microphone session and primes the marker a
     createElement: () => ({ style: {}, contentWindow: child }),
     getElementById: () => null
   };
-  vm.runInNewContext(fs.readFileSync(require.resolve("../scripts/monster-bot-launch"), "utf8"), { window, document, URL, Audio });
+  vm.runInNewContext(fs.readFileSync(require.resolve("../scripts/monster-bot-launch"), "utf8"), { window, document, URL, Audio, setTimeout, clearTimeout });
   const launch = window.ONMBotLaunch;
   launch.open("/dart-scorer.html?mode=bot");
   assert.equal(calls[0], "meter context");
   assert.match(calls[1], /^data:audio/);
-  assert.deepEqual(calls.slice(2), ["mic", "mount"]);
+  assert.deepEqual(calls.slice(2), ["audio/darts/game-on.mp3", "mount"]);
   assert.match(frame.allow, /microphone/);
   assert.equal(launch.ready(child, true), true);
-  assert.ok(launch.voiceAudio(child));
+  const audio = launch.voiceAudio(child);
+  assert.ok(audio);
   assert.equal(launch.voiceContext(child), context);
+  assert.equal(launch.isPlaying(), true);
+  assert.equal(launch.takeVoice(child), null);
+  audio.onended();
+  assert.equal(launch.isPlaying(), false);
+  assert.equal(calls.at(-1), "mic");
   assert.equal(launch.takeVoice(child).recognition, recognition);
   assert.equal(launch.takeVoice(child), null);
-  assert.equal(calls.length, 4);
+  assert.equal(calls.length, 5);
 });

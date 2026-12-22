@@ -2,7 +2,7 @@
   "use strict";
   const audio=typeof Audio==="function"?new Audio():null;
   if(audio){audio.preload="auto";audio.playsInline=true;}
-  let launchRecognition=null;
+  let launchRecognition=null, launchCueTimer=null;
   let frame=null, context=null;
   let announcedSource=null,opening=false,generation=0;
   // Actual silence: do not loop the announcement at volume zero to prime audio.
@@ -18,10 +18,23 @@
     launchRecognition=null;
     try{launch?.recognition.abort();}catch{}
   }
+  function prefersVoice(){
+    try{return root.localStorage.getItem("onm-monster-bot-voice")==="1";}catch{return false;}
+  }
+  function playLaunchCue(id){
+    if(!audio){primeVoice();return;}
+    function finished(){
+      if(id!==generation||launchCueTimer===null)return;
+      stop();
+      primeVoice();
+    }
+    audio.pause();audio.loop=false;
+    audio.src="audio/darts/game-on.mp3";
+    audio.onended=audio.onerror=finished;
+    launchCueTimer=setTimeout(finished,4500);
+    try{audio.play()?.catch(finished);}catch{finished();}
+  }
   function primeVoice(){
-    let preferred=false;
-    try{preferred=root.localStorage.getItem("onm-monster-bot-voice")==="1";}catch{}
-    if(!preferred)return;
     const Recognition=root.SpeechRecognition||root.webkitSpeechRecognition;
     if(!Recognition)return;
     try{
@@ -43,7 +56,7 @@
     const target=new URL(url,root.location.href);
     if(target.origin!==root.location.origin||!target.pathname.endsWith("/dart-scorer.html"))return;
     if(opening)return;
-    opening=true;const id=++generation;clearLaunchVoice();prime();primeVoice();
+    opening=true;const id=++generation;clearLaunchVoice();prime();if(prefersVoice())playLaunchCue(id);
     const mount=()=>{
     if(id!==generation)return;
     frame?.remove();
@@ -63,7 +76,7 @@
     if(announcedSource===source)return true;
     announcedSource=source;opening=false;
     const splash=document.getElementById("botLaunchSplash");if(splash)splash.hidden=true;
-    stop();
+    if(launchCueTimer===null||!silent)stop();
     if(!silent)clearLaunchVoice();
     return true;
   }
@@ -78,7 +91,10 @@
     }
   }
   function close(){++generation;opening=false;announcedSource=null;clearLaunchVoice();stop();frame?.remove();frame=null;document.body.style.overflow="";}
-  function stop(){if(audio){audio.pause();audio.loop=false;}}
+  function stop(){
+    clearTimeout(launchCueTimer);launchCueTimer=null;
+    if(audio){audio.onended=audio.onerror=null;audio.pause();audio.loop=false;}
+  }
   function resetAnnouncement(source){if(frame?.contentWindow===source){stop();announcedSource=null;try{context?.resume()?.catch(()=>{});}catch{}}}
   function start(done){done(false);}
   function prepareRestart(source){if(frame?.contentWindow===source){announcedSource=null;prime();}}
@@ -92,5 +108,5 @@
   function voiceHost(source){return frame?.contentWindow===source ? root : null;}
   function voiceContext(source){return frame?.contentWindow===source ? context : null;}
   function voiceAudio(source){return frame?.contentWindow===source && announcedSource===source ? audio : null;}
-  root.ONMBotLaunch={start,open,ready,takeVoice,voiceHost,voiceContext,voiceAudio,celebrate,stop,close,resetAnnouncement,prepareRestart,isPlaying:()=>false};
+  root.ONMBotLaunch={start,open,ready,takeVoice,voiceHost,voiceContext,voiceAudio,celebrate,stop,close,resetAnnouncement,prepareRestart,isPlaying:()=>launchCueTimer!==null};
 })(typeof window!=="undefined"?window:globalThis);
