@@ -64,7 +64,7 @@
   let listening = null, checkTimer, meterAudio, enabled = false, blocked = false, startupRetries = 0;
 
   let pendingDisplay, sharedMeterAudio, editingWithKeypad = false;
-  let micRelease = null;
+  let micRelease = null, originalAudioSessionType;
   let pagePaused = false, lastTurnCheck = 0, recovering = false;
   function showPreview(score) {
     preview.hidden = !Number.isInteger(score);
@@ -88,7 +88,10 @@
       queueCheck(0);
     },
     deferCallout(callback) {
-      if (!micRelease || Date.now() >= micRelease.readyAt) return false;
+      if (!micRelease || Date.now() >= micRelease.readyAt) {
+        if (enabled || originalAudioSessionType !== undefined) setAudioSession("playback");
+        return false;
+      }
       micRelease.callback = callback;
       micRelease.schedule();
       return true;
@@ -121,12 +124,24 @@
     meter.classList.remove("speechDetected", "hasSignal");
   }
 
+  function setAudioSession(type) {
+    if (!appleMobile) return;
+    if (launch?.setVoiceAudioSession?.(window, type)) return;
+    try {
+      const session = navigator.audioSession;
+      if (!session) return;
+      originalAudioSessionType ??= session.type;
+      if (session.type !== type) session.type = type;
+    } catch { /* Keep the existing playback path if Safari refuses the change. */ }
+  }
+
   function waitForMicRelease(session) {
     const release = { readyAt: Date.now() + (session.audioEnded ? 100 : 300) };
     micRelease = release;
     const finish = () => {
       if (micRelease !== release) return;
       micRelease = null;
+      setAudioSession("playback");
       release.callback?.();
     };
     // Give iOS time to switch from recognition capture back to media playback.
@@ -378,7 +393,10 @@
       if (primed) {
         if (primed.started) recognition.onstart();
         if (primed.capturing) recognition.onaudiostart();
-      } else recognition.start();
+      } else {
+        setAudioSession("play-and-record");
+        recognition.start();
+      }
       queueCheck();
     } catch {
       retryStartup(session);
@@ -414,6 +432,7 @@
     clearTimeout(checkTimer);
     if (!enabled) {
       stop();
+      setAudioSession("playback");
       if (!sharedMeterAudio) meterAudio?.suspend().catch(() => {});
     } else if (blocked) status.textContent = "Speech recognition is unavailable in this browser. Use the keypad.";
     else {
@@ -468,6 +487,10 @@
   });
   window.addEventListener("pagehide", () => {
     pauseVoice();
+    if (originalAudioSessionType !== undefined) {
+      setAudioSession(originalAudioSessionType);
+      originalAudioSessionType = undefined;
+    }
     if (!sharedMeterAudio) meterAudio?.suspend().catch(() => {});
   });
   window.addEventListener("pageshow", resumeVoice);

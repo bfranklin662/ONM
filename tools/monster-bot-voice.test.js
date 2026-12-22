@@ -28,6 +28,7 @@ test("voice scoring listens on entry and reopens only after the bot and callouts
   let ready = true, nextId = 0, playbackReady;
   const saved = new Map();
   let meterRequests = 0;
+  const audioSession = { type: "auto" };
   const classList = { add() {}, toggle() {} };
   const meterClasses = new Set();
   const element = id => {
@@ -60,6 +61,7 @@ test("voice scoring listens on entry and reopens only after the bot and callouts
   const loadScorer = () => vm.runInNewContext(fs.readFileSync(require.resolve("../scripts/monster-bot-voice"), "utf8"), {
     window, navigator: {
       userAgent: "Mozilla/5.0 (iPhone; CPU iPhone OS 18_0 like Mac OS X)",
+      audioSession,
       mediaDevices: { getUserMedia() { meterRequests++; } }
     }, document,
     Date: { now: () => 10_000 },
@@ -184,6 +186,7 @@ test("voice scoring listens on entry and reopens only after the bot and callouts
   let calloutStarted = false;
   assert.equal(window.ONMMonsterVoice.deferCallout(() => { calloutStarted = true; }), true);
   assert.equal(calloutStarted, false);
+  assert.equal(audioSession.type, "play-and-record");
   speaking.onaudioend();
   const handoff = [...timers].find(([, task]) => task.delay === 100);
   assert.ok(handoff);
@@ -191,6 +194,7 @@ test("voice scoring listens on entry and reopens only after the bot and callouts
     if (task.delay === 100) { timers.delete(id); task.fn(); }
   }
   assert.equal(calloutStarted, true);
+  assert.equal(audioSession.type, "playback");
 });
 
 test("Play keeps the screen awake and announces Game on before starting the saved microphone session", async () => {
@@ -203,7 +207,7 @@ test("Play keeps the screen awake and announces Game on before starting the save
   const lock = { addEventListener() {}, async release() { this.released = true; } };
   const context = { resume() { calls.push("meter context"); return Promise.resolve(); } };
   const window = {
-    navigator: { wakeLock: { async request(type) { wakeRequests.push(type); return lock; } } },
+    navigator: { audioSession: { type: "auto" }, wakeLock: { async request(type) { wakeRequests.push(type); return lock; } } },
     AudioContext: function () { return context; },
     location: { href: "https://example.test/monster-bot.html", origin: "https://example.test" },
     localStorage: { getItem: () => "1" },
@@ -241,6 +245,7 @@ test("Play keeps the screen awake and announces Game on before starting the save
   timer();
   assert.equal(launch.isPlaying(), false);
   assert.equal(calls.at(-1), "mic");
+  assert.equal(window.navigator.audioSession.type, "play-and-record");
   assert.equal(launch.takeVoice(child).recognition, recognition);
   assert.equal(launch.takeVoice(child), null);
   assert.equal(calls.length, 5);
@@ -248,4 +253,5 @@ test("Play keeps the screen awake and announces Game on before starting the save
   assert.deepEqual(wakeRequests, ["screen"]);
   launch.close();
   assert.equal(lock.released, true);
+  assert.equal(window.navigator.audioSession.type, "auto");
 });
