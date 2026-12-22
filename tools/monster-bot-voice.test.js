@@ -210,6 +210,7 @@ test("Play keeps the screen awake and announces Game on before starting the save
     navigator: { audioSession: { type: "auto" }, wakeLock: { async request(type) { wakeRequests.push(type); return lock; } } },
     AudioContext: function () { return context; },
     location: { href: "https://example.test/monster-bot.html", origin: "https://example.test" },
+    ONMNickAudio: { source: () => "audio/darts/nick-boosted/game-on.m4a" },
     localStorage: { getItem: () => "1" },
     SpeechRecognition: class {
       constructor() { recognition = this; }
@@ -230,8 +231,7 @@ test("Play keeps the screen awake and announces Game on before starting the save
   const launch = window.ONMBotLaunch;
   launch.open("/dart-scorer.html?mode=bot");
   assert.equal(calls[0], "meter context");
-  assert.match(calls[1], /^data:audio/);
-  assert.deepEqual(calls.slice(2), ["audio/darts/game-on.mp3", "mount"]);
+  assert.deepEqual(calls.slice(1), ["audio/darts/nick-boosted/game-on.m4a", "mount"]);
   assert.match(frame.allow, /microphone/);
   assert.equal(launch.ready(child, true), true);
   const audio = launch.voiceAudio(child);
@@ -248,7 +248,7 @@ test("Play keeps the screen awake and announces Game on before starting the save
   assert.equal(window.navigator.audioSession.type, "play-and-record");
   assert.equal(launch.takeVoice(child).recognition, recognition);
   assert.equal(launch.takeVoice(child), null);
-  assert.equal(calls.length, 5);
+  assert.equal(calls.length, 4);
   await new Promise(resolve => setImmediate(resolve));
   assert.deepEqual(wakeRequests, ["screen"]);
   launch.close();
