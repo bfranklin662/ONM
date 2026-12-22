@@ -1459,6 +1459,7 @@ function isDartCalloutBusy() {
 
 function playNextDartCallout() {
   if (dartAudioPlaying || !dartAudioQueue.length) return;
+  if (BOT_MODE && window.ONMMonsterVoice?.deferCallout?.(playNextDartCallout)) return;
   if (isDartAudioSuppressed()) return;
 
   unlockDartAudio();

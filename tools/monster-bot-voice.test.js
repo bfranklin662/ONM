@@ -62,6 +62,7 @@ test("voice scoring listens on entry and reopens only after the bot and callouts
       userAgent: "Mozilla/5.0 (iPhone; CPU iPhone OS 18_0 like Mac OS X)",
       mediaDevices: { getUserMedia() { meterRequests++; } }
     }, document,
+    Date: { now: () => 10_000 },
     performance: { now: () => 1 },
     cancelAnimationFrame() {},
     setTimeout(fn, delay) { timers.set(++nextId, { fn, delay }); return nextId; },
@@ -177,6 +178,19 @@ test("voice scoring listens on entry and reopens only after the bot and callouts
   next();
   assert.notEqual(sessions.at(-1), suspended);
   assert.equal(meterClasses.has("micListening"), true);
+
+  const speaking = sessions.at(-1);
+  speaking.onresult(command("45"));
+  let calloutStarted = false;
+  assert.equal(window.ONMMonsterVoice.deferCallout(() => { calloutStarted = true; }), true);
+  assert.equal(calloutStarted, false);
+  speaking.onaudioend();
+  const handoff = [...timers].find(([, task]) => task.delay === 100);
+  assert.ok(handoff);
+  for (const [id, task] of [...timers]) {
+    if (task.delay === 100) { timers.delete(id); task.fn(); }
+  }
+  assert.equal(calloutStarted, true);
 });
 
 test("Play announces Game on before starting the saved microphone session", () => {
