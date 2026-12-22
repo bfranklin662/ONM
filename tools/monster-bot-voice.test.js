@@ -54,11 +54,14 @@ test("voice scoring listens on entry and reopens only after the bot and callouts
       voiceScore(score, correction, gameShot) { visits.push(gameShot ? [score, correction, gameShot] : [score, correction]); playbackReady = window.ONMMonsterVoice.calloutCallback(); ready = false; }
     }
   };
+  const documentEvents = new Map();
+  const document = { body: { classList }, getElementById: element,
+    addEventListener: (name, handler) => documentEvents.set(name, handler) };
   const loadScorer = () => vm.runInNewContext(fs.readFileSync(require.resolve("../scripts/monster-bot-voice"), "utf8"), {
     window, navigator: {
       userAgent: "Mozilla/5.0 (iPhone; CPU iPhone OS 18_0 like Mac OS X)",
       mediaDevices: { getUserMedia() { meterRequests++; } }
-    }, document: { body: { classList }, getElementById: element, addEventListener() {} },
+    }, document,
     performance: { now: () => 1 },
     cancelAnimationFrame() {},
     setTimeout(fn, delay) { timers.set(++nextId, { fn, delay }); return nextId; },
@@ -159,6 +162,21 @@ test("voice scoring listens on entry and reopens only after the bot and callouts
   assert.deepEqual(visits.at(-1), [0, false]);
   playbackReady();
   assert.equal(element("botVoiceSpoken").value, "0");
+
+  ready = true;
+  next();
+  const suspended = sessions.at(-1);
+  document.hidden = true;
+  documentEvents.get("visibilitychange")();
+  assert.equal(suspended.aborted, true);
+  assert.equal(meterClasses.has("micListening"), false);
+  suspended.onaudiostart();
+  assert.equal(meterClasses.has("micListening"), false);
+  document.hidden = false;
+  documentEvents.get("visibilitychange")();
+  next();
+  assert.notEqual(sessions.at(-1), suspended);
+  assert.equal(meterClasses.has("micListening"), true);
 });
 
 test("Play announces Game on before starting the saved microphone session", () => {

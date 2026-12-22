@@ -64,6 +64,7 @@
   let listening = null, checkTimer, meterAudio, enabled = false, blocked = false, startupRetries = 0;
 
   let pendingDisplay, sharedMeterAudio, editingWithKeypad = false;
+  let pagePaused = false, lastTurnCheck = 0, recovering = false;
   function showPreview(score) {
     preview.hidden = !Number.isInteger(score);
     preview.textContent = preview.hidden ? "" : String(score);
@@ -119,6 +120,7 @@
     meter.classList.remove("micListening");
     clearTimeout(session.timeout);
     clearTimeout(session.finalTimer);
+    clearTimeout(session.audioEndTimer);
     try { session.recognition.abort(); } catch { /* The recogniser may have already closed. */ }
     releaseMeter(session);
   }
@@ -169,7 +171,7 @@
 
   function queueCheck(delay = 200) {
     clearTimeout(checkTimer);
-    if (enabled && !blocked && !document.hidden) checkTimer = setTimeout(checkTurn, delay);
+    if (enabled && !blocked && !pagePaused && !document.hidden) checkTimer = setTimeout(checkTurn, delay);
   }
 
   function updateLastVisit() {
@@ -187,11 +189,20 @@
       return;
     }
     blocked = true;
-    status.textContent = "Microphone couldn’t start. Toggle voice to retry or use the keypad.";
+    status.textContent = recovering ? "Tap the screen to reconnect the microphone." :
+      "Microphone couldn’t start. Toggle voice to retry or use the keypad.";
   }
 
   function checkTurn() {
-    if (!enabled || blocked || document.hidden) return;
+    if (!enabled || blocked || pagePaused || document.hidden) return;
+    const now = Date.now();
+    if (listening && now - lastTurnCheck > 2500) {
+      // Safari can suspend the timer without delivering a visibility event.
+      recovering = true;
+      stop();
+      showPreview();
+    }
+    lastTurnCheck = now;
     updateLastVisit();
     if (!scorer.voiceReady()) {
       stop();
@@ -227,7 +238,10 @@
       startMeter(session);
     };
     recognition.onaudioend = () => {
-      if (session === listening) meter.classList.remove("micListening");
+      if (session !== listening) return;
+      meter.classList.remove("micListening");
+      clearTimeout(session.audioEndTimer);
+      session.audioEndTimer = setTimeout(() => submitRecognition(session.interim || session.zeroCandidate), 1000);
     };
     recognition.onspeechstart = () => {
       if (session !== listening) return;
@@ -311,7 +325,8 @@
         return;
       }
       blocked = true;
-      status.textContent = "Voice input is unavailable. Switch to the keypad, or toggle voice to retry.";
+      status.textContent = recovering ? "Tap the screen to reconnect the microphone." :
+        "Voice input is unavailable. Switch to the keypad, or toggle voice to retry.";
     };
     recognition.onend = () => {
       if (session !== listening) return;
@@ -354,6 +369,7 @@
     correctionPending = false;
     blocked = !Recognition;
     startupRetries = 0;
+    recovering = false;
     panel.hidden = !enabled;
     spoken.hidden = !enabled;
     edit.hidden = !enabled;
@@ -383,23 +399,43 @@
   });
   if (window.ONMMonsterVoice.preferred()) setEnabled(true);
   window.addEventListener("pointerdown", () => {
-    if (enabled) meterAudio?.resume().catch(() => {});
+    if (!enabled) return;
+    meterAudio?.resume().catch(() => {});
+    if (recovering && blocked && Recognition) {
+      blocked = false;
+      startupRetries = 0;
+      recovering = false;
+      checkTurn();
+    }
   });
 
-  document.addEventListener("visibilitychange", () => {
-    if (document.hidden && listening) {
-      stop();
-      showPreview();
-    }
-    queueCheck();
-  });
-  window.addEventListener("pagehide", () => {
+  function pauseVoice() {
+    pagePaused = true;
     clearTimeout(checkTimer);
     stop();
+    if (!pendingDisplay) showPreview();
+    if (enabled) status.textContent = "Mic paused";
+  }
+
+  function resumeVoice() {
+    if (!pagePaused || document.hidden) return;
+    pagePaused = false;
+    if (!enabled || !Recognition) return;
+    recovering = true;
+    blocked = false;
+    startupRetries = 0;
+    status.textContent = "Reconnecting the microphone…";
+    meterAudio?.resume().catch(() => {});
+    queueCheck(150);
+  }
+
+  document.addEventListener("visibilitychange", () => {
+    if (document.hidden) pauseVoice();
+    else resumeVoice();
+  });
+  window.addEventListener("pagehide", () => {
+    pauseVoice();
     if (!sharedMeterAudio) meterAudio?.suspend().catch(() => {});
   });
-  window.addEventListener("pageshow", () => {
-    if (enabled) meterAudio?.resume().catch(() => {});
-    queueCheck();
-  });
+  window.addEventListener("pageshow", resumeVoice);
 })();
