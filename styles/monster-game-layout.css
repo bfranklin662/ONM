@@ -77,8 +77,9 @@ html.monsterGameDocument body.monsterLadderPage:has(#ladderTierProgress:not([hid
 .monsterLadderPage .ladderTierTabs { margin: 0; width: 100%; }
 .monsterLadderPage .ladderTierTabs button { flex: 1 1 0; padding-block: 3px; min-height: 24px; }
 .monsterLadderPage .ladderBotStrips { display: grid; grid-template-columns: repeat(8, minmax(0, 1fr)); gap: 4px; padding: 0; margin: 0; list-style: none; }
-.monsterLadderPage .ladderBotStrips li { display: grid; grid-template-columns: repeat(5, minmax(0, 1fr)); gap: 1px; height: 8px; min-width: 0; overflow: hidden; border-radius: 3px; }
+.monsterLadderPage .ladderBotStrips li { display: grid; grid-template-columns: repeat(5, minmax(0, 1fr)); gap: 0; height: 8px; min-width: 0; overflow: hidden; border-radius: 3px; }
 .monsterLadderPage .ladderFormatSegment { background: #20372d; }
+.monsterLadderPage .ladderFormatSegment + .ladderFormatSegment { border-inline-start: 1px solid #10221a; }
 .monsterLadderPage .ladderBotStrips .unlocked { background: #66887a; }
 .monsterLadderPage .ladderBotStrips .beaten { background: #48b67d; }
 .monsterLadderPage .ladderBotStrips .flawless { background: #efc656; }
