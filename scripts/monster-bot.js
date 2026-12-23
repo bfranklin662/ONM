@@ -241,7 +241,7 @@
     if (!canPlay(level,format)) return;
     if(format===E.BULL_MODE&&!confirmed){
       pendingBullGame={level,format};$("completionDialog").close();
-      $("bullStartOpponent").textContent=`${botName(level)} · 301 · One leg`;
+      $("bullStartOpponent").textContent=`${botName(level)} · ${E.startScore(level,E.BULL_MODE)} · One leg`;
       $("bullStartDialog").showModal();return;
     }
     launch(`dart-scorer.html?mode=bot&level=${level}&format=${format}${user ? "" : "&guest=1"}`,`Loading ${botName(level)} · ${E.modeLabel(format)}`);
