@@ -176,6 +176,17 @@
   const unlockQueueKey=()=>storageKey+"-unlocks";
   const noticeStorage = () => user ? localStorage : sessionStorage;
   const tierAnnouncementKey=(tier=2)=>!user || testMode ? storageKey+`-tier${tier}-announced` : `onm-tier${tier}-announced-${user.uid}`;
+  let unlockPortraitRequest = 0;
+  function showUnlockPortrait(level) {
+    const avatar = $("ladderUnlockedAvatar");
+    const request = ++unlockPortraitRequest;
+    avatar.hidden = true;
+    avatar.src = botAvatar(level);
+    if (!avatar.decode) { avatar.hidden = false; return; }
+    avatar.decode().then(() => {
+      if (request === unlockPortraitRequest) avatar.hidden = false;
+    }).catch(() => {});
+  }
   function showChallengerUnlock(level) {
     const bot = allBots[level - 1];
     unlockNoticeLevel = level;
@@ -185,8 +196,7 @@
     $("ladderUnlockedKicker").textContent = "NEW CHALLENGER UNLOCKED";
     $("closeLadderUnlocked").textContent = "Back to the Ladder";
     $("ladderTierUnlockBadge").hidden = true;
-    $("ladderUnlockedAvatar").hidden = false;
-    $("ladderUnlockedAvatar").src = botAvatar(level);
+    showUnlockPortrait(level);
     $("ladderUnlockedTitle").textContent = `You've unlocked ${bot.name}!`;
     showMonsterBio(level, "unlockMonsterNickname", "unlockMonsterBio", () => unlockNoticeLevel === level && dialog.open);
     $("ladderUnlockedDetail").textContent = `You can now challenge ${bot.name} in BO1. ${bot.average}–${bot.average+5} average.`;
@@ -202,14 +212,15 @@
     $("ladderUnlockedKicker").textContent = "LADDER GUIDE";
     $("unlockMonsterNickname").hidden = true;
     $("unlockMonsterBio").hidden = true;
-    $("ladderUnlockedAvatar").hidden = false;
+    unlockPortraitRequest++;
+    $("ladderUnlockedAvatar").hidden = true;
     $("ladderTierUnlockBadge").hidden = true;
     try{
       for(const intro of !user || testMode ? [] : ["survival","tiers"]){
         if(localStorage.getItem(`onm-intro-${intro}-v1-${user.uid}`))continue;
         unlockNoticeLevel=intro;
         $("ladderUnlockedTitle").textContent=intro==="survival"?"New game mode unlocked":"New Monsters. New Tiers!";
-        $("ladderUnlockedAvatar").src=botAvatar(intro==="survival"?1:11);
+        showUnlockPortrait(intro==="survival"?1:11);
         $("ladderUnlockedDetail").textContent=intro==="survival"?"One 501 leg against each of ten Monsters. Lose once and start again! Reach Level 3 on the Tier 1 Ladder to unlock Survival. Each tier has a separate best run and leaderboard.":"Earn 3 mastery trophies to unlock Tier 2, then 7 to unlock Tier 3. Earn a trophy by completing all five modes flawlessly against one Monster. Tier 2 brings eight new opponents and its own Survival tab—reach Level 3 on Tier 2 Ladder to play that Survival run.";
         $("ladderUnlockedDialog").showModal();localStorage.setItem(`onm-intro-${intro}-v1-${user.uid}`,"1");return;
       }
@@ -233,7 +244,7 @@
       $("ladderUnlockedDialog").classList.toggle("ladderTrophyCelebration", true);
       $("ladderUnlockedKicker").innerHTML = '<span class="ladderTrophyHero">' + trophyIcon + '</span> MASTERY TROPHY';
       $("ladderUnlockedTitle").textContent = botName(level) + " trophy earned!";
-      $("ladderUnlockedAvatar").src = botAvatar(level);
+      showUnlockPortrait(level);
       $("ladderUnlockedDetail").textContent = "You won all five formats without dropping a leg.";
       $("ladderUnlockedDialog").showModal();
       window.ONMBotLaunch?.celebrate?.($("ladderUnlockedDialog"));

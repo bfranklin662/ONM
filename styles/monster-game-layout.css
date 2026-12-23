@@ -267,3 +267,32 @@ html.monsterGameDocument body.monsterLadderPage:has(#ladderTierProgress:not([hid
 .leaderboardUnlocked { white-space: nowrap; }
 .leaderboardUnlocked .summaryBotIcon { width: 1em; height: 1em; vertical-align: -0.14em; margin-inline-end: 3px; }
 .leaderboardWinTick { color: #89e5b2; }
+
+.monsterLadderPage .modeMarks .modePill { position: relative; overflow: visible; }
+.monsterLadderPage .modeMarks .modePill:not(:last-child)::after {
+  content: "→" / "";
+  position: absolute;
+  inset-block-start: 50%;
+  inset-inline-end: -8px;
+  transform: translateY(-50%);
+  z-index: 2;
+  display: grid;
+  place-items: center;
+  width: 12px;
+  height: 12px;
+  border-radius: 50%;
+  background: #142b23;
+  color: #a8c7b6;
+  font: 800 10px/1 system-ui, sans-serif;
+  pointer-events: none;
+}
+.monsterLadderPage .modeMarks .modePill:has(+ .availableFormat[aria-pressed="true"])::after {
+  color: #ffd740;
+  animation: nextBotFormatArrow .5s ease-in-out 2 alternate;
+}
+@keyframes nextBotFormatArrow {
+  to { transform: translate(2px, -50%); }
+}
+@media (prefers-reduced-motion: reduce) {
+  .monsterLadderPage .modeMarks .modePill::after { animation: none !important; }
+}
