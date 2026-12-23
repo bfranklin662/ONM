@@ -377,7 +377,7 @@
       if (guestTrial) {
         knownScores = E.guestScores(sessionStorage);
         knownWins = new Set(Object.keys(knownScores));
-        if (!E.isUnlocked(level, knownWins, knownScores) || !E.isFormatUnlocked(level, format, knownWins) ||
+        if (level > E.GUEST_BOT_LIMIT || !E.isUnlocked(level, knownWins, knownScores) || !E.isFormatUnlocked(level, format, knownWins) ||
             (knownScores[key] && knownScores[key].lost === 0)) { exit(); return; }
       }
       let sdk, db, firstName = "";
@@ -418,6 +418,7 @@
       if(survival)$("screenTitleText").textContent="Monster Survival";
       $("monsterBotNotice").textContent = bullMode ? "301 · One-shot Bull or Bust: finish on Bull and confirm it. Below 50, a bust or a zero visit when on a finish loses. You can't intentionally bust to return to 50 or more." : "You throw first in leg one; the starting player alternates each leg. The bot throws after the announcement finishes.";
       if(survival)$("monsterBotNotice").textContent=`Survival · Round ${survivalRound}/10 · One 501 leg. Lose, quit or restart and your run begins again with ${survivalFirst}.`;
+      $("guestLadderSignIn").hidden = !guestTrial;
       $("botRestartGame").hidden = false;
       if(survival)$("botRestartGame").textContent=`Restart run from ${survivalFirst}`;
       $("monsterBotNotice").classList.remove("hidden");

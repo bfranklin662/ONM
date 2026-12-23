@@ -7,7 +7,7 @@
   const allBots=E.ALL_LEVELS;
   const ladderBots=E.LADDER_LEVELS;
   const tierTabs=["ladderTierOne","ladderTierTwo","ladderTierThree"];
-  const tierVisible = tier => tier === 1 || (ready && E.tierEntryUnlocked(tier - 1, progress, bestScores) &&
+  const tierVisible = tier => tier === 1 || (ready && user && E.tierEntryUnlocked(tier - 1, progress, bestScores) &&
     E.trophies(progress, bestScores, tier - 1) >= 2);
   const tierEntryLevels=[11,21];
   let testMode = false;
@@ -44,7 +44,8 @@
   let pendingBullGame=null;
   const authUrl = mode => `auth.html?mode=${mode}&redirect=monster-bot.html`;
   const isFlawless = (level,format) => {const key=`${level}-${format}`;return progress.has(key)&&E.validWinningScore(key,bestScores[key])&&bestScores[key].lost===0;};
-  const canPlay = (level,format) => ready && !testMode && E.isLadderLevel(level) && E.isUnlocked(level,progress,bestScores,survivalBest()) && E.isFormatUnlocked(level,format,progress) && !isFlawless(level,format);
+  const requiresAccount = level => !user && level > E.GUEST_BOT_LIMIT;
+  const canPlay = (level,format) => ready && !testMode && !requiresAccount(level) && E.isLadderLevel(level) && E.isUnlocked(level,progress,bestScores,survivalBest()) && E.isFormatUnlocked(level,format,progress) && !isFlawless(level,format);
   const casualUnlocked = () => ready && Boolean(user);
   function renderCasual() {
     $("casualTab").hidden=!casualUnlocked();
@@ -108,7 +109,7 @@
   }
   let clubStatSources, infoRequest = 0;
   async function showMonsterInfo(level) {
-    if (!ready || !E.isLadderLevel(level) || !E.isUnlocked(level, progress, bestScores, survivalBest())) return;
+    if (!ready || requiresAccount(level) || !E.isLadderLevel(level) || !E.isUnlocked(level, progress, bestScores, survivalBest())) return;
     const request = ++infoRequest;
     const dialog = $("monsterInfoDialog");
     const isCurrent = () => request === infoRequest && dialog.open;
@@ -207,7 +208,7 @@
       window.ONMBotLaunch?.celebrate?.($("ladderUnlockedDialog"));
       return;
     }
-    const next=Array.isArray(queue)?queue.find(level=>Number.isInteger(level)&&level>1&&E.isLadderLevel(level)&&E.isUnlocked(level,progress,bestScores,survivalBest())):null;
+    const next=Array.isArray(queue)?queue.find(level=>Number.isInteger(level)&&level>1&&!requiresAccount(level)&&E.isLadderLevel(level)&&E.isUnlocked(level,progress,bestScores,survivalBest())):null;
     if(next){
       unlockNoticeLevel=next;const bot=allBots[next-1];
       $("ladderUnlockedTitle").textContent=tierEntryLevels.includes(next)?`You've unlocked Tier ${E.tierOf(next)} Ladder!`:`You've unlocked ${bot.name}!`;
@@ -268,7 +269,7 @@
     }));
     $("playerSummaryPhoto").src = leaderboardPhoto({photoUrl:playerProfile.photoUrl,name:playerProfile.linkedPlayerName || firstName});
     const tierBots = ladderBots.filter(bot => E.tierOf(bot.level) === selectedTier).map(bot => ({
-      ...bot, unlocked: E.isUnlocked(bot.level, progress, bestScores, survivalBest())
+      ...bot, unlocked: !requiresAccount(bot.level) && E.isUnlocked(bot.level, progress, bestScores, survivalBest())
     }));
     const summaryProgress = onLeaderboard ? progress : tierProgress;
     $("playerSummaryBots").hidden = !onLadder;
@@ -445,7 +446,8 @@
     if (!ready) { $("botLevels").innerHTML = ""; return; }
     let complete = 0;
     const scrollTop = $("botLevels").scrollTop;
-    const highest=E.highestUnlocked(progress,bestScores,selectedTier,survivalBest());
+    const unlockedLevel = E.highestUnlocked(progress,bestScores,selectedTier,survivalBest());
+    const highest = user ? unlockedLevel : Math.min(unlockedLevel, E.GUEST_BOT_LIMIT);
     $("progressSummary").textContent = `${progress.size} formats won · ★ ${E.goldStars(progress,bestScores)} gold stars · ${E.trophies(progress,bestScores)} trophies`;
     if (!highest && selectedTier > 1) {
       $("botLevels").innerHTML = `<section class="ladderTierLockScreen" aria-labelledby="tierLockTitle">
@@ -471,6 +473,7 @@
       const replay = progress.has(`${p.level}-${selectedMode}`);
       const beaten = wins.length === E.MODES.length;
       const gold = flawless === E.MODES.length;
+      if (requiresAccount(p.level)) return `<article class="botLevel locked" id="bot-level-${p.level}" aria-labelledby="bot-title-${p.level}"><div><h3 id="bot-title-${p.level}">${escape(p.name)} ${lockIcon}</h3><p>Sign in to join the ladder and unlock more bots. Your guest progress carries over.</p><a class="primary" href="${authUrl("login")}">Sign in to continue</a></div></article>`;
       const unlocked = E.isUnlocked(p.level, progress, bestScores,survivalBest());
       if (!unlocked) return `<article class="botLevel locked mysteryBot" id="bot-level-${p.level}" aria-labelledby="bot-title-${p.level}"><div class="mysteryPreview" aria-hidden="true"><img src="${botAvatar(p.level)}" alt=""><span>?</span></div><div class="mysteryLock"><h3 id="bot-title-${p.level}">Level ${E.localLevel(p.level)} · ${tierEntryLevels.includes(p.level)?p.name:"Mystery Bot"} <span class="mysteryTitleLock">${lockIcon}</span></h3><p>${tierEntryLevels.includes(p.level)?`${p.average}–${p.average+5} average · Earn three trophies and 20 gold stars to enter.`:"Unlock this level to reveal your opponent."}</p></div>${requirements(p.level)}</article>`;
       if (gold) complete++;
