@@ -3,6 +3,7 @@
   const E = window.MonsterBotEngine, $ = id => document.getElementById(id);
   const botIcon='<svg class="summaryBotIcon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="4" y="7" width="16" height="13" rx="3"/><path d="M12 7V3m-9 9H2m20 0h-1M9 12h.01M15 12h.01M10 16h4"/></svg>';
   const trophyIcon='<svg class="platinumTrophy" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M8 3h8v5a4 4 0 0 1-8 0V3Zm0 2H4v2a4 4 0 0 0 4 4m8-6h4v2a4 4 0 0 1-4 4m-4 1v5m-4 4h8m-7 0v-4h6v4"/></svg>';
+  const tierAverageStep = 2.5;
   const lockIcon='<svg viewBox="0 0 16 16" aria-hidden="true"><rect x="3.5" y="7" width="9" height="7" rx="1.5"/><path d="M5.5 7V5a2.5 2.5 0 0 1 5 0v2"/></svg>';
   let match = null, undo = null, timer = null, user = null, progress = new Set(), storageKey = "", busy = false, ready = false;
   const allBots=E.ALL_LEVELS;
@@ -220,7 +221,7 @@
       $("closeLadderUnlocked").textContent = "Back to the Ladder";
       $("ladderUnlockedAvatar").src=botAvatar(next);
       showMonsterBio(next, "unlockMonsterNickname", "unlockMonsterBio", () => unlockNoticeLevel === next && $("ladderUnlockedDialog").open);
-      $("ladderUnlockedDetail").textContent=tierUnlocked ? `${bot.name} is ready to play, with more Monsters to discover in Tier ${E.tierOf(next)}.${next===11?" Reach Level 3 to unlock this tier’s Survival run.":""}` : `You can now challenge ${bot.name} in BO1. ${bot.average}–${bot.average+5} average.`;
+      $("ladderUnlockedDetail").textContent=tierUnlocked ? `${bot.name} is ready to play, with more Monsters to discover in Tier ${E.tierOf(next)}. +${tierAverageStep} average vs Tier ${E.tierOf(next) - 1}.${next===11?" Reach Level 3 to unlock this tier’s Survival run.":""}` : `You can now challenge ${bot.name} in BO1. ${bot.average}–${bot.average+5} average.`;
       $("ladderUnlockedDialog").showModal();window.ONMBotLaunch?.celebrate?.($("ladderUnlockedDialog"));return;
     }
   }
@@ -462,7 +463,7 @@
       $(id).setAttribute("aria-selected",String(selectedTier===index+1));
     });
     $("accountLoading").hidden = ready;
-    $("ladderCardsTitle").textContent = `Tier ${selectedTier} Ladder`;
+    $("ladderCardsTitle").innerHTML = `Tier ${selectedTier} Ladder${selectedTier > 1 ? ` <span class="tierAverageLabel">+${(selectedTier - 1) * tierAverageStep} average</span>` : ""}`;
     $("botLevels").hidden = !ready;
     $("progressSummary").hidden = !ready;
     if (!ready) { $("botLevels").innerHTML = ""; return; }
@@ -475,6 +476,7 @@
       $("botLevels").innerHTML = `<section class="ladderTierLockScreen" aria-labelledby="tierLockTitle">
         <span class="ladderTierLockIcon">${lockIcon}</span>
         <h3 id="tierLockTitle">Tier ${selectedTier} is locked</h3>
+        <p class="tierAverageLabel">+${tierAverageStep} average vs Tier ${selectedTier - 1}</p>
         <p>Keep climbing Tier ${selectedTier - 1} to unlock these Monsters.</p>
         ${requirements(E.firstLevel(selectedTier))}
       </section>`;

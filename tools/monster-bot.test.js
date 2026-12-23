@@ -78,6 +78,8 @@ test("Tier 2 preview opens after two trophies and stays locked until requirement
   assert.match(preview.element("botLevels").innerHTML, /Earn 3 Tier 1 mastery trophies \(2\/3\)/);
   assert.match(preview.element("botLevels").innerHTML, /Collect 20 Tier 1 gold stars \(10\/20\)/);
   assert.match(preview.element("botLevels").innerHTML, /Tier 2 is locked/);
+  assert.match(preview.element("botLevels").innerHTML, /\+2\.5 average vs Tier 1/);
+  assert.match(preview.element("ladderCardsTitle").innerHTML, /\+2\.5 average/);
   assert.doesNotMatch(preview.element("botLevels").innerHTML, /George Bot|bot-level-11|data-play-level/);
   const unlocked=await gameHarness(new Map(),{uid:"member",seedWins:wins,seedScores:scores,initialSearch:"?tier=2"});assert.equal(unlocked.element("ladderTierTabs").hidden,false);assert.equal(unlocked.element("ladderTierTwo")["aria-selected"],"true");
   assert.match(unlocked.element("botLevels").innerHTML,/data-play-level="11"/);
@@ -855,6 +857,8 @@ test("Tier Three previews after two Tier Two trophies and opens with Lloyd", asy
   assert.equal(preview.element("ladderTierThree").hidden, false);
   assert.match(preview.element("botLevels").innerHTML, /Earn 3 Tier 2 mastery trophies \(2\/3\)/);
   assert.match(preview.element("botLevels").innerHTML, /Tier 3 is locked/);
+  assert.match(preview.element("botLevels").innerHTML, /\+2\.5 average vs Tier 2/);
+  assert.match(preview.element("ladderCardsTitle").innerHTML, /\+5 average/);
   assert.doesNotMatch(preview.element("botLevels").innerHTML, /Lloyd Bot|bot-level-21|data-play-level/);
   const unlocked = await gameHarness(new Map(), { uid:"member", seedWins:wins, seedScores:scores, initialSearch:"?tier=3" });
   assert.equal(unlocked.element("ladderTierThree")["aria-selected"], "true");
