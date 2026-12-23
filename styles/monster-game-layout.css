@@ -234,3 +234,6 @@ html.monsterGameDocument body.monsterLadderPage:has(#ladderTierProgress:not([hid
 .ladderTierLockScreen .unlockRequirements { max-width: 360px; margin: 14px auto 0; padding: 10px 14px; border: 1px solid #3a5447; border-radius: 9px; background: #10221a; text-align: left; }
 
 .playerSummaryTotals > [hidden]{display:none}
+
+.playerSummaryTotals:has(#playerSummaryBots:not([hidden])){flex-wrap:nowrap;justify-content:space-between;gap:4px;white-space:nowrap}
+.summaryBotIcon{width:14px;height:14px;flex:none}

@@ -88,9 +88,9 @@ test("Tier 2 preview opens after two trophies and stays locked until requirement
 test("player summary switches between separate Tier 1 and Tier 2 progress",async()=>{
   const wins=[1,2,3,4,5,11].flatMap(level=>E.MODES.map(mode=>`${level}-${mode}`)),scores=Object.fromEntries(wins.map(key=>[key,{won:E.legsNeeded(Number(key.split("-")[1])),lost:0}]));
   const g=await gameHarness(new Map(),{uid:"member",seedWins:wins,seedScores:scores});
-  assert.equal(g.element("playerSummaryBeaten").textContent,"✓ Wins 25/40");assert.match(g.element("playerSummaryTrophies").innerHTML,/Trophy 5</);assert.equal(g.element("playerSummaryPercent").textContent,"63% complete");
-  g.click("ladderTierTwo");assert.equal(g.element("playerSummaryBeaten").textContent,"✓ Wins 5/40");assert.equal(g.element("playerSummaryFlawless").textContent,"★ Flawless 5");assert.match(g.element("playerSummaryTrophies").innerHTML,/Trophy 1</);assert.equal(g.element("playerSummaryPercent").textContent,"13% complete");assert.equal(g.element("ladderTierTwo")["aria-selected"],"true");
-  g.click("ladderTierOne");assert.equal(g.element("playerSummaryBeaten").textContent,"✓ Wins 25/40");
+  assert.ok(g.element("playerSummaryBeaten").innerHTML.includes(">25/40<"));assert.match(g.element("playerSummaryTrophies").innerHTML,/>5\/8</);assertTierCompletion(g);
+  g.click("ladderTierTwo");assert.ok(g.element("playerSummaryBeaten").innerHTML.includes(">5/40<"));assert.ok(g.element("playerSummaryFlawless").innerHTML.includes(">5/40<"));assert.match(g.element("playerSummaryTrophies").innerHTML,/>1\/8</);assertTierCompletion(g);assert.equal(g.element("ladderTierTwo")["aria-selected"],"true");
+  g.click("ladderTierOne");assert.ok(g.element("playerSummaryBeaten").innerHTML.includes(">25/40<"));
 });
 test("leaderboard shows trophy totals and raw challenge counts without a fixed denominator",async()=>{
   const g=await gameHarness(new Map(),{uid:"member"},async()=>({completions:{},leaderboard:[{name:"Alex",level:11,unlocked:8,completed:22,flawless:20,trophies:4}]}));
@@ -165,6 +165,15 @@ test("completion modal displays private attempts after a flawless win, but guest
   visitor.element("botLevels").listeners.click({target:{closest:s=>s==="[data-community-key]"?{dataset:{communityKey:"1-9"}}:null}});
   assert.equal(visitor.element("completionYourAttempts").hidden,true);
 });
+function assertTierCompletion(g) {
+  const counts = ["Bots", "Beaten", "Flawless", "Trophies"].map(stat =>
+    Number(g.element("playerSummary" + stat).innerHTML.match(/>(\d+)\/\d+</)[1])
+  );
+  const total = counts.reduce((sum, count) => sum + count, 0);
+  assert.equal(g.element("playerSummaryBar").value, total);
+  assert.equal(g.element("playerSummaryBar").max, 96);
+  assert.equal(g.element("playerSummaryPercent").textContent, `${Math.round(total / 96 * 100)}% complete`);
+}
 test("player summary shows identity, beaten and flawless totals and completion percentage",async()=>{
   const wins=["1-1","1-3","1-5","1-7","1-9","2-1","2-3"];
   const scores=Object.fromEntries(wins.slice(0,3).map(key=>[key,{won:E.legsNeeded(Number(key.split("-")[1])),lost:0}]));
@@ -172,12 +181,12 @@ test("player summary shows identity, beaten and flawless totals and completion p
   assert.equal(g.element("ladderPlayerIdentity").hidden,false);
   assert.equal(g.element("playerSummaryName").textContent,"Nick");
   assert.equal(g.element("playerSummaryPhoto").src,"https://example.test/nick.jpg");
-  assert.match(g.element("playerSummaryBots").textContent, /^Bots [2-8]\/8$/);
-  assert.equal(g.element("playerSummaryBeaten").textContent,"✓ Wins 7/40");
-  assert.equal(g.element("playerSummaryFlawless").textContent,"★ Flawless 3");
-  assert.match(g.element("playerSummaryTrophies").innerHTML,/Trophy 0</);
-  assert.equal(g.element("playerSummaryPercent").textContent,"18% complete");
-  assert.equal(g.element("playerSummaryBar").value,7);
+  assert.match(g.element("playerSummaryBots").innerHTML, />[2-8]\/8</);
+  assert.ok(g.element("playerSummaryBeaten").innerHTML.includes(">7/40<"));
+  assert.ok(g.element("playerSummaryFlawless").innerHTML.includes(">3/40<"));
+  assert.match(g.element("playerSummaryTrophies").innerHTML,/>0\/8</);
+  assertTierCompletion(g);
+  assert.equal(g.element("playerSummaryBar").max,96);
   const guest=await gameHarness(new Map(),null);assert.equal(guest.element("ladderPlayerIdentity").hidden,true);
 });
 test("real play buttons open the league scorer in bot mode and respect locks",async()=>{
@@ -880,7 +889,7 @@ test("the personal leaderboard summary combines all tiers", async () => {
   assert.equal(g.element("playerSummaryFlawless").textContent, "★ Flawless 15");
   assert.match(g.element("playerSummaryTrophies").innerHTML, /Trophy 3</);
   g.click("ladderTab");
-  assert.equal(g.element("playerSummaryBeaten").textContent, "✓ Wins 5/40");
+  assert.ok(g.element("playerSummaryBeaten").innerHTML.includes(">5/40<"));
 });
 
 test("a new trophy is celebrated once before other queued unlocks", async () => {
@@ -977,5 +986,5 @@ test("guest ladder shows the Venton sign-in gate but counts only Billy and Croft
   const guest = await gameHarness(new Map([[E.guestScoreKey, JSON.stringify(scores)]]), null);
   assert.match(guest.element("botLevels").innerHTML, /Venton Bot[\s\S]*Sign in to continue/);
   assert.doesNotMatch(guest.element("botLevels").innerHTML, /id="play-bot-3"/);
-  assert.equal(guest.element("playerSummaryBots").textContent, "Bots 2/8");
+  assert.ok(guest.element("playerSummaryBots").innerHTML.includes(">2/8<"));
 });
