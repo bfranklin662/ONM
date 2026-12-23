@@ -32,6 +32,7 @@
     ...TIER2_LEVELS[i], level: 21+i, tier: 3, name: i === 0 ? "Lloyd Bot" : `Tier 3 Bot ${i+1}`,
     average: 40+i*2.5, targetAverage: 42.5+i*2.5, firstNine: [45+i*2.5,50+i*2.5], paceCalibration: 0
   }));
+  Object.assign(TIER3_LEVELS[1], { name: "Alex Bot", average: 45, targetAverage: 47.5, firstNine: [50, 55] });
   const ALL_LEVELS=[...LEVELS,...TIER2_LEVELS,...TIER3_LEVELS];
   const LADDER_LEVELS=[...LEVELS.slice(0,BOTS_PER_TIER),...TIER2_LEVELS.slice(0,BOTS_PER_TIER),...TIER3_LEVELS];
   const tierOf=level=>Math.ceil(level/10);
