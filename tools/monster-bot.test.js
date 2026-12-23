@@ -1015,3 +1015,18 @@ test("opening the leaderboard while sign-in restores never shows the guest promp
   assert.equal(g.element("botLeaderboardContent").hidden, false);
   assert.equal(g.location.href, "");
 });
+
+test("a new tier celebrates the whole tier without an individual bot bio", async () => {
+  const wins = [1,2,3].flatMap(level => E.MODES.map(mode => `${level}-${mode}`));
+  const scores = Object.fromEntries(wins.map(key => [key, { won: E.legsNeeded(Number(key.split("-")[1])), lost: 0 }]));
+  const storage = new Map([["onm-intro-survival-v1-member", "1"], ["onm-intro-tiers-v1-member", "1"]]);
+  const g = await gameHarness(storage, {uid:"member", seedWins:wins, seedScores:scores});
+  assert.equal(g.element("ladderUnlockedTitle").textContent, "You've unlocked Tier 2 Ladder!");
+  assert.match(g.element("ladderTierUnlockBadge").innerHTML, /8 new Monsters/);
+  assert.match(g.element("ladderUnlockedDetail").textContent, /40 formats.*\+2\.5 average/);
+  assert.equal(g.element("ladderUnlockedAvatar").hidden, true);
+  assert.equal(g.element("unlockMonsterNickname").hidden, true);
+  assert.equal(g.element("unlockMonsterBio").hidden, true);
+  g.click("closeLadderUnlocked");
+  assert.equal(g.element("ladderTierTwo")["aria-selected"], "true");
+});

@@ -185,6 +185,8 @@
     $("ladderUnlockedKicker").textContent = "LADDER GUIDE";
     $("unlockMonsterNickname").hidden = true;
     $("unlockMonsterBio").hidden = true;
+    $("ladderUnlockedAvatar").hidden = false;
+    $("ladderTierUnlockBadge").hidden = true;
     try{
       for(const intro of !user || testMode ? [] : ["survival","tiers"]){
         if(localStorage.getItem(`onm-intro-${intro}-v1-${user.uid}`))continue;
@@ -213,15 +215,24 @@
     const next=Array.isArray(queue)?queue.find(level=>Number.isInteger(level)&&level>1&&!requiresAccount(level)&&E.isLadderLevel(level)&&E.isUnlocked(level,progress,bestScores,survivalBest())):null;
     if(next){
       unlockNoticeLevel=next;const bot=allBots[next-1];
-      $("ladderUnlockedTitle").textContent=tierEntryLevels.includes(next)?`You've unlocked Tier ${E.tierOf(next)} Ladder!`:`You've unlocked ${bot.name}!`;
       const tierUnlocked = tierEntryLevels.includes(next);
+      const tier = E.tierOf(next);
       $("ladderUnlockedDialog").classList.toggle("ladderUnlockCelebration", true);
       $("ladderUnlockedDialog").classList.toggle("ladderTierCelebration", tierUnlocked);
       $("ladderUnlockedKicker").textContent = tierUnlocked ? "NEW TIER UNLOCKED" : "NEW CHALLENGER UNLOCKED";
-      $("closeLadderUnlocked").textContent = "Back to the Ladder";
-      $("ladderUnlockedAvatar").src=botAvatar(next);
-      showMonsterBio(next, "unlockMonsterNickname", "unlockMonsterBio", () => unlockNoticeLevel === next && $("ladderUnlockedDialog").open);
-      $("ladderUnlockedDetail").textContent=tierUnlocked ? `${bot.name} is ready to play, with more Monsters to discover in Tier ${E.tierOf(next)}. +${tierAverageStep} average vs Tier ${E.tierOf(next) - 1}.${next===11?" Reach Level 3 to unlock this tier’s Survival run.":""}` : `You can now challenge ${bot.name} in BO1. ${bot.average}–${bot.average+5} average.`;
+      $("closeLadderUnlocked").textContent = tierUnlocked ? `Explore Tier ${tier}` : "Back to the Ladder";
+      if (tierUnlocked) {
+        $("ladderUnlockedAvatar").hidden = true;
+        $("ladderTierUnlockBadge").hidden = false;
+        $("ladderTierUnlockBadge").innerHTML = `${botIcon}<strong>${E.BOTS_PER_TIER} new Monsters</strong>`;
+        $("ladderUnlockedTitle").textContent = `You've unlocked Tier ${tier} Ladder!`;
+        $("ladderUnlockedDetail").textContent = `${E.BOTS_PER_TIER * E.MODES.length} formats to win · +${tierAverageStep} average vs Tier ${tier - 1}`;
+      } else {
+        $("ladderUnlockedAvatar").src = botAvatar(next);
+        $("ladderUnlockedTitle").textContent = `You've unlocked ${bot.name}!`;
+        showMonsterBio(next, "unlockMonsterNickname", "unlockMonsterBio", () => unlockNoticeLevel === next && $("ladderUnlockedDialog").open);
+        $("ladderUnlockedDetail").textContent = `You can now challenge ${bot.name} in BO1. ${bot.average}–${bot.average+5} average.`;
+      }
       $("ladderUnlockedDialog").showModal();window.ONMBotLaunch?.celebrate?.($("ladderUnlockedDialog"));return;
     }
   }
@@ -874,10 +885,13 @@
   $("bullStartDialog").addEventListener("cancel",()=>{pendingBullGame=null;});
   $("closeLadderUnlocked").addEventListener("click",()=>{
     if(["survival","tiers"].includes(unlockNoticeLevel))try{localStorage.setItem(`onm-intro-${unlockNoticeLevel}-v1-${user.uid}`,"1");}catch{}
-    if(tierEntryLevels.includes(unlockNoticeLevel))try{noticeStorage().setItem(tierAnnouncementKey(E.tierOf(unlockNoticeLevel)),"1");}catch{}
+    const unlockedTier = tierEntryLevels.includes(unlockNoticeLevel) ? E.tierOf(unlockNoticeLevel) : 0;
+    if(unlockedTier)try{noticeStorage().setItem(tierAnnouncementKey(unlockedTier),"1");}catch{}
     let queue=[];try{queue=JSON.parse(noticeStorage().getItem(unlockQueueKey())||"[]");}catch{}
     try{noticeStorage().setItem(unlockQueueKey(),JSON.stringify(Array.isArray(queue)?queue.filter(level=>level!==unlockNoticeLevel):[]));}catch{}
-    $("ladderUnlockedDialog").close();unlockNoticeLevel=null;showUnlockNotices();
+    $("ladderUnlockedDialog").close();unlockNoticeLevel=null;
+    if (unlockedTier && !$("ladderPanel").hidden) selectTier(unlockedTier);
+    showUnlockNotices();
   });
   $("ladderUnlockedDialog").addEventListener("cancel",event=>{event.preventDefault();$("closeLadderUnlocked").click();});
   $("completionDialog").addEventListener("click", event => {

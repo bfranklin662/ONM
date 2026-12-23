@@ -60,7 +60,7 @@
 
     <a href="/match">Match</a>
   </div>
-<link rel="stylesheet" href="styles/monster-game-layout.css?v=20261223-strip-dividers">
+<link rel="stylesheet" href="styles/monster-game-layout.css?v=20261223-tier-unlock-celebration">
 <main>
   <nav id="modeNavigation" class="modeNavigation" aria-label="Game modes"></nav>
   <div class="ladderSurface">
@@ -178,7 +178,7 @@
   <p>Players rank by formats won, then by how far they have climbed. You can also compare gold stars and trophies.</p>
   <button id="closeLadderWelcome" type="button" class="primary">Start the Ladder</button>
 </dialog>
-<dialog id="ladderUnlockedDialog" class="completionDialog ladderUnlockedDialog" aria-labelledby="ladderUnlockedTitle"><p id="ladderUnlockedKicker" class="gold">NEW MONSTER UNLOCKED</p><img id="ladderUnlockedAvatar" alt="Your new Monster Bot" width="140" height="160"><h2 id="ladderUnlockedTitle"></h2><p id="unlockMonsterNickname" class="gold" hidden></p><p id="unlockMonsterBio" hidden></p><p id="ladderUnlockedDetail"></p><button id="closeLadderUnlocked" type="button" class="primary">Brilliant! Continue →</button></dialog>
+<dialog id="ladderUnlockedDialog" class="completionDialog ladderUnlockedDialog" aria-labelledby="ladderUnlockedTitle"><p id="ladderUnlockedKicker" class="gold">NEW MONSTER UNLOCKED</p><img id="ladderUnlockedAvatar" alt="Your new Monster Bot" width="140" height="160"><div id="ladderTierUnlockBadge" class="ladderTierUnlockBadge" hidden></div><h2 id="ladderUnlockedTitle"></h2><p id="unlockMonsterNickname" class="gold" hidden></p><p id="unlockMonsterBio" hidden></p><p id="ladderUnlockedDetail"></p><button id="closeLadderUnlocked" type="button" class="primary">Brilliant! Continue →</button></dialog>
 <section id="botLaunchSplash" class="botLaunchSplash monsterGameSplash" role="status" aria-live="polite" hidden>
   <img class="splashClubLogo" src="graphics/logoWText.png" alt="Oche Ness Monsters" width="140" height="62">
   <div class="splashBotFront"><img class="splashBotAvatar" src="graphics/bots/billy-bot.png" alt="Billy Bot" width="180" height="210"><h2 class="splashGameTitle">Monster Bot<span>Game</span></h2><img class="splashBotAvatar" src="graphics/bots/croft-bot.png" alt="Croft Bot" width="180" height="210"></div>
@@ -194,6 +194,6 @@
   <div class="matchActions"><button id="confirmBullStart" type="button" class="primary">Confirm and play <span aria-hidden="true">→</span></button><button id="cancelBullStart" type="button" class="secondary">Back to ladder</button></div>
 </dialog>
 <dialog id="bullCheckoutDialog" class="completionDialog" aria-labelledby="bullCheckoutTitle"><h2 id="bullCheckoutTitle">How did you check out?</h2><p>Only a Bullseye (50) finish wins Bull or Bust. Any other finish loses the challenge.</p><div class="matchActions"><button id="confirmBullCheckout" type="button" class="primary">Bullseye 🎯</button><button id="otherCheckout" type="button" class="secondary">Other finish — I lose</button></div></dialog>
-<script src="scripts/firebase-client.js?v=20261104-player-identity"></script><script src="scripts/monster-bot-data.js?v=20261219-three-tiers"></script><script src="scripts/monster-bot-attempts.js?v=20261219-three-tiers"></script><script src="scripts/monster-bot-engine.js?v=20261223-bull-tier-scores"></script><script src="scripts/dart-nick-clips.js?v=20261025-flow"></script><script src="scripts/monster-bot-launch.js?v=20261222-level-game-on"></script><script src="scripts/season-data.js?v=20261014-admin"></script><script src="scripts/player-data.js?v=20261016-registration"></script><script src="scripts/monster-bot.js?v=20261223-leaderboard-all-time"></script>
+<script src="scripts/firebase-client.js?v=20261104-player-identity"></script><script src="scripts/monster-bot-data.js?v=20261219-three-tiers"></script><script src="scripts/monster-bot-attempts.js?v=20261219-three-tiers"></script><script src="scripts/monster-bot-engine.js?v=20261223-bull-tier-scores"></script><script src="scripts/dart-nick-clips.js?v=20261025-flow"></script><script src="scripts/monster-bot-launch.js?v=20261222-level-game-on"></script><script src="scripts/season-data.js?v=20261014-admin"></script><script src="scripts/player-data.js?v=20261016-registration"></script><script src="scripts/monster-bot.js?v=20261223-tier-unlock-celebration"></script>
 <script src="scripts/monster-game-navigation.js?v=20261223-bull-tier-scores"></script>
 <script src="/scripts/site-ui.js?v=20261125-header-nav"></script></body></html>
