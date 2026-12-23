@@ -137,9 +137,13 @@ test("shared scorer applies the human score, waits exactly one second, then retu
   g.bot();assert.equal(g.state.players[1].score,471);assert.equal(g.ctx.lastBotProfile,6);
   assert.equal(g.state.currentPlayer,0);assert.equal(g.els.submit.disabled,false);
 });
-test("Bull or Bust starts at 301 on every level; standard modes remain 501",async()=>{
-  for(let level=1;level<=8;level++) for(const format of E.MODES) {
-    const g=await harness({level,format}), expected=format===9?301:501;
+test("Bull or Bust starts at 301, 401 and 501 by tier; standard modes remain 501",async()=>{
+  const seedWins=E.LADDER_LEVELS.flatMap(bot=>E.MODES.map(mode=>`${bot.level}-${mode}`));
+  for (const {level} of E.LADDER_LEVELS) for (const format of E.MODES) {
+    const seedScores=Object.fromEntries(seedWins.map(key=>[key,{won:E.legsNeeded(Number(key.split("-")[1])),lost:0}]));
+    const g=await harness({level,format,seedWins,seedScores});
+    const expected=format===E.BULL_MODE?[301,401,501][E.tierOf(level)-1]:501;
+    assert.equal(g.api.canPlay(),true);
     assert.equal(g.ctx.STARTING_SCORE,expected);
     assert.equal(g.state.players[0].score,expected);assert.equal(g.state.players[1].score,expected);
     assert.ok(g.els.gameTitleText.textContent.startsWith(String(expected)));

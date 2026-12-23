@@ -416,7 +416,7 @@
       els.gameTitleText.textContent = `${startingScore} · ${formatLabel} · ${profile.name}`;
       if(casual)$("screenTitleText").textContent="Casual Bot Game";
       if(survival)$("screenTitleText").textContent="Monster Survival";
-      $("monsterBotNotice").textContent = bullMode ? "301 · One-shot Bull or Bust: finish on Bull and confirm it. Below 50, a bust or a zero visit when on a finish loses. You can't intentionally bust to return to 50 or more." : "You throw first in leg one; the starting player alternates each leg. The bot throws after the announcement finishes.";
+      $("monsterBotNotice").textContent = bullMode ? `${startingScore} · One-shot Bull or Bust: finish on Bull and confirm it. Below 50, a bust or a zero visit when on a finish loses. You can't intentionally bust to return to 50 or more.` : "You throw first in leg one; the starting player alternates each leg. The bot throws after the announcement finishes.";
       if(survival)$("monsterBotNotice").textContent=`Survival · Round ${survivalRound}/10 · One 501 leg. Lose, quit or restart and your run begins again with ${survivalFirst}.`;
       $("guestLadderSignIn").hidden = !guestTrial;
       $("botRestartGame").hidden = false;
