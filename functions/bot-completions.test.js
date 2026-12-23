@@ -113,12 +113,14 @@ test("leaderboard level matches game rules including flawless formats", () => {
   for(const profile of E.LEVELS) for(const mode of E.MODES) {
     const key=`${profile.level}-${mode}`; wins.push(key);scores[key]={won:E.legsNeeded(mode),lost:0};
     const rows=buildLeaderboard([{id:"a",monsterBotWins:wins,monsterBotBestScores:scores}],new Map());
-    assert.equal(rows[0].level,E.highestUnlocked(new Set(wins),scores,2)||E.highestUnlocked(new Set(wins),scores));
+    const progress=new Set(wins);
+    const tier=[3,2,1].find(tier=>E.tierEntryUnlocked(tier,progress,scores));
+    assert.equal(rows[0].level,E.highestUnlocked(progress,scores,tier));
     assert.equal(rows[0].completed,wins.length);
     assert.equal(rows[0].flawless,wins.length);
   }
   scores["1-3"]={won:2,lost:1};
-  assert.equal(buildLeaderboard([{id:"a",monsterBotWins:wins,monsterBotBestScores:scores}],new Map())[0].level,11);
+  assert.equal(buildLeaderboard([{id:"a",monsterBotWins:wins,monsterBotBestScores:scores}],new Map())[0].level,21);
   assert.equal(buildLeaderboard([{id:"a",monsterBotWins:wins,monsterBotBestScores:scores}],new Map())[0].flawless,49);
 });
 test("flawless counts unique challenges with valid zero-loss scores only", () => {

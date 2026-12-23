@@ -53,9 +53,10 @@
   const firstLevel=tier=>1+(tier-1)*10;
   function trophies(wins,scores={},tier=0){return ALL_LEVELS.filter(bot=>(!tier||tierOf(bot.level)===tier)&&MODES.every(mode=>{const key=`${bot.level}-${mode}`;return wins.has(key)&&validWinningScore(key,scores[key])&&scores[key].lost===0;})).length;}
   function tierStars(wins,scores,tier){return goldStars(new Set([...wins].filter(key=>tierOf(Number(key.split("-")[0]))===tier)),scores);}
+  const TIER_MASTERY_TROPHIES = { 2: 3, 3: 7 };
   function tierEntryUnlocked(tier,wins,scores={}){
-    return tier===1 || tier<=3 && tierEntryUnlocked(tier-1,wins,scores) &&
-      trophies(wins,scores,tier-1)>=3 && tierStars(wins,scores,tier-1)>=20;
+    const required = TIER_MASTERY_TROPHIES[tier];
+    return tier === 1 || Boolean(required && trophies(wins,scores) >= required);
   }
   const tier2EntryUnlocked=(wins,scores={})=>tierEntryUnlocked(2,wins,scores);
   const singles = Array.from({ length: 20 }, (_, i) => i + 1);
@@ -236,7 +237,7 @@
   }
   const api = { GUEST_BOT_LIMIT, guestScoreKey, guestScores, isLadderTestAccount, MODES, STANDARD_MODES, BULL_MODE, modeLabel, legsNeeded, bullCheckoutPossible, possibleScore, COMMON_SCORES, BOT_EXCLUDED_SCORES, scoringDistribution, LEVELS, isUnlocked, isFormatUnlocked, missingFormatWin, highestUnlocked, goldStars, validWinningScore, bestScore, checkoutPossible, validateVisit, botVisit, simulate };
   api.startScore = startScore;
-  Object.assign(api,{TIER2_LEVELS,TIER3_LEVELS,ALL_LEVELS,LADDER_LEVELS,BOTS_PER_TIER,isLadderLevel,firstLevel,tierEntryUnlocked,tierOf,localLevel,trophies,tierStars,tier2EntryUnlocked});
+  Object.assign(api,{TIER2_LEVELS,TIER3_LEVELS,ALL_LEVELS,LADDER_LEVELS,BOTS_PER_TIER,isLadderLevel,firstLevel,tierEntryUnlocked,TIER_MASTERY_TROPHIES,tierOf,localLevel,trophies,tierStars,tier2EntryUnlocked});
   if (typeof module !== "undefined" && module.exports) module.exports = api;
   else root.MonsterBotEngine = api;
 })(typeof globalThis !== "undefined" ? globalThis : this);

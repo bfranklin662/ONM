@@ -9,8 +9,8 @@
   const allBots=E.ALL_LEVELS;
   const ladderBots=E.LADDER_LEVELS;
   const tierTabs=["ladderTierOne","ladderTierTwo","ladderTierThree"];
-  const tierVisible = tier => tier === 1 || (ready && user && E.tierEntryUnlocked(tier - 1, progress, bestScores) &&
-    E.trophies(progress, bestScores, tier - 1) >= 2);
+  const tierVisible = tier => tier === 1 || (ready && user && (E.tierEntryUnlocked(tier, progress, bestScores) ||
+    (E.tierEntryUnlocked(tier - 1, progress, bestScores) && E.trophies(progress, bestScores, tier - 1) >= 2)));
   const tierEntryLevels=[11,21];
   let testMode = false;
   let lastTestResult = null;
@@ -191,7 +191,7 @@
         unlockNoticeLevel=intro;
         $("ladderUnlockedTitle").textContent=intro==="survival"?"New game mode unlocked":"New Monsters. New Tiers!";
         $("ladderUnlockedAvatar").src=botAvatar(intro==="survival"?1:11);
-        $("ladderUnlockedDetail").textContent=intro==="survival"?"One 501 leg against each of ten Monsters. Lose once and start again! Reach Level 3 on the Tier 1 Ladder to unlock Survival. Each tier has a separate best run and leaderboard.":"Unlock Tier 2 Ladder with 3 Tier 1 trophies and 20 Tier 1 gold stars. Earn a trophy by completing all five modes flawlessly against one Monster. Tier 2 brings ten new opponents and its own Survival tab—reach Level 3 on Tier 2 Ladder to play that Survival run.";
+        $("ladderUnlockedDetail").textContent=intro==="survival"?"One 501 leg against each of ten Monsters. Lose once and start again! Reach Level 3 on the Tier 1 Ladder to unlock Survival. Each tier has a separate best run and leaderboard.":"Earn 3 mastery trophies to unlock Tier 2, then 7 to unlock Tier 3. Earn a trophy by completing all five modes flawlessly against one Monster. Tier 2 brings eight new opponents and its own Survival tab—reach Level 3 on Tier 2 Ladder to play that Survival run.";
         $("ladderUnlockedDialog").showModal();localStorage.setItem(`onm-intro-${intro}-v1-${user.uid}`,"1");return;
       }
     }catch{}
@@ -255,8 +255,8 @@
     $("botPageTitle").textContent = mode === "#casual" ? "Casual Bot Game"
       : onLeaderboard ? "Leaderboard · Ladder" : "Monster Bot Ladder";
     $("botPageTitle").classList.toggle("srOnly", onLadder);
-    $("ladderPlayerIdentity").hidden = !ready || !user;
-    $("guestPlayerIdentity").hidden = !ready || Boolean(user);
+    $("ladderPlayerIdentity").hidden = !ready || !user || !onLadder;
+    $("guestPlayerIdentity").hidden = !ready || Boolean(user) || !onLadder;
     $("playerSummaryProgress").hidden = !ready || mode === "#casual" || (onLeaderboard && !user);
     $("ladderTierTabs").hidden = !ready || !onLadder;
     $("playerSummaryCompletion").hidden = !onLadder;
@@ -279,7 +279,7 @@
     const stars = E.goldStars(summaryProgress,bestScores);
     const trophies = E.trophies(progress,bestScores,onLeaderboard ? 0 : selectedTier);
     const botCapacity = E.BOTS_PER_TIER;
-    $("playerSummaryBots").hidden = !onLadder;
+    $("playerSummaryBots").hidden = !onLadder && !onLeaderboard;
     if (onLadder) {
       const counters = [
         ["playerSummaryBots", botIcon, "Bots unlocked", bots, botCapacity],
@@ -298,7 +298,9 @@
       $("playerSummaryBar").value = completion;
       $("playerSummaryBar").setAttribute("aria-valuetext", `${completion} of ${capacity}`);
     } else {
-      for (const id of ["playerSummaryBeaten", "playerSummaryFlawless", "playerSummaryTrophies"]) $(id).title = "";
+      for (const id of ["playerSummaryBots", "playerSummaryBeaten", "playerSummaryFlawless", "playerSummaryTrophies"]) $(id).title = "";
+      const unlocked = ladderBots.filter(bot => E.isUnlocked(bot.level, progress, bestScores, survivalBest())).length;
+      $("playerSummaryBots").textContent = `Unlocked ${unlocked}`;
       $("playerSummaryBeaten").textContent = `✓ Wins ${wins}`;
       $("playerSummaryFlawless").textContent = `★ Flawless ${stars}`;
       $("playerSummaryTrophies").innerHTML = `${trophyIcon}<span>Trophy ${trophies}</span>`;
@@ -328,9 +330,9 @@
   function requirements(level) {
     const rows = [];
     if(tierEntryLevels.includes(level)&&!E.isUnlocked(level,progress,bestScores,survivalBest())){
-      const tier=E.tierOf(level), previous=tier-1;
-      const trophies=E.trophies(progress,bestScores,previous),stars=E.tierStars(progress,bestScores,previous);
-      return `<div class="unlockRequirements"><h4>Unlock requirements</h4><ul><li class="${trophies>=3?"met":""}">${trophies>=3?"✓":"○"} Earn 3 Tier ${previous} mastery trophies (${trophies}/3)</li><li class="${stars>=20?"met":""}">${stars>=20?"✓":"○"} Collect 20 Tier ${previous} gold stars (${stars}/20)</li></ul></div>`;
+      const required = E.TIER_MASTERY_TROPHIES[E.tierOf(level)];
+      const trophies = E.trophies(progress,bestScores);
+      return `<div class="unlockRequirements"><h4>Unlock requirements</h4><ul><li>○ Earn ${required} mastery trophies (${trophies}/${required})</li></ul></div>`;
     }
     const local=E.localLevel(level),tier=E.tierOf(level),stars=E.tierStars(progress,bestScores,tier);
     if (local >= 3) {
@@ -506,7 +508,7 @@
       const gold = flawless === E.MODES.length;
       if (requiresAccount(p.level)) return `<article class="botLevel locked" id="bot-level-${p.level}" aria-labelledby="bot-title-${p.level}"><div><h3 id="bot-title-${p.level}">${escape(p.name)} ${lockIcon}</h3><p>Sign in to join the ladder and unlock more bots. Your guest progress carries over.</p><a class="primary" href="${authUrl("login")}">Sign in to continue</a></div></article>`;
       const unlocked = E.isUnlocked(p.level, progress, bestScores,survivalBest());
-      if (!unlocked) return `<article class="botLevel locked mysteryBot" id="bot-level-${p.level}" aria-labelledby="bot-title-${p.level}"><div class="mysteryPreview" aria-hidden="true"><img src="${botAvatar(p.level)}" alt=""><span>?</span></div><div class="mysteryLock"><h3 id="bot-title-${p.level}">Level ${E.localLevel(p.level)} · ${tierEntryLevels.includes(p.level)?p.name:"Mystery Bot"} <span class="mysteryTitleLock">${lockIcon}</span></h3><p>${tierEntryLevels.includes(p.level)?`${p.average}–${p.average+5} average · Earn three trophies and 20 gold stars to enter.`:"Unlock this level to reveal your opponent."}</p></div>${requirements(p.level)}</article>`;
+      if (!unlocked) return `<article class="botLevel locked mysteryBot" id="bot-level-${p.level}" aria-labelledby="bot-title-${p.level}"><div class="mysteryPreview" aria-hidden="true"><img src="${botAvatar(p.level)}" alt=""><span>?</span></div><div class="mysteryLock"><h3 id="bot-title-${p.level}">Level ${E.localLevel(p.level)} · ${tierEntryLevels.includes(p.level)?p.name:"Mystery Bot"} <span class="mysteryTitleLock">${lockIcon}</span></h3><p>${tierEntryLevels.includes(p.level)?`${p.average}–${p.average+5} average`:"Unlock this level to reveal your opponent."}</p></div>${requirements(p.level)}</article>`;
       if (gold) complete++;
       const avatar = botAvatar(p.level) ? `<img class="botAvatar" src="${botAvatar(p.level)}" alt="${p.name} ${p.level>20?"avatar coming soon":"cartoon avatar"}">` : "";
       return `<article class="botLevel ${gold ? "complete flawlessComplete" : beaten ? "beatenComplete" : ""} ${unlocked ? "unlocked" : "locked"}" id="bot-level-${p.level}" aria-labelledby="bot-title-${p.level}">

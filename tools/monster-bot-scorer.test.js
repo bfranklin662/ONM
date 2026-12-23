@@ -47,7 +47,7 @@ test("bot turn label is compact and checkout prompts have reserved layout space"
 });
 test("Tier 2 scorer enforces entry, uses placeholders and stores separate challenge keys",async()=>{
   const wins=E.LEVELS.slice(0,5).flatMap(p=>E.MODES.map(m=>`${p.level}-${m}`));
-  const locked=await harness({level:11,seedWins:wins.filter(key=>!["4","5"].includes(key.split("-")[0])),survivalBest:10});assert.equal(locked.api.canPlay(),false);
+  const locked=await harness({level:11,seedWins:wins.filter(key=>!["3","4","5"].includes(key.split("-")[0])),survivalBest:10});assert.equal(locked.api.canPlay(),false);
   const g=await harness({level:11,seedWins:wins,survivalBest:0});assert.equal(g.api.canPlay(),true);assert.equal(g.els.names[1].value,"George Bot");assert.equal(g.api.photo(1),"graphics/bots/george-bot.png");
   g.score(180);g.bot();g.score(180);g.bot();g.score(141);await new Promise(r=>setImmediate(r));
   assert.equal(g.state.winnerIndex,0);assert.ok(g.writes.some(write=>write.data.monsterBotBestScores?.["11-1"]?.won===1));
