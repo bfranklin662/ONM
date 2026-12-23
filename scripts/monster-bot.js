@@ -267,15 +267,20 @@
       return E.isLadderLevel(id)&&E.tierOf(id)===selectedTier;
     }));
     $("playerSummaryPhoto").src = leaderboardPhoto({photoUrl:playerProfile.photoUrl,name:playerProfile.linkedPlayerName || firstName});
+    const tierBots = ladderBots.filter(bot => E.tierOf(bot.level) === selectedTier).map(bot => ({
+      ...bot, unlocked: E.isUnlocked(bot.level, progress, bestScores, survivalBest())
+    }));
     const summaryProgress = onLeaderboard ? progress : tierProgress;
-    $("playerSummaryBeaten").textContent = `✓ Wins ${summaryProgress.size}`;
+    $("playerSummaryBots").hidden = !onLadder;
+    $("playerSummaryBots").textContent = `Bots ${tierBots.filter(bot => bot.unlocked).length}/${E.BOTS_PER_TIER}`;
+    $("playerSummaryBeaten").textContent = `✓ Wins ${summaryProgress.size}${onLadder ? `/${tierCapacity}` : ""}`;
     $("playerSummaryFlawless").textContent = `★ Flawless ${E.goldStars(summaryProgress,bestScores)}`;
     $("playerSummaryTrophies").innerHTML = `${trophyIcon}<span>Trophy ${E.trophies(progress,bestScores,onLeaderboard ? 0 : selectedTier)}</span>`;
     $("playerSummaryPercent").textContent = `${Math.round(tierProgress.size/tierCapacity*100)}% complete`;
     $("playerSummaryBar").max=tierCapacity;
     $("playerSummaryBar").value = tierProgress.size;
-    $("ladderBotStrips").innerHTML = ladderBots.filter(bot => E.tierOf(bot.level) === selectedTier).map(bot => {
-      const unlocked = E.isUnlocked(bot.level, progress, bestScores, survivalBest());
+    $("ladderBotStrips").innerHTML = tierBots.map(bot => {
+      const { unlocked } = bot;
       const label = `Level ${E.localLevel(bot.level)}${unlocked ? ` · ${bot.name}` : " · Locked"}`;
       const segments = E.MODES.map(mode => {
         const state = !unlocked ? "locked" : isFlawless(bot.level, mode) ? "flawless"

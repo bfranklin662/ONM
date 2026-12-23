@@ -232,3 +232,5 @@ html.monsterGameDocument body.monsterLadderPage:has(#ladderTierProgress:not([hid
 .ladderTierLockScreen h3 { margin: 0 0 6px; font-size: clamp(19px, 4vw, 25px); }
 .ladderTierLockScreen p { margin: 0; color: #aecaba; font-size: 13px; }
 .ladderTierLockScreen .unlockRequirements { max-width: 360px; margin: 14px auto 0; padding: 10px 14px; border: 1px solid #3a5447; border-radius: 9px; background: #10221a; text-align: left; }
+
+.playerSummaryTotals > [hidden]{display:none}

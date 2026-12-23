@@ -6,7 +6,7 @@
     {key:"casual", name:"Casual", href:"monster-bot.html#casual"}
   ];
   const modes = [
-    {key:"ladder", name:"Ladder", href:"monster-bot.html#game"},
+    {key:"ladder", name:"Bot Ladder", href:"monster-bot.html#game"},
     {key:"leaderboard", name:"Leaderboard", href:"monster-bot.html#leaderboard"},
     {key:"warmup", name:"Warm up", href:practice[0].href}
   ];

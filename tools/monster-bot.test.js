@@ -88,9 +88,9 @@ test("Tier 2 preview opens after two trophies and stays locked until requirement
 test("player summary switches between separate Tier 1 and Tier 2 progress",async()=>{
   const wins=[1,2,3,4,5,11].flatMap(level=>E.MODES.map(mode=>`${level}-${mode}`)),scores=Object.fromEntries(wins.map(key=>[key,{won:E.legsNeeded(Number(key.split("-")[1])),lost:0}]));
   const g=await gameHarness(new Map(),{uid:"member",seedWins:wins,seedScores:scores});
-  assert.equal(g.element("playerSummaryBeaten").textContent,"✓ Wins 25");assert.match(g.element("playerSummaryTrophies").innerHTML,/Trophy 5</);assert.equal(g.element("playerSummaryPercent").textContent,"63% complete");
-  g.click("ladderTierTwo");assert.equal(g.element("playerSummaryBeaten").textContent,"✓ Wins 5");assert.equal(g.element("playerSummaryFlawless").textContent,"★ Flawless 5");assert.match(g.element("playerSummaryTrophies").innerHTML,/Trophy 1</);assert.equal(g.element("playerSummaryPercent").textContent,"13% complete");assert.equal(g.element("ladderTierTwo")["aria-selected"],"true");
-  g.click("ladderTierOne");assert.equal(g.element("playerSummaryBeaten").textContent,"✓ Wins 25");
+  assert.equal(g.element("playerSummaryBeaten").textContent,"✓ Wins 25/40");assert.match(g.element("playerSummaryTrophies").innerHTML,/Trophy 5</);assert.equal(g.element("playerSummaryPercent").textContent,"63% complete");
+  g.click("ladderTierTwo");assert.equal(g.element("playerSummaryBeaten").textContent,"✓ Wins 5/40");assert.equal(g.element("playerSummaryFlawless").textContent,"★ Flawless 5");assert.match(g.element("playerSummaryTrophies").innerHTML,/Trophy 1</);assert.equal(g.element("playerSummaryPercent").textContent,"13% complete");assert.equal(g.element("ladderTierTwo")["aria-selected"],"true");
+  g.click("ladderTierOne");assert.equal(g.element("playerSummaryBeaten").textContent,"✓ Wins 25/40");
 });
 test("leaderboard shows trophy totals and raw challenge counts without a fixed denominator",async()=>{
   const g=await gameHarness(new Map(),{uid:"member"},async()=>({completions:{},leaderboard:[{name:"Alex",level:11,unlocked:8,completed:22,flawless:20,trophies:4}]}));
@@ -172,7 +172,8 @@ test("player summary shows identity, beaten and flawless totals and completion p
   assert.equal(g.element("ladderPlayerIdentity").hidden,false);
   assert.equal(g.element("playerSummaryName").textContent,"Nick");
   assert.equal(g.element("playerSummaryPhoto").src,"https://example.test/nick.jpg");
-  assert.equal(g.element("playerSummaryBeaten").textContent,"✓ Wins 7");
+  assert.match(g.element("playerSummaryBots").textContent, /^Bots [2-8]\/8$/);
+  assert.equal(g.element("playerSummaryBeaten").textContent,"✓ Wins 7/40");
   assert.equal(g.element("playerSummaryFlawless").textContent,"★ Flawless 3");
   assert.match(g.element("playerSummaryTrophies").innerHTML,/Trophy 0</);
   assert.equal(g.element("playerSummaryPercent").textContent,"18% complete");
@@ -874,11 +875,12 @@ test("the personal leaderboard summary combines all tiers", async () => {
   const g = await gameHarness(new Map(), {uid:"member", seedWins:wins, seedScores:scores});
   g.click("leaderboardTab");
   assert.equal(g.element("ladderTierTabs").hidden, true);
+  assert.equal(g.element("playerSummaryBots").hidden, true);
   assert.equal(g.element("playerSummaryBeaten").textContent, "✓ Wins 15");
   assert.equal(g.element("playerSummaryFlawless").textContent, "★ Flawless 15");
   assert.match(g.element("playerSummaryTrophies").innerHTML, /Trophy 3</);
   g.click("ladderTab");
-  assert.equal(g.element("playerSummaryBeaten").textContent, "✓ Wins 5");
+  assert.equal(g.element("playerSummaryBeaten").textContent, "✓ Wins 5/40");
 });
 
 test("a new trophy is celebrated once before other queued unlocks", async () => {
