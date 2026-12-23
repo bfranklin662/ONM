@@ -248,3 +248,7 @@ html.monsterGameDocument body.monsterLadderPage:has(#ladderTierProgress:not([hid
 .ladderCardsTitle .tierAverageLabel { margin-inline-start: 6px; }
 .ladderTierLockScreen .tierAverageLabel { margin-bottom: 6px; }
 .summaryBotIcon{width:14px;height:14px;flex:none}
+
+.leaderboardUnlocked { white-space: nowrap; }
+.leaderboardUnlocked .summaryBotIcon { width: 1em; height: 1em; vertical-align: -0.14em; margin-inline-end: 3px; }
+.leaderboardWinTick { color: #89e5b2; }

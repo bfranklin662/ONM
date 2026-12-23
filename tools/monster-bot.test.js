@@ -96,7 +96,7 @@ test("player summary switches between separate Tier 1 and Tier 2 progress",async
 });
 test("leaderboard shows trophy totals and raw challenge counts without a fixed denominator",async()=>{
   const g=await gameHarness(new Map(),{uid:"member"},async()=>({completions:{},leaderboard:[{name:"Alex",level:11,unlocked:8,completed:22,flawless:20,trophies:4}]}));
-  const html=g.element("leaderboardRows").innerHTML;assert.match(html,/challengesTotal">22<\/td>/);assert.match(html,/trophiesTotal">.*platinumTrophy.*<span>4</);assert.match(html,/<td>8<\/td>/);assert.doesNotMatch(html,/\/ 50/);
+  const html=g.element("leaderboardRows").innerHTML;assert.match(html,/leaderboardWinTick" aria-hidden="true">✓<\/span> 22/);assert.match(html,/trophiesTotal">.*platinumTrophy.*<span>4</);assert.match(html,/leaderboardUnlocked">.*summaryBotIcon.*<span>8<\/span>/);assert.match(g.element("leaderboardUnlockedHeading").innerHTML,/summaryBotIcon.*<span>Unlocked<\/span>/);assert.doesNotMatch(html,/\/ 50/);
 });
 test("switching tabs updates the URL so reload restores the last viewed tab",async()=>{
   const g=await gameHarness(new Map(),{uid:"member",initialHash:"#leaderboard"});
