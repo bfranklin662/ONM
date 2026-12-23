@@ -31,6 +31,7 @@ async function gameHarness(stored = new Map(), account = { uid: "test-member" },
     return elements.get(id);
   }
   element("bestOf").value = "1"; element("firstThrow").value = "player"; element("checkoutDarts").value = "3";
+  if (account?.decodeAvatar) element("ladderUnlockedAvatar").decode = account.decodeAvatar;
   const context = {
     window: { PlayerData: account?.playerData, ONMBotData:{withTimeout:(promise,ms)=>require("../scripts/monster-bot-data").withTimeout(promise,account?.authPending?5:ms),fetchCommunity:communityFetch},MonsterBotEngine: { ...E, botVisit: (remaining) => ({ remaining, score: 0, darts: 3, attempts: 0, hits: [0, 0, 0] }) }, ONMFirebase: {
       getPublicPlayerProfiles: async () => ({profiles:account?.profiles||[]}),
@@ -1020,7 +1021,9 @@ test("a new tier celebrates the whole tier without an individual bot bio", async
   const wins = [1,2,3].flatMap(level => E.MODES.map(mode => `${level}-${mode}`));
   const scores = Object.fromEntries(wins.map(key => [key, { won: E.legsNeeded(Number(key.split("-")[1])), lost: 0 }]));
   const storage = new Map([["onm-intro-survival-v1-member", "1"], ["onm-intro-tiers-v1-member", "1"]]);
-  const g = await gameHarness(storage, {uid:"member", seedWins:wins, seedScores:scores});
+  let finishDecode;
+  const decodeAvatar = () => new Promise(resolve => { finishDecode = resolve; });
+  const g = await gameHarness(storage, {uid:"member", seedWins:wins, seedScores:scores, decodeAvatar});
   assert.equal(g.element("ladderUnlockedTitle").textContent, "You've unlocked Tier 2 Ladder!");
   assert.match(g.element("ladderTierUnlockBadge").innerHTML, /8 new Monsters/);
   assert.match(g.element("ladderUnlockedDetail").textContent, /40 formats.*\+2\.5 average/);
@@ -1031,8 +1034,11 @@ test("a new tier celebrates the whole tier without an individual bot bio", async
   assert.equal(g.element("ladderTierTwo")["aria-selected"], "true");
   assert.equal(g.element("ladderUnlockedDialog").open, true);
   assert.equal(g.element("ladderUnlockedTitle").textContent, "You've unlocked George Bot!");
-  assert.equal(g.element("ladderUnlockedAvatar").hidden, false);
+  assert.equal(g.element("ladderUnlockedAvatar").hidden, true);
   assert.match(g.element("ladderUnlockedAvatar").src, /george-bot/);
+  finishDecode();
+  await new Promise(resolve => setImmediate(resolve));
+  assert.equal(g.element("ladderUnlockedAvatar").hidden, false);
   assert.match(g.element("unlockMonsterNickname").textContent, /^Nickname:/);
   assert.match(g.element("unlockMonsterBio").textContent, /^Bio:/);
   assert.equal(storage.get("onm-tier2-announced-member"), "1");
