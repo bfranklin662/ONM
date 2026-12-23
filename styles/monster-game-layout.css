@@ -171,7 +171,21 @@ html.monsterGameDocument body.monsterLadderPage:has(#ladderTierProgress:not([hid
 .ladderUnlockCelebration #ladderUnlockedKicker { margin-bottom: 14px; letter-spacing: .12em; font-weight: 800; color: #a8efcb; }
 .ladderTierCelebration #ladderUnlockedKicker { color: #ffdc79; }
 .ladderUnlockCelebration #ladderUnlockedAvatar { box-sizing: border-box; border: 1px solid #6bc59b; border-radius: 24px; padding: 8px; background: #102719; box-shadow: 0 0 30px #6bc59b44; animation: ladderTrophyReveal .45s ease-out both; }
-.ladderTierCelebration #ladderUnlockedAvatar { border-color: #dfb75d; box-shadow: 0 0 36px #dfb75d55; }
+.ladderTierUnlockBadge[hidden], .ladderUnlockedDialog #ladderUnlockedAvatar[hidden] { display: none; }
+.ladderTierUnlockBadge {
+  display: grid;
+  justify-items: center;
+  gap: 8px;
+  width: fit-content;
+  margin: 0 auto 14px;
+  padding: 12px 22px;
+  border: 1px solid #dfb75d;
+  border-radius: 14px;
+  background: #231f14;
+  color: #ffdf89;
+  box-shadow: 0 0 28px #dfb75d44;
+}
+.ladderTierUnlockBadge .summaryBotIcon { width: 35px; height: 35px; }
 @media (prefers-reduced-motion: reduce) { .ladderUnlockCelebration #ladderUnlockedAvatar { animation: none; } }
 
 .monsterLadderPage #guestPlayerIdentity { display: flex; align-items: center; gap: 8px; margin-left: 0; }
