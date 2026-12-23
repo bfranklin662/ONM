@@ -970,3 +970,12 @@ test("Monster info combines historical club totals and shows the first recorded 
   assert.equal(g.element("monsterInfoNickname").textContent, "“Billie Arrows”");
   assert.equal(g.element("monsterInfoJoined").textContent, "Joined September 2024");
 });
+
+test("guest ladder shows the Venton sign-in gate but counts only Billy and Croft", async () => {
+  const wins = [...E.MODES.map(mode => `1-${mode}`), "2-1", "2-3"];
+  const scores = Object.fromEntries(wins.map(key => [key, { won: E.legsNeeded(Number(key.split("-")[1])), lost: 0 }]));
+  const guest = await gameHarness(new Map([[E.guestScoreKey, JSON.stringify(scores)]]), null);
+  assert.match(guest.element("botLevels").innerHTML, /Venton Bot[\s\S]*Sign in to continue/);
+  assert.doesNotMatch(guest.element("botLevels").innerHTML, /id="play-bot-3"/);
+  assert.equal(guest.element("playerSummaryBots").textContent, "Bots 2/8");
+});

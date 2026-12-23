@@ -576,3 +576,14 @@ test("guest wins stay in the browser and unlock the next format", async () => {
   const unlocked = await harness({account:null, guestTrial:true, format:3, guestScores:{"1-1":{won:1,lost:0}}});
   assert.equal(unlocked.api.canPlay(), true);
 });
+
+test("guest play allows Croft but direct Venton links require an account", async () => {
+  const wins = [...E.MODES.map(mode => `1-${mode}`), "2-1", "2-3"];
+  const scores = Object.fromEntries(wins.map(key => [key, { won: E.legsNeeded(Number(key.split("-")[1])), lost: 0 }]));
+  assert.equal(E.isUnlocked(3, new Set(wins), scores), true);
+  const croft = await harness({ account: null, guestTrial: true, level: 2, format: 5, guestScores: scores });
+  assert.equal(croft.api.canPlay(), true);
+  assert.equal(croft.ctx.document.getElementById("guestLadderSignIn").hidden, false);
+  const venton = await harness({ account: null, guestTrial: true, level: 3, guestScores: scores });
+  assert.equal(venton.api.canPlay(), false);
+});

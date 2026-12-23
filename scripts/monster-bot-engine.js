@@ -210,6 +210,7 @@
   function isLadderTestAccount(user) {
     return Boolean(user?.uid) && user.email?.toLowerCase() === "nickhorne552@gmail.com";
   }
+  const GUEST_BOT_LIMIT = 2;
   const guestScoreKey = "onm-monster-bot-guest-scores";
   function guestScores(storage) {
     try {
@@ -219,7 +220,7 @@
       return scores;
     } catch { return {}; }
   }
-  const api = { guestScoreKey, guestScores, isLadderTestAccount, MODES, STANDARD_MODES, BULL_MODE, modeLabel, legsNeeded, bullCheckoutPossible, possibleScore, COMMON_SCORES, BOT_EXCLUDED_SCORES, scoringDistribution, LEVELS, isUnlocked, isFormatUnlocked, missingFormatWin, highestUnlocked, goldStars, validWinningScore, bestScore, checkoutPossible, validateVisit, botVisit, simulate };
+  const api = { GUEST_BOT_LIMIT, guestScoreKey, guestScores, isLadderTestAccount, MODES, STANDARD_MODES, BULL_MODE, modeLabel, legsNeeded, bullCheckoutPossible, possibleScore, COMMON_SCORES, BOT_EXCLUDED_SCORES, scoringDistribution, LEVELS, isUnlocked, isFormatUnlocked, missingFormatWin, highestUnlocked, goldStars, validWinningScore, bestScore, checkoutPossible, validateVisit, botVisit, simulate };
   api.startScore = startScore;
   Object.assign(api,{TIER2_LEVELS,TIER3_LEVELS,ALL_LEVELS,LADDER_LEVELS,BOTS_PER_TIER,isLadderLevel,firstLevel,tierEntryUnlocked,tierOf,localLevel,trophies,tierStars,tier2EntryUnlocked});
   if (typeof module !== "undefined" && module.exports) module.exports = api;

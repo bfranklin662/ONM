@@ -333,6 +333,7 @@
 
     <section class="scorerCard hidden">
       <p id="monsterBotNotice" class="monsterBotNotice hidden" role="status"></p>
+      <p id="guestLadderSignIn" class="monsterBotNotice" hidden><a target="_top" href="auth.html?mode=login&amp;redirect=%2Fmonster-bot.html%23game">Sign in to join the ladder and save your progress</a></p>
       <div class="gameBar">
         <button id="quitGameBtn" type="button" class="pillBtn" title="Quit game">×</button>
         <div id="gameTitleText" class="gameTitleText">501 · Best of 3 · Straight in</div>
@@ -804,7 +805,7 @@
         </button>
       </div>
       <div id="billyTrialSave" hidden>
-        <p>Sign in to save this session’s progress and join the leaderboard.</p>
+        <p>Sign in to save this session’s progress and continue up the ladder.</p>
         <a class="btn btnPrimary" target="_top" href="auth.html?mode=login&amp;redirect=%2Fmonster-bot.html%23game">Sign in to join the leaderboard</a>
         <a class="btn btnGhost" target="_top" href="auth.html?mode=register&amp;redirect=%2Fmonster-bot.html%23game">Create an account</a>
         <button id="continueGuestLadder" type="button" class="btn btnGhost">Keep playing as a guest</button>
@@ -868,14 +869,14 @@
   <script defer src="scripts/player-season-vote.js"></script>
   <script defer src="scripts/monster-bot-data.js?v=20261219-three-tiers"></script>
   <script defer src="scripts/monster-bot-attempts.js?v=20261219-three-tiers"></script>
-  <script defer src="scripts/monster-bot-engine.js?v=20261221-guest-ladder"></script>
+  <script defer src="scripts/monster-bot-engine.js?v=20261223-guest-ladder-limit"></script>
   <script defer src="scripts/dart-nick-clips.js?v=20261025-flow"></script>
   <script defer src="scripts/versus-players.js?v=20261202-challenge-toast"></script>
   <script defer src="scripts/versus-challenges.js?v=20261202-versus-history"></script>
 <script defer src="scripts/tournament-scorer-layout.js?v=20261204"></script>
 <script defer src="scripts/dart-scorer.js?v=20261222-mic-audio-handoff"></script>
   <script defer src="scripts/monster-bot-launch.js?v=20261222-level-game-on"></script>
-  <script defer src="scripts/monster-bot-scorer.js?v=20261222-voice-and-restart"></script>
+  <script defer src="scripts/monster-bot-scorer.js?v=20261223-guest-ladder-limit"></script>
   <script defer src="scripts/monster-bot-voice.js?v=20261222-audio-session"></script>
   <script>
     function toggleSidebar() {
