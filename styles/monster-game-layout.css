@@ -235,5 +235,11 @@ html.monsterGameDocument body.monsterLadderPage:has(#ladderTierProgress:not([hid
 
 .playerSummaryTotals > [hidden]{display:none}
 
-.playerSummaryTotals:has(#playerSummaryBots:not([hidden])){flex-wrap:nowrap;justify-content:space-between;gap:4px;white-space:nowrap}
+.monsterLadderPage #playerSummary .playerSummaryTotals:has(#playerSummaryBots:not([hidden])) {
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  white-space: nowrap;
+}
+.monsterLadderPage .tierAverageLabel { color: #ffd76b; font-weight: 800; }
+.ladderCardsTitle .tierAverageLabel { margin-inline-start: 6px; }
+.ladderTierLockScreen .tierAverageLabel { margin-bottom: 6px; }
 .summaryBotIcon{width:14px;height:14px;flex:none}
