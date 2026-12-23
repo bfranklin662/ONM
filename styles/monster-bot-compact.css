@@ -71,9 +71,11 @@ main{flex:1;min-height:0;width:100%;padding:14px 18px;display:flex;flex-directio
 .modeMarks .modePill[aria-pressed="true"]::before {
   content: "";
   position: absolute;
-  inset-inline: 30%;
+  inset-inline: 0;
   inset-block-end: 1px;
+  width: 30px;
   height: 7px;
+  margin-inline: auto;
   background: var(--format-selection);
   clip-path: polygon(0 0, 17% 14%, 29% 40%, 73% 40%, 73% 29%, 100% 50%,
     73% 71%, 73% 60%, 29% 60%, 17% 86%, 0 100%, 9% 50%);
