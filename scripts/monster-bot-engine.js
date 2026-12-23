@@ -30,7 +30,7 @@
   const BOTS_PER_TIER = 8;
   const tier3Roster = [
     { name: "Lloyd Bot", avatar: "lloyd-bot-cartoon.webp" },
-    { name: "Alex Bot", avatar: "alex-bot-cartoon.webp", average: 45 },
+    { name: "Alex Bot", avatar: "alex-bot-cartoon.webp" },
     { name: "Leo Bot", avatar: "leo-bot.webp" },
     { name: "Brad Bot", avatar: "brad-bot.webp" },
     { name: "Gary Bot", avatar: "gary-bot.png" },
@@ -38,7 +38,8 @@
     { name: "Bailey Bot", avatar: "bailey-bot.png" }
   ];
   const TIER3_LEVELS = Array.from({length: BOTS_PER_TIER}, (_, i) => {
-    const { name = `Tier 3 Bot ${i+1}`, avatar, average = 40+i*2.5 } = tier3Roster[i] || {};
+    const { name = `Tier 3 Bot ${i+1}`, avatar } = tier3Roster[i] || {};
+    const average = LEVELS[i].average + 5;
     return {
       ...TIER2_LEVELS[i], level: 21+i, tier: 3, name, avatar, average,
       targetAverage: average+2.5, firstNine: [average+5, average+10], paceCalibration: 0
