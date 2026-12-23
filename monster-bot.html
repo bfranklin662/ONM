@@ -60,7 +60,7 @@
 
     <a href="/match">Match</a>
   </div>
-<link rel="stylesheet" href="styles/monster-game-layout.css?v=20261223-tier-totals">
+<link rel="stylesheet" href="styles/monster-game-layout.css?v=20261223-compact-tier-counters">
 <main>
   <nav id="modeNavigation" class="modeNavigation" aria-label="Game modes"></nav>
   <div class="ladderSurface">
@@ -80,7 +80,7 @@
     <div id="ladderTierTabs" class="ladderTierTabs" role="tablist" aria-label="Ladder tiers" hidden><button id="ladderTierOne" type="button" role="tab" aria-selected="true">Tier 1</button><button id="ladderTierTwo" type="button" role="tab" aria-selected="false" hidden>Tier 2</button><button id="ladderTierThree" type="button" role="tab" aria-selected="false" hidden>Tier 3</button></div>
     <div id="playerSummaryProgress" hidden>
       <div class="playerSummaryTotals"><span id="playerSummaryBots" hidden></span><span id="playerSummaryBeaten" class="summaryBeaten"></span><span id="playerSummaryFlawless" class="summaryFlawless"></span><span id="playerSummaryTrophies" class="summaryTrophies"></span></div>
-      <div id="playerSummaryCompletion" class="playerSummaryCompletion"><progress id="playerSummaryBar" max="40" value="0" aria-label="Challenges completed"></progress><span id="playerSummaryPercent"></span></div>
+      <div id="playerSummaryCompletion" class="playerSummaryCompletion"><progress id="playerSummaryBar" max="96" value="0" aria-label="Challenges completed"></progress><span id="playerSummaryPercent"></span></div>
     </div>
     <div id="ladderTierProgress" hidden>
       <ol id="ladderBotStrips" class="ladderBotStrips" aria-label="Bot progress in this tier"></ol>
@@ -194,6 +194,6 @@
   <div class="matchActions"><button id="confirmBullStart" type="button" class="primary">Confirm and play <span aria-hidden="true">→</span></button><button id="cancelBullStart" type="button" class="secondary">Back to ladder</button></div>
 </dialog>
 <dialog id="bullCheckoutDialog" class="completionDialog" aria-labelledby="bullCheckoutTitle"><h2 id="bullCheckoutTitle">How did you check out?</h2><p>Only a Bullseye (50) finish wins Bull or Bust. Any other finish loses the challenge.</p><div class="matchActions"><button id="confirmBullCheckout" type="button" class="primary">Bullseye 🎯</button><button id="otherCheckout" type="button" class="secondary">Other finish — I lose</button></div></dialog>
-<script src="scripts/firebase-client.js?v=20261104-player-identity"></script><script src="scripts/monster-bot-data.js?v=20261219-three-tiers"></script><script src="scripts/monster-bot-attempts.js?v=20261219-three-tiers"></script><script src="scripts/monster-bot-engine.js?v=20261223-guest-ladder-limit"></script><script src="scripts/dart-nick-clips.js?v=20261025-flow"></script><script src="scripts/monster-bot-launch.js?v=20261222-level-game-on"></script><script src="scripts/season-data.js?v=20261014-admin"></script><script src="scripts/player-data.js?v=20261016-registration"></script><script src="scripts/monster-bot.js?v=20261223-guest-ladder-limit"></script>
+<script src="scripts/firebase-client.js?v=20261104-player-identity"></script><script src="scripts/monster-bot-data.js?v=20261219-three-tiers"></script><script src="scripts/monster-bot-attempts.js?v=20261219-three-tiers"></script><script src="scripts/monster-bot-engine.js?v=20261223-guest-ladder-limit"></script><script src="scripts/dart-nick-clips.js?v=20261025-flow"></script><script src="scripts/monster-bot-launch.js?v=20261222-level-game-on"></script><script src="scripts/season-data.js?v=20261014-admin"></script><script src="scripts/player-data.js?v=20261016-registration"></script><script src="scripts/monster-bot.js?v=20261223-compact-tier-counters"></script>
 <script src="scripts/monster-game-navigation.js?v=20261223-bot-ladder"></script>
 <script src="/scripts/site-ui.js?v=20261125-header-nav"></script></body></html>

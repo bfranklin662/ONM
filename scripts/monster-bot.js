@@ -1,6 +1,7 @@
 (function () {
   "use strict";
   const E = window.MonsterBotEngine, $ = id => document.getElementById(id);
+  const botIcon='<svg class="summaryBotIcon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="4" y="7" width="16" height="13" rx="3"/><path d="M12 7V3m-9 9H2m20 0h-1M9 12h.01M15 12h.01M10 16h4"/></svg>';
   const trophyIcon='<svg class="platinumTrophy" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M8 3h8v5a4 4 0 0 1-8 0V3Zm0 2H4v2a4 4 0 0 0 4 4m8-6h4v2a4 4 0 0 1-4 4m-4 1v5m-4 4h8m-7 0v-4h6v4"/></svg>';
   const lockIcon='<svg viewBox="0 0 16 16" aria-hidden="true"><rect x="3.5" y="7" width="9" height="7" rx="1.5"/><path d="M5.5 7V5a2.5 2.5 0 0 1 5 0v2"/></svg>';
   let match = null, undo = null, timer = null, user = null, progress = new Set(), storageKey = "", busy = false, ready = false;
@@ -272,14 +273,35 @@
       ...bot, unlocked: !requiresAccount(bot.level) && E.isUnlocked(bot.level, progress, bestScores, survivalBest())
     }));
     const summaryProgress = onLeaderboard ? progress : tierProgress;
+    const bots = tierBots.filter(bot => bot.unlocked).length;
+    const wins = summaryProgress.size;
+    const stars = E.goldStars(summaryProgress,bestScores);
+    const trophies = E.trophies(progress,bestScores,onLeaderboard ? 0 : selectedTier);
+    const botCapacity = E.BOTS_PER_TIER;
     $("playerSummaryBots").hidden = !onLadder;
-    $("playerSummaryBots").textContent = `Bots ${tierBots.filter(bot => bot.unlocked).length}/${E.BOTS_PER_TIER}`;
-    $("playerSummaryBeaten").textContent = `✓ Wins ${summaryProgress.size}${onLadder ? `/${tierCapacity}` : ""}`;
-    $("playerSummaryFlawless").textContent = `★ Flawless ${E.goldStars(summaryProgress,bestScores)}`;
-    $("playerSummaryTrophies").innerHTML = `${trophyIcon}<span>Trophy ${E.trophies(progress,bestScores,onLeaderboard ? 0 : selectedTier)}</span>`;
-    $("playerSummaryPercent").textContent = `${Math.round(tierProgress.size/tierCapacity*100)}% complete`;
-    $("playerSummaryBar").max=tierCapacity;
-    $("playerSummaryBar").value = tierProgress.size;
+    if (onLadder) {
+      const counters = [
+        ["playerSummaryBots", botIcon, "Bots unlocked", bots, botCapacity],
+        ["playerSummaryBeaten", '<span aria-hidden="true">✓</span>', "Wins", wins, tierCapacity],
+        ["playerSummaryFlawless", '<span aria-hidden="true">★</span>', "Flawless wins", stars, tierCapacity],
+        ["playerSummaryTrophies", trophyIcon, "Trophies", trophies, botCapacity]
+      ];
+      for (const [id, icon, label, count, total] of counters) {
+        $(id).innerHTML = `${icon}<span aria-hidden="true">${count}/${total}</span><span class="srOnly">${label}: ${count} of ${total}</span>`;
+        $(id).title = `${label}: ${count}/${total}`;
+      }
+      const completion = bots + wins + stars + trophies;
+      const capacity = (tierCapacity + botCapacity) * 2;
+      $("playerSummaryPercent").textContent = `${Math.round(completion / capacity * 100)}% complete`;
+      $("playerSummaryBar").max = capacity;
+      $("playerSummaryBar").value = completion;
+      $("playerSummaryBar").setAttribute("aria-valuetext", `${completion} of ${capacity}`);
+    } else {
+      for (const id of ["playerSummaryBeaten", "playerSummaryFlawless", "playerSummaryTrophies"]) $(id).title = "";
+      $("playerSummaryBeaten").textContent = `✓ Wins ${wins}`;
+      $("playerSummaryFlawless").textContent = `★ Flawless ${stars}`;
+      $("playerSummaryTrophies").innerHTML = `${trophyIcon}<span>Trophy ${trophies}</span>`;
+    }
     $("ladderBotStrips").innerHTML = tierBots.map(bot => {
       const { unlocked } = bot;
       const label = `Level ${E.localLevel(bot.level)}${unlocked ? ` · ${bot.name}` : " · Locked"}`;
