@@ -321,7 +321,7 @@
   }
   const botName = level => allBots[level - 1].name;
   const avatarNames = { 1: "billy", 2: "croft", 3: "venton", 4: "istan", 5: "nick", 6: "ricky", 7: "aussie", 8: "andre", 9: "bailey", 10: "filip", 11: "george", 12: "paddy", 13: "phil", 14: "scottsman", 15: "bobby", 16: "russ", 17: "piesse", 18: "seb", 19: "gary", 20: "cod" };
-  const botAvatar = level => level===21 ? "graphics/bots/lloyd-bot.png" : avatarNames[level] ? `graphics/bots/${avatarNames[level]}-bot.png?v=20261027-russ-fixed` : "graphics/logoWoText.png";
+  const botAvatar = level => level===22 ? "graphics/bots/alex-bot.webp" : level===21 ? "graphics/bots/lloyd-bot.png" : avatarNames[level] ? `graphics/bots/${avatarNames[level]}-bot.png?v=20261027-russ-fixed` : "graphics/logoWoText.png";
   function requirements(level) {
     const rows = [];
     if(tierEntryLevels.includes(level)&&!E.isUnlocked(level,progress,bestScores,survivalBest())){
