@@ -865,7 +865,7 @@ test("Tier Three previews after two Tier Two trophies and opens with Lloyd", asy
   assert.match(unlocked.element("botLevels").innerHTML,/lloyd-bot-cartoon\.webp/);
   assert.match(unlocked.element("botLevels").innerHTML,/40–45 average/);
   assert.deepEqual([1,2,3].map(tier=>E.LADDER_LEVELS.filter(bot=>E.tierOf(bot.level)===tier).length),[8,8,8]);
-  assert.deepEqual(E.TIER3_LEVELS.map(bot => bot.name), ["Lloyd Bot", "Alex Bot", "Leo Bot", "Brad Bot", "Gary Bot", "Cod Bot", "Bailey Bot", "Tier 3 Bot 8"]);
+  assert.deepEqual(E.TIER3_LEVELS.map(bot => bot.name), ["Lloyd Bot", "Alex Bot", "Leo Bot", "Brad Bot", "Gary Bot", "Cod Bot", "Bailey Bot", "Filip Bot"]);
   assert.deepEqual(E.TIER3_LEVELS.map(bot=>bot.average),[40,45,50,55,60,65,70,75]);
   assert.deepEqual(E.TIER3_LEVELS.map(bot=>bot.targetAverage),[42.5,47.5,52.5,57.5,62.5,67.5,72.5,77.5]);
 });

@@ -35,7 +35,8 @@
     { name: "Brad Bot", avatar: "brad-bot.webp" },
     { name: "Gary Bot", avatar: "gary-bot.png" },
     { name: "Cod Bot", avatar: "cod-bot.png" },
-    { name: "Bailey Bot", avatar: "bailey-bot.png" }
+    { name: "Bailey Bot", avatar: "bailey-bot.png" },
+    { name: "Filip Bot", avatar: "filip-bot.png" }
   ];
   const TIER3_LEVELS = Array.from({length: BOTS_PER_TIER}, (_, i) => {
     const { name = `Tier 3 Bot ${i+1}`, avatar } = tier3Roster[i] || {};
