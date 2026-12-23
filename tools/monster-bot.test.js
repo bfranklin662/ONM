@@ -891,7 +891,7 @@ test("the personal leaderboard summary combines all tiers", async () => {
   g.click("leaderboardTab");
   assert.equal(g.element("ladderTierTabs").hidden, true);
   assert.equal(g.element("playerSummaryBots").hidden, false);
-  assert.match(g.element("playerSummaryBots").textContent, /^Unlocked \d+$/);
+  assert.match(g.element("playerSummaryBots").innerHTML, /summaryBotIcon.*<span>Unlocked \d+<\/span>/);
   assert.equal(g.element("ladderPlayerIdentity").hidden, true);
   assert.equal(g.element("playerSummaryBeaten").textContent, "✓ Wins 15");
   assert.equal(g.element("playerSummaryFlawless").textContent, "★ Flawless 15");
