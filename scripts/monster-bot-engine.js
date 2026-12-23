@@ -28,11 +28,22 @@
   Object.assign(TIER2_LEVELS[9],{average:82.5,targetAverage:85,firstNine:[87.5,92.5],paceCalibration:2});
   // Keep existing IDs stable. The two retired opponents per tier still appear in Survival.
   const BOTS_PER_TIER = 8;
-  const TIER3_LEVELS = Array.from({length: BOTS_PER_TIER}, (_, i) => ({
-    ...TIER2_LEVELS[i], level: 21+i, tier: 3, name: i === 0 ? "Lloyd Bot" : `Tier 3 Bot ${i+1}`,
-    average: 40+i*2.5, targetAverage: 42.5+i*2.5, firstNine: [45+i*2.5,50+i*2.5], paceCalibration: 0
-  }));
-  Object.assign(TIER3_LEVELS[1], { name: "Alex Bot", average: 45, targetAverage: 47.5, firstNine: [50, 55] });
+  const tier3Roster = [
+    { name: "Lloyd Bot", avatar: "lloyd-bot-cartoon.webp" },
+    { name: "Alex Bot", avatar: "alex-bot-cartoon.webp", average: 45 },
+    { name: "Leo Bot", avatar: "leo-bot.webp" },
+    { name: "Brad Bot", avatar: "brad-bot.webp" },
+    { name: "Gary Bot", avatar: "gary-bot.png" },
+    { name: "Cod Bot", avatar: "cod-bot.png" },
+    { name: "Bailey Bot", avatar: "bailey-bot.png" }
+  ];
+  const TIER3_LEVELS = Array.from({length: BOTS_PER_TIER}, (_, i) => {
+    const { name = `Tier 3 Bot ${i+1}`, avatar, average = 40+i*2.5 } = tier3Roster[i] || {};
+    return {
+      ...TIER2_LEVELS[i], level: 21+i, tier: 3, name, avatar, average,
+      targetAverage: average+2.5, firstNine: [average+5, average+10], paceCalibration: 0
+    };
+  });
   const ALL_LEVELS=[...LEVELS,...TIER2_LEVELS,...TIER3_LEVELS];
   const LADDER_LEVELS=[...LEVELS.slice(0,BOTS_PER_TIER),...TIER2_LEVELS.slice(0,BOTS_PER_TIER),...TIER3_LEVELS];
   const tierOf=level=>Math.ceil(level/10);

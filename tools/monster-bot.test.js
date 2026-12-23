@@ -862,10 +862,11 @@ test("Tier Three previews after two Tier Two trophies and opens with Lloyd", asy
   assert.doesNotMatch(preview.element("botLevels").innerHTML, /Lloyd Bot|bot-level-21|data-play-level/);
   const unlocked = await gameHarness(new Map(), { uid:"member", seedWins:wins, seedScores:scores, initialSearch:"?tier=3" });
   assert.equal(unlocked.element("ladderTierThree")["aria-selected"], "true");
-  assert.match(unlocked.element("botLevels").innerHTML,/lloyd-bot.png/);
+  assert.match(unlocked.element("botLevels").innerHTML,/lloyd-bot-cartoon\.webp/);
   assert.match(unlocked.element("botLevels").innerHTML,/40–45 average/);
   assert.deepEqual([1,2,3].map(tier=>E.LADDER_LEVELS.filter(bot=>E.tierOf(bot.level)===tier).length),[8,8,8]);
-  assert.deepEqual(E.TIER3_LEVELS.map(bot=>bot.average),[40,42.5,45,47.5,50,52.5,55,57.5]);
+  assert.deepEqual(E.TIER3_LEVELS.map(bot => bot.name), ["Lloyd Bot", "Alex Bot", "Leo Bot", "Brad Bot", "Gary Bot", "Cod Bot", "Bailey Bot", "Tier 3 Bot 8"]);
+  assert.deepEqual(E.TIER3_LEVELS.map(bot=>bot.average),[40,45,45,47.5,50,52.5,55,57.5]);
 });
 
 test("the tier summary shows eight strips with five individually coloured formats each", async () => {
