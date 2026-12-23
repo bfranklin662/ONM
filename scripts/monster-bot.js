@@ -171,11 +171,28 @@
     }
   }
   $("closeMonsterInfo").addEventListener("click", () => $("monsterInfoDialog").close());
-  let unlockNoticeLevel=null;
+  let unlockNoticeLevel=null, unlockNoticeTier=0;
   const earnedTrophy = level => E.isLadderLevel(level) && E.MODES.every(mode => isFlawless(level, mode));
   const unlockQueueKey=()=>storageKey+"-unlocks";
   const noticeStorage = () => user ? localStorage : sessionStorage;
   const tierAnnouncementKey=(tier=2)=>!user || testMode ? storageKey+`-tier${tier}-announced` : `onm-tier${tier}-announced-${user.uid}`;
+  function showChallengerUnlock(level) {
+    const bot = allBots[level - 1];
+    unlockNoticeLevel = level;
+    const dialog = $("ladderUnlockedDialog");
+    dialog.classList.toggle("ladderUnlockCelebration", true);
+    dialog.classList.toggle("ladderTierCelebration", false);
+    $("ladderUnlockedKicker").textContent = "NEW CHALLENGER UNLOCKED";
+    $("closeLadderUnlocked").textContent = "Back to the Ladder";
+    $("ladderTierUnlockBadge").hidden = true;
+    $("ladderUnlockedAvatar").hidden = false;
+    $("ladderUnlockedAvatar").src = botAvatar(level);
+    $("ladderUnlockedTitle").textContent = `You've unlocked ${bot.name}!`;
+    showMonsterBio(level, "unlockMonsterNickname", "unlockMonsterBio", () => unlockNoticeLevel === level && dialog.open);
+    $("ladderUnlockedDetail").textContent = `You can now challenge ${bot.name} in BO1. ${bot.average}–${bot.average+5} average.`;
+    dialog.showModal();
+    window.ONMBotLaunch?.celebrate?.(dialog);
+  }
   function showUnlockNotices(){
     if(!ready||$("ladderWelcomeDialog").open||$("ladderUnlockedDialog").open||$("billyTrialWalkthrough").open)return;
     $("ladderUnlockedDialog").classList.toggle("ladderTrophyCelebration", false);
@@ -197,7 +214,17 @@
         $("ladderUnlockedDialog").showModal();localStorage.setItem(`onm-intro-${intro}-v1-${user.uid}`,"1");return;
       }
     }catch{}
-    let queue=[];try{queue=JSON.parse(noticeStorage().getItem(unlockQueueKey())||"[]");for(const level of tierEntryLevels)if(E.isUnlocked(level,progress,bestScores)&&!noticeStorage().getItem(tierAnnouncementKey(E.tierOf(level)))&&!queue.includes(level))queue.push(level);}catch{}
+    let queue = [];
+    const unannouncedTierEntries = new Set();
+    try {
+      queue = JSON.parse(noticeStorage().getItem(unlockQueueKey()) || "[]");
+      if (!Array.isArray(queue)) queue = [];
+      for (const level of tierEntryLevels) {
+        if (!E.isUnlocked(level,progress,bestScores) || noticeStorage().getItem(tierAnnouncementKey(E.tierOf(level)))) continue;
+        unannouncedTierEntries.add(level);
+        if (!queue.includes(level)) queue.push(level);
+      }
+    } catch {}
     const mastery = Array.isArray(queue) && queue.find(item =>
       typeof item === "string" && item.startsWith("trophy:") && earnedTrophy(Number(item.slice(7))));
     if (mastery) {
@@ -214,25 +241,19 @@
     }
     const next=Array.isArray(queue)?queue.find(level=>Number.isInteger(level)&&level>1&&!requiresAccount(level)&&E.isLadderLevel(level)&&E.isUnlocked(level,progress,bestScores,survivalBest())):null;
     if(next){
-      unlockNoticeLevel=next;const bot=allBots[next-1];
-      const tierUnlocked = tierEntryLevels.includes(next);
+      if (!unannouncedTierEntries.has(next)) { showChallengerUnlock(next); return; }
+      unlockNoticeLevel = next;
       const tier = E.tierOf(next);
+      unlockNoticeTier = tier;
       $("ladderUnlockedDialog").classList.toggle("ladderUnlockCelebration", true);
-      $("ladderUnlockedDialog").classList.toggle("ladderTierCelebration", tierUnlocked);
-      $("ladderUnlockedKicker").textContent = tierUnlocked ? "NEW TIER UNLOCKED" : "NEW CHALLENGER UNLOCKED";
-      $("closeLadderUnlocked").textContent = tierUnlocked ? `Explore Tier ${tier}` : "Back to the Ladder";
-      if (tierUnlocked) {
-        $("ladderUnlockedAvatar").hidden = true;
-        $("ladderTierUnlockBadge").hidden = false;
-        $("ladderTierUnlockBadge").innerHTML = `${botIcon}<strong>${E.BOTS_PER_TIER} new Monsters</strong>`;
-        $("ladderUnlockedTitle").textContent = `You've unlocked Tier ${tier} Ladder!`;
-        $("ladderUnlockedDetail").textContent = `${E.BOTS_PER_TIER * E.MODES.length} formats to win · +${tierAverageStep} average vs Tier ${tier - 1}`;
-      } else {
-        $("ladderUnlockedAvatar").src = botAvatar(next);
-        $("ladderUnlockedTitle").textContent = `You've unlocked ${bot.name}!`;
-        showMonsterBio(next, "unlockMonsterNickname", "unlockMonsterBio", () => unlockNoticeLevel === next && $("ladderUnlockedDialog").open);
-        $("ladderUnlockedDetail").textContent = `You can now challenge ${bot.name} in BO1. ${bot.average}–${bot.average+5} average.`;
-      }
+      $("ladderUnlockedDialog").classList.toggle("ladderTierCelebration", true);
+      $("ladderUnlockedKicker").textContent = "NEW TIER UNLOCKED";
+      $("closeLadderUnlocked").textContent = `Explore Tier ${tier}`;
+      $("ladderUnlockedAvatar").hidden = true;
+      $("ladderTierUnlockBadge").hidden = false;
+      $("ladderTierUnlockBadge").innerHTML = `${botIcon}<strong>${E.BOTS_PER_TIER} new Monsters</strong>`;
+      $("ladderUnlockedTitle").textContent = `You've unlocked Tier ${tier} Ladder!`;
+      $("ladderUnlockedDetail").textContent = `${E.BOTS_PER_TIER * E.MODES.length} formats to win · +${tierAverageStep} average vs Tier ${tier - 1}`;
       $("ladderUnlockedDialog").showModal();window.ONMBotLaunch?.celebrate?.($("ladderUnlockedDialog"));return;
     }
   }
@@ -885,12 +906,24 @@
   $("bullStartDialog").addEventListener("cancel",()=>{pendingBullGame=null;});
   $("closeLadderUnlocked").addEventListener("click",()=>{
     if(["survival","tiers"].includes(unlockNoticeLevel))try{localStorage.setItem(`onm-intro-${unlockNoticeLevel}-v1-${user.uid}`,"1");}catch{}
-    const unlockedTier = tierEntryLevels.includes(unlockNoticeLevel) ? E.tierOf(unlockNoticeLevel) : 0;
-    if(unlockedTier)try{noticeStorage().setItem(tierAnnouncementKey(unlockedTier),"1");}catch{}
-    let queue=[];try{queue=JSON.parse(noticeStorage().getItem(unlockQueueKey())||"[]");}catch{}
-    try{noticeStorage().setItem(unlockQueueKey(),JSON.stringify(Array.isArray(queue)?queue.filter(level=>level!==unlockNoticeLevel):[]));}catch{}
-    $("ladderUnlockedDialog").close();unlockNoticeLevel=null;
-    if (unlockedTier && !$("ladderPanel").hidden) selectTier(unlockedTier);
+    const level = unlockNoticeLevel, tier = unlockNoticeTier;
+    if (tier && $("ladderPanel").hidden) showTab(false);
+    $("ladderUnlockedDialog").close();
+    unlockNoticeLevel = null;
+    unlockNoticeTier = 0;
+    try {
+      const storage = noticeStorage();
+      const savedQueue = JSON.parse(storage.getItem(unlockQueueKey()) || "[]");
+      const queue = Array.isArray(savedQueue) ? savedQueue.filter(item => item !== level) : [];
+      // Keep the entry bot queued until its own notice is acknowledged.
+      storage.setItem(unlockQueueKey(), JSON.stringify(tier ? [level, ...queue] : queue));
+      if (tier) storage.setItem(tierAnnouncementKey(tier), "1");
+    } catch {}
+    if (tier) {
+      selectTier(tier);
+      showChallengerUnlock(level);
+      return;
+    }
     showUnlockNotices();
   });
   $("ladderUnlockedDialog").addEventListener("cancel",event=>{event.preventDefault();$("closeLadderUnlocked").click();});

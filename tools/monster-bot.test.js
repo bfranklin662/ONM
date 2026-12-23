@@ -1029,4 +1029,13 @@ test("a new tier celebrates the whole tier without an individual bot bio", async
   assert.equal(g.element("unlockMonsterBio").hidden, true);
   g.click("closeLadderUnlocked");
   assert.equal(g.element("ladderTierTwo")["aria-selected"], "true");
+  assert.equal(g.element("ladderUnlockedDialog").open, true);
+  assert.equal(g.element("ladderUnlockedTitle").textContent, "You've unlocked George Bot!");
+  assert.equal(g.element("ladderUnlockedAvatar").hidden, false);
+  assert.match(g.element("ladderUnlockedAvatar").src, /george-bot/);
+  assert.match(g.element("unlockMonsterNickname").textContent, /^Nickname:/);
+  assert.match(g.element("unlockMonsterBio").textContent, /^Bio:/);
+  assert.equal(storage.get("onm-tier2-announced-member"), "1");
+  g.click("closeLadderUnlocked");
+  assert.equal(g.element("ladderUnlockedDialog").open, false);
 });
