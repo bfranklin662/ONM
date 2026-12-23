@@ -254,12 +254,12 @@
     const onLadder = !onLeaderboard && mode !== "#casual";
     $("botPageTitle").textContent = mode === "#casual" ? "Casual Bot Game"
       : onLeaderboard ? "Leaderboard · Ladder" : "Monster Bot Ladder";
-    $("botPageTitle").classList.toggle("srOnly", onLadder);
-    $("ladderPlayerIdentity").hidden = !ready || !user || !onLadder;
+    $("botPageTitle").classList.toggle("srOnly", onLadder || onLeaderboard);
+    $("ladderPlayerIdentity").hidden = !ready || !user || (!onLadder && !onLeaderboard);
     $("guestPlayerIdentity").hidden = !ready || Boolean(user) || !onLadder;
     $("playerSummaryProgress").hidden = !ready || mode === "#casual" || (onLeaderboard && !user);
     $("ladderTierTabs").hidden = !ready || !onLadder;
-    $("playerSummaryCompletion").hidden = !onLadder;
+    $("playerSummaryCompletion").hidden = !onLadder && !onLeaderboard;
     $("ladderTierProgress").hidden = !ready || !onLadder;
     if (!ready) return;
     const firstName = playerProfile.firstName || user?.displayName?.split(" ")[0] || "Player";
@@ -273,7 +273,9 @@
     const tierBots = ladderBots.filter(bot => E.tierOf(bot.level) === selectedTier).map(bot => ({
       ...bot, unlocked: !requiresAccount(bot.level) && E.isUnlocked(bot.level, progress, bestScores, survivalBest())
     }));
-    const summaryProgress = onLeaderboard ? progress : tierProgress;
+    const summaryProgress = onLeaderboard
+      ? new Set([...progress].filter(key => E.isLadderLevel(Number(key.split("-")[0]))))
+      : tierProgress;
     const bots = tierBots.filter(bot => bot.unlocked).length;
     const wins = summaryProgress.size;
     const stars = E.goldStars(summaryProgress,bestScores);
@@ -296,12 +298,20 @@
       $("playerSummaryPercent").textContent = `${Math.round(completion / capacity * 100)}% complete`;
       $("playerSummaryBar").max = capacity;
       $("playerSummaryBar").value = completion;
+      $("playerSummaryBar").setAttribute("aria-label", "Tier completion");
       $("playerSummaryBar").setAttribute("aria-valuetext", `${completion} of ${capacity}`);
     } else {
       for (const id of ["playerSummaryBots", "playerSummaryBeaten", "playerSummaryFlawless", "playerSummaryTrophies"]) $(id).title = "";
       const unlocked = ladderBots.filter(bot => E.isUnlocked(bot.level, progress, bestScores, survivalBest())).length;
-      $("playerSummaryBots").innerHTML = `${botIcon}<span>Unlocked ${unlocked}</span>`;
-      $("playerSummaryBeaten").textContent = `✓ Wins ${wins}`;
+      const totalBots = ladderBots.length;
+      const totalFormats = totalBots * E.MODES.length;
+      $("playerSummaryBots").innerHTML = `${botIcon}<span>Unlocked ${unlocked}/${totalBots}</span>`;
+      $("playerSummaryBeaten").textContent = `✓ Wins ${wins}/${totalFormats}`;
+      $("playerSummaryBar").max = totalFormats;
+      $("playerSummaryBar").value = wins;
+      $("playerSummaryBar").setAttribute("aria-label", "All-time formats won");
+      $("playerSummaryBar").setAttribute("aria-valuetext", `${wins} of ${totalFormats}`);
+      $("playerSummaryPercent").textContent = `${Math.round(wins / totalFormats * 100)}% all time`;
       $("playerSummaryFlawless").textContent = `★ Flawless ${stars}`;
       $("playerSummaryTrophies").innerHTML = `${trophyIcon}<span>Trophy ${trophies}</span>`;
     }

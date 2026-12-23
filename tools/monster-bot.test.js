@@ -891,9 +891,13 @@ test("the personal leaderboard summary combines all tiers", async () => {
   g.click("leaderboardTab");
   assert.equal(g.element("ladderTierTabs").hidden, true);
   assert.equal(g.element("playerSummaryBots").hidden, false);
-  assert.match(g.element("playerSummaryBots").innerHTML, /summaryBotIcon.*<span>Unlocked \d+<\/span>/);
-  assert.equal(g.element("ladderPlayerIdentity").hidden, true);
-  assert.equal(g.element("playerSummaryBeaten").textContent, "✓ Wins 15");
+  assert.match(g.element("playerSummaryBots").innerHTML, /summaryBotIcon.*<span>Unlocked \d+\/24<\/span>/);
+  assert.equal(g.element("ladderPlayerIdentity").hidden, false);
+  assert.equal(g.element("playerSummaryCompletion").hidden, false);
+  assert.equal(g.element("playerSummaryBar").max, 120);
+  assert.equal(g.element("playerSummaryBar").value, 15);
+  assert.equal(g.element("playerSummaryPercent").textContent, "13% all time");
+  assert.equal(g.element("playerSummaryBeaten").textContent, "✓ Wins 15/120");
   assert.equal(g.element("playerSummaryFlawless").textContent, "★ Flawless 15");
   assert.match(g.element("playerSummaryTrophies").innerHTML, /Trophy 3</);
   g.click("ladderTab");
@@ -924,7 +928,7 @@ test("a guest winner can claim the Billy trial once on the account return", asyn
   g.element("billyTrialLeaderboard").listeners.click({preventDefault(){}});
   assert.equal(g.element("billyTrialWalkthrough").open, false);
   assert.equal(g.location.hash, "#leaderboard");
-  assert.equal(g.element("playerSummaryBeaten").textContent, "✓ Wins 2");
+  assert.equal(g.element("playerSummaryBeaten").textContent, "✓ Wins 2/120");
   assert.equal(g.writes.length, 1);
   assert.equal(g.writes[0].path, "users/member");
   assert.equal(g.writes[0].data.monsterBotBestScores["1-1"].lost, 0);
