@@ -394,7 +394,7 @@
     }
     $("leaderboardStatus").setAttribute("aria-busy",String(Boolean(communityLoading)));
     $("leaderboardStatus").textContent = leaderboard ? (leaderboard.length ? `${leaderboard.length} players · Ranked by modes won, then Monsters unlocked.` : "No players yet. Start your first match to join the leaderboard.") : communityError ? "Leaderboard could not be loaded. Please retry." : "Loading leaderboard…";
-    $("leaderboardRows").innerHTML = (leaderboard || []).map((row,i) => `<tr><td>${i+1}</td><th scope="row"><span class="botLeaderboardIdentity"><img class="botLeaderboardPhoto" src="${escape(leaderboardPhoto(row))}" alt="" loading="lazy" referrerpolicy="no-referrer"><span>${escape(row.name)}</span>${row.flag ? `<span class="botLeaderboardFlag" role="img" aria-label="${escape(row.nationality || "Nationality")}" title="${escape(row.nationality || "Nationality")}">${escape(row.flag)}</span>` : ""}</span></th><td>${row.unlocked??row.level}</td><td class="challengesTotal">${row.completed}</td><td class="flawlessTotal">★ ${row.flawless ?? 0}</td><td class="trophiesTotal">${trophyIcon}<span>${row.trophies??0}</span></td></tr>`).join("");
+    $("leaderboardRows").innerHTML = (leaderboard || []).map((row,i) => `<tr><td>${i+1}</td><th scope="row"><span class="botLeaderboardIdentity"><img class="botLeaderboardPhoto" src="${escape(leaderboardPhoto(row))}" alt="" loading="lazy" referrerpolicy="no-referrer"><span>${escape(row.name)}</span>${row.flag ? `<span class="botLeaderboardFlag" role="img" aria-label="${escape(row.nationality || "Nationality")}" title="${escape(row.nationality || "Nationality")}">${escape(row.flag)}</span>` : ""}</span></th><td class="leaderboardUnlocked">${botIcon}<span>${row.unlocked??row.level}</span></td><td class="challengesTotal"><span class="leaderboardWinTick" aria-hidden="true">✓</span> ${row.completed}</td><td class="flawlessTotal">★ ${row.flawless ?? 0}</td><td class="trophiesTotal">${trophyIcon}<span>${row.trophies??0}</span></td></tr>`).join("");
     $("retryLeaderboard").hidden = !communityError;
     $("refreshLeaderboard").disabled = Boolean(communityLoading);
     $("refreshLeaderboard").setAttribute("aria-busy",String(Boolean(communityLoading)));
@@ -914,6 +914,7 @@
     if (testMode && !casual) { renderLevels(); return; }
     await loadProgress();
   }};
+  $("leaderboardUnlockedHeading").innerHTML = `${botIcon}<span>Unlocked</span>`;
   $("retryLeaderboard").addEventListener("click", () => loadCommunity(Boolean(user)));
   $("refreshLeaderboard").addEventListener("click", () => loadCommunity(true));
   $("playerSummaryPhoto").addEventListener("error",()=>{
