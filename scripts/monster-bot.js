@@ -300,7 +300,7 @@
     } else {
       for (const id of ["playerSummaryBots", "playerSummaryBeaten", "playerSummaryFlawless", "playerSummaryTrophies"]) $(id).title = "";
       const unlocked = ladderBots.filter(bot => E.isUnlocked(bot.level, progress, bestScores, survivalBest())).length;
-      $("playerSummaryBots").textContent = `Unlocked ${unlocked}`;
+      $("playerSummaryBots").innerHTML = `${botIcon}<span>Unlocked ${unlocked}</span>`;
       $("playerSummaryBeaten").textContent = `✓ Wins ${wins}`;
       $("playerSummaryFlawless").textContent = `★ Flawless ${stars}`;
       $("playerSummaryTrophies").innerHTML = `${trophyIcon}<span>Trophy ${trophies}</span>`;
