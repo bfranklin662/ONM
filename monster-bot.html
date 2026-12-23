@@ -60,7 +60,7 @@
 
     <a href="/match">Match</a>
   </div>
-<link rel="stylesheet" href="styles/monster-game-layout.css?v=20261223-tier-averages">
+<link rel="stylesheet" href="styles/monster-game-layout.css?v=20261223-mastery-leaderboard">
 <main>
   <nav id="modeNavigation" class="modeNavigation" aria-label="Game modes"></nav>
   <div class="ladderSurface">
@@ -169,7 +169,7 @@
     <tbody>
       <tr><th scope="row"><span class="ladderWelcomeTick" aria-hidden="true">✓</span> Tick</th><td>Win a format.</td></tr>
       <tr><th scope="row"><span class="gold" aria-hidden="true">★</span> Gold star</th><td>Win without dropping a leg.</td></tr>
-      <tr><th scope="row"><span aria-hidden="true">🏆</span> Trophy</th><td>Win all five formats flawlessly against one bot.</td></tr>
+      <tr><th scope="row"><svg class="platinumTrophy" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M8 3h8v5a4 4 0 0 1-8 0V3Zm0 2H4v2a4 4 0 0 0 4 4m8-6h4v2a4 4 0 0 1-4 4m-4 1v5m-4 4h8m-7 0v-4h6v4"/></svg> Trophy</th><td>Win all five formats flawlessly against one bot.</td></tr>
     </tbody>
   </table>
   <h3>Five formats</h3>
@@ -194,6 +194,6 @@
   <div class="matchActions"><button id="confirmBullStart" type="button" class="primary">Confirm and play <span aria-hidden="true">→</span></button><button id="cancelBullStart" type="button" class="secondary">Back to ladder</button></div>
 </dialog>
 <dialog id="bullCheckoutDialog" class="completionDialog" aria-labelledby="bullCheckoutTitle"><h2 id="bullCheckoutTitle">How did you check out?</h2><p>Only a Bullseye (50) finish wins Bull or Bust. Any other finish loses the challenge.</p><div class="matchActions"><button id="confirmBullCheckout" type="button" class="primary">Bullseye 🎯</button><button id="otherCheckout" type="button" class="secondary">Other finish — I lose</button></div></dialog>
-<script src="scripts/firebase-client.js?v=20261104-player-identity"></script><script src="scripts/monster-bot-data.js?v=20261219-three-tiers"></script><script src="scripts/monster-bot-attempts.js?v=20261219-three-tiers"></script><script src="scripts/monster-bot-engine.js?v=20261223-tier-three-filip"></script><script src="scripts/dart-nick-clips.js?v=20261025-flow"></script><script src="scripts/monster-bot-launch.js?v=20261222-level-game-on"></script><script src="scripts/season-data.js?v=20261014-admin"></script><script src="scripts/player-data.js?v=20261016-registration"></script><script src="scripts/monster-bot.js?v=20261223-tier-three-portraits"></script>
-<script src="scripts/monster-game-navigation.js?v=20261223-bot-ladder"></script>
+<script src="scripts/firebase-client.js?v=20261104-player-identity"></script><script src="scripts/monster-bot-data.js?v=20261219-three-tiers"></script><script src="scripts/monster-bot-attempts.js?v=20261219-three-tiers"></script><script src="scripts/monster-bot-engine.js?v=20261223-mastery-leaderboard"></script><script src="scripts/dart-nick-clips.js?v=20261025-flow"></script><script src="scripts/monster-bot-launch.js?v=20261222-level-game-on"></script><script src="scripts/season-data.js?v=20261014-admin"></script><script src="scripts/player-data.js?v=20261016-registration"></script><script src="scripts/monster-bot.js?v=20261223-mastery-leaderboard"></script>
+<script src="scripts/monster-game-navigation.js?v=20261223-mastery-leaderboard"></script>
 <script src="/scripts/site-ui.js?v=20261125-header-nav"></script></body></html>

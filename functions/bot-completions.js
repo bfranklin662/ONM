@@ -79,8 +79,7 @@ function buildLeaderboard(users, profiles) {
       }
       return offset+level;
     }
-    const qualifies=tier=>tierStars(tier)>=20&&Array.from({length:10},(_,i)=>(tier-1)*10+i+1).filter(mastered).length>=3;
-    const tier=qualifies(1)?(qualifies(2)?3:2):1;
+    const tier = trophies >= 7 ? 3 : trophies >= 3 ? 2 : 1;
     const level=highest(tier);
     const unlocked=highest(1)+(tier>=2?highest(2)-10:0)+(tier>=3?highest(3)-20:0);
     return {name:row.name,level,unlocked,completed:row.wins.size,flawless,trophies,...(row.photoUrl?{photoUrl:row.photoUrl}:{}),...(row.nationality?{nationality:row.nationality,flag:row.flag}:{})};
