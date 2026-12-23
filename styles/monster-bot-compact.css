@@ -71,18 +71,18 @@ main{flex:1;min-height:0;width:100%;padding:14px 18px;display:flex;flex-directio
 .modeMarks .modePill[aria-pressed="true"]::before {
   content: "";
   position: absolute;
-  inset-inline: 25%;
-  inset-block-end: 2px;
-  height: 2px;
-  border-radius: 2px;
+  inset-inline: 30%;
+  inset-block-end: 1px;
+  height: 7px;
   background: var(--format-selection);
-  box-shadow: 0 0 6px var(--format-selection);
+  clip-path: polygon(0 0, 17% 14%, 29% 40%, 73% 40%, 73% 29%, 100% 50%,
+    73% 71%, 73% 60%, 29% 60%, 17% 86%, 0 100%, 9% 50%);
   pointer-events: none;
   animation: selectedFormatReveal .23s ease-out both;
 }
 @keyframes selectedFormatReveal {
-  from { opacity: 0; transform: scaleX(.4); }
-  to { opacity: 1; transform: scaleX(1); }
+  from { opacity: 0; transform: translateX(-5px) scaleX(.7); }
+  to { opacity: 1; transform: translateX(0) scaleX(1); }
 }
 @media (prefers-reduced-motion: reduce) {
   .modeMarks .modePill[aria-pressed="true"]::before { animation: none; }
