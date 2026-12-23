@@ -35,7 +35,7 @@ async function gameHarness(stored = new Map(), account = { uid: "test-member" },
     window: { PlayerData: account?.playerData, ONMBotData:{withTimeout:(promise,ms)=>require("../scripts/monster-bot-data").withTimeout(promise,account?.authPending?5:ms),fetchCommunity:communityFetch},MonsterBotEngine: { ...E, botVisit: (remaining) => ({ remaining, score: 0, darts: 3, attempts: 0, hits: [0, 0, 0] }) }, ONMFirebase: {
       getPublicPlayerProfiles: async () => ({profiles:account?.profiles||[]}),
       config:{projectId:"oche-ness-monsters"},
-      currentFirebaseUser: async () => { if (account?.authError) throw new Error("Auth unavailable"); if(account?.authPending)return new Promise(()=>{});return account; },
+      currentFirebaseUser: async () => { if (account?.authError) throw new Error("Auth unavailable"); if(account?.authPending)return new Promise(()=>{});return account?.authPromise || account; },
       loadOwnUser: async () => { throw new Error("Profile could not be loaded"); },
       ready: Promise.resolve({ auth: {}, authSdk: { onAuthStateChanged: (_auth, fn) => { authCallback = fn; } }, db: {}, firestoreSdk: {
         doc: (_db, collection, uid) => `${collection}/${uid}`,
@@ -991,4 +991,19 @@ test("guest ladder shows the Venton sign-in gate but counts only Billy and Croft
   assert.match(guest.element("botLevels").innerHTML, /Venton Bot[\s\S]*Sign in to continue/);
   assert.doesNotMatch(guest.element("botLevels").innerHTML, /id="play-bot-3"/);
   assert.ok(guest.element("playerSummaryBots").innerHTML.includes(">2/8<"));
+});
+
+test("opening the leaderboard while sign-in restores never shows the guest prompt", async () => {
+  let restore;
+  const authPromise = new Promise(resolve => { restore = resolve; });
+  const g = await gameHarness(new Map(), { initialHash: "#leaderboard", authPromise });
+  assert.equal(g.element("lockedBotLeaderboard").hidden, true);
+  assert.equal(g.element("leaderboardAccountCheck").hidden, false);
+  assert.equal(g.element("botLeaderboardContent").hidden, true);
+  restore({ uid: "member" });
+  await new Promise(resolve => setImmediate(resolve));
+  assert.equal(g.element("lockedBotLeaderboard").hidden, true);
+  assert.equal(g.element("leaderboardAccountCheck").hidden, true);
+  assert.equal(g.element("botLeaderboardContent").hidden, false);
+  assert.equal(g.location.href, "");
 });

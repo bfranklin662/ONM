@@ -368,7 +368,7 @@
     bestScores = Object.fromEntries(Object.entries(syncedScores).filter(([key,score]) => E.validWinningScore(key,score)));
   }
   let community = null, leaderboard = null, communityError = false, completionKey = null, communityLoading = null;
-  let leaderboardPhotos = {};
+  let leaderboardPhotos = {}, leaderboardAuth = "pending";
   const photoKey = value => String(value||"").toLowerCase().replace(/\.[^/.]+$/,"").replace(/[^a-z0-9]/g,"");
   function leaderboardPhoto(row) {
     const stored = row.photoUrl || "";
@@ -376,7 +376,11 @@
     return leaderboardPhotos[photoKey(stored.split("/").pop())] || leaderboardPhotos[photoKey(row.name)] || "graphics/logoWoText.png";
   }
   function renderLeaderboard() {
-    $("lockedBotLeaderboard").hidden = Boolean(user);
+    $("lockedBotLeaderboard").hidden = leaderboardAuth !== "signed-out";
+    $("leaderboardAccountCheck").hidden = leaderboardAuth !== "pending" && leaderboardAuth !== "error";
+    $("leaderboardAccountStatus").textContent = leaderboardAuth === "error"
+      ? "Couldn’t check your sign-in. Please retry." : "Checking your sign-in…";
+    $("retryLeaderboardAccount").hidden = leaderboardAuth !== "error";
     $("botLeaderboardContent").hidden = !user;
     $("boardNavigation").hidden = !user;
     if (!user) {
@@ -545,6 +549,8 @@
   }
   async function loadProgress() {
     ready = false;
+    leaderboardAuth = "pending";
+    renderLeaderboard();
     $("botLaunchText").textContent="Loading your Monster Bot ladder…";
     $("botLaunchSplash").hidden=true;
     $("accountLoadingText").textContent = "Loading your Monster Bot progress…";
@@ -555,6 +561,7 @@
     try { user = await window.ONMBotData.withTimeout(window.ONMFirebase.currentFirebaseUser()); }
     catch {
       user = null;
+      leaderboardAuth = "error";
       $("saveStatus").textContent = "Your sign-in could not be checked. Please retry; you do not need to create another account.";
       $("saveStatus").hidden = false;
       $("retryAccount").hidden = false;
@@ -562,6 +569,8 @@
       $("accountSpinner").hidden = true;
       renderLevels(); $("botLaunchSplash").hidden=true; loadCommunity(); return;
     }
+    leaderboardAuth = user ? "signed-in" : "signed-out";
+    renderLeaderboard();
     testMode = E.isLadderTestAccount(user);
     storageKey = user ? `onm-monster-bot-${user.uid}${testMode ? "-test" : ""}` : "onm-monster-bot-guest";
     playerProfile={};try{const cached=JSON.parse(localStorage.getItem("onmUser")||"null");if(user&&cached?.uid===user.uid)playerProfile=cached;}catch{}
@@ -909,6 +918,7 @@
     if(event.target.classList?.contains("botLeaderboardPhoto") && event.target.getAttribute("src")!=="graphics/logoWoText.png") event.target.src="graphics/logoWoText.png";
   },true));
   $("retryAccount").addEventListener("click", () => loadProgress());
+  $("retryLeaderboardAccount").addEventListener("click", () => loadProgress());
   window.addEventListener("beforeunload", event => { if (match && !match.ended) { event.preventDefault(); event.returnValue = ""; } });
   loadCommunity();
   if(typeof fetch==="function") fetch("data/player-photo-map.json").then(response=>response.ok?response.json():{}).then(photos=>{leaderboardPhotos=photos||{};renderLeaderboard();renderPlayerSummary();showCompletionList();}).catch(()=>{});
