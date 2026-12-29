@@ -9,7 +9,7 @@
   <link rel="stylesheet" href="styles/buttons.css">
   <link rel="stylesheet" href="styles/dart-scorer.css?v=20261204-tournament-match-controls" />
   <link rel="stylesheet" href="styles/versus.css?v=20261202-versus-history" />
-  <link rel="stylesheet" href="styles/monster-bot-camera.css?v=20261229-camera-edit" />
+  <link rel="stylesheet" href="styles/monster-bot-camera.css?v=20261229-board-preview" />
   <link rel="stylesheet" href="styles/monster-bot-scorer.css?v=20261222-voice-and-restart" />
   <link rel="stylesheet" href="styles/monster-bot-splash.css?v=20261023-branded-splash" />
   <link rel="stylesheet" href="styles/profile.css?v=20261127-auth-spinner" />
@@ -433,6 +433,17 @@
             <div id="botCameraPreview" class="botCameraPreview">
               <video id="botCameraVideo" muted playsinline aria-hidden="true"></video>
               <canvas id="botCameraCanvas" aria-label="Dartboard preview. Tap a dart tip to score it manually."></canvas>
+              <div id="botCameraCalibration" class="botCameraCalibration" hidden>
+                <button id="botCameraCalibrationCancel" class="btn btnGhost" type="button">Back to keypad</button>
+                <div class="botCameraAim" aria-hidden="true">
+                  <span class="botCameraSweep"></span>
+                  <span class="botCameraCalibratedMark">✓</span>
+                </div>
+                <div class="botCameraCalibrationCopy">
+                  <strong id="botCameraCalibrationMessage" role="status">Calibrating your camera and board</strong>
+                  <span>Keep the phone still and the entire empty board in view.</span>
+                </div>
+              </div>
             </div>
             <div id="botCameraReadout" class="botCameraReadout">
               <div id="botCameraHits" class="botCameraHits" aria-label="Darts detected" aria-live="polite"></div>
@@ -913,9 +924,9 @@
 <script defer src="scripts/tournament-scorer-layout.js?v=20261204"></script>
 <script defer src="scripts/dart-scorer.js?v=20261222-mic-audio-handoff"></script>
   <script defer src="scripts/monster-bot-launch.js?v=20261229-casual-camera"></script>
-  <script defer src="scripts/monster-bot-scorer.js?v=20261229-camera-edit"></script>
-  <script defer src="scripts/monster-bot-voice.js?v=20261229-camera-edit"></script>
-  <script defer src="scripts/monster-bot-camera.js?v=20261229-camera-edit"></script>
+  <script defer src="scripts/monster-bot-scorer.js?v=20261229-board-preview"></script>
+  <script defer src="scripts/monster-bot-voice.js?v=20261229-board-preview"></script>
+  <script defer src="scripts/monster-bot-camera.js?v=20261229-board-preview"></script>
   <script>
     function toggleSidebar() {
       const sidebar = document.getElementById("sidebar");

@@ -13,9 +13,12 @@
     });
     if (winding.some(area => area < 100)) return null;
 
-    // Solve the image-to-board perspective transform from the four outer doubles.
-    const matrix = points.flatMap(([x, y], i) => {
-      const [u, v] = boardAnchors[i];
+    return fitPerspective(points, boardAnchors);
+  }
+
+  function fitPerspective(from, to) {
+    const matrix = from.flatMap(([x, y], i) => {
+      const [u, v] = to[i];
       return [[x, y, 1, 0, 0, 0, -u * x, -u * y, u], [0, 0, 0, x, y, 1, -v * x, -v * y, v]];
     });
     for (let column = 0; column < 8; column++) {
@@ -38,6 +41,23 @@
       const denominator = g * x + h * y + 1;
       return [(a * x + b * y + c) / denominator, (d * x + e * y + f) / denominator];
     };
+  }
+
+  function boardCrop(anchors, width, height) {
+    const project = fitPerspective(boardAnchors, anchors);
+    if (!project) return null;
+    // Include the number ring outside the scoring doubles.
+    const outline = Array.from({ length: 64 }, (_, i) => {
+      const angle = i * Math.PI / 32;
+      return project(1.31 * Math.cos(angle), 1.31 * Math.sin(angle));
+    });
+    if (outline.some(point => !point.every(Number.isFinite))) return null;
+    const left = Math.max(0, Math.floor(Math.min(...outline.map(([x]) => x))));
+    const top = Math.max(0, Math.floor(Math.min(...outline.map(([, y]) => y))));
+    const right = Math.min(width, Math.ceil(Math.max(...outline.map(([x]) => x))));
+    const bottom = Math.min(height, Math.ceil(Math.max(...outline.map(([, y]) => y))));
+    if (right <= left || bottom <= top) return null;
+    return { left, top, width: right - left, height: bottom - top, outline };
   }
 
   function scorePoint(x, y) {
@@ -304,14 +324,16 @@
     return { centre: [x, y], size: points.length, flightPoints: points, tip: traceFlightTip(points, before, after, width, previous, mask) };
   }
 
-  function flightRemoved(reference, current, width) {
+  function flightRemoved(reference, current, width, empty) {
     let visible = 0;
     for (const [x, y] of reference) {
       let found = false;
       for (let dy = -4; dy <= 4 && !found; dy += 2) {
         for (let dx = -4; dx <= 4; dx += 2) {
           const px = x + dx, py = y + dy;
-          if (px >= 0 && px < width && py >= 0 && current.flight[py * width + px] > 48) {
+          const pixel = py * width + px;
+          if (px >= 0 && px < width && py >= 0 && current.flight[pixel] > 48 &&
+              current.flight[pixel] - (empty?.flight[pixel] || 0) > 26) {
             found = true;
             break;
           }
@@ -432,7 +454,7 @@
   }
 
   if (typeof module === "object" && module.exports) {
-    module.exports = { analyseBoard, calibrate, scorePoint, findDart, isImpact, cameraFrame, findFlightDart, inspectImpact, flightRemoved, scoreCameraTip };
+    module.exports = { analyseBoard, calibrate, scorePoint, findDart, isImpact, cameraFrame, findFlightDart, inspectImpact, flightRemoved, scoreCameraTip, boardCrop };
     return;
   }
 
@@ -447,11 +469,13 @@
   const cameraToggle = $("botCameraToggle");
   const impactButton = $("botCameraImpact");
   const settings = $("botCameraSettings"), settingsToggle = $("botCameraSettingsToggle");
+  const calibration = $("botCameraCalibration"), calibrationMessage = $("botCameraCalibrationMessage");
   const preview = $("botCameraPreview"), readout = $("botCameraReadout");
   let active = false, stream, timer, request = 0, transform, mask, dartMask, emptyBoard, baseline, candidate, previousFrame;
   let points = [], hits = [], stableFrames = 0, awaitingClear = false, submissionFailed = false;
   let unclearDart = null, waitingForTurn = false, lastVideoTime, clearFrames = 0;
   let editIndex = -1, suggestedHit, pendingCorrection = null, submitAt = Infinity, lastAnalysis = -Infinity, moved = false, movementSuspected = false, alignmentFailures = 0, nextAlignmentCheck = 0;
+  let calibrationOpen = false, calibrationEnds = Infinity, nextEmptyRefresh = 0;
 
   const Audio = window.AudioContext || window.webkitAudioContext;
   const detection = $("botCameraDetection");
@@ -509,7 +533,7 @@
         const rms = Math.sqrt(energy / samples.length);
         const impact = now >= warmup && isImpact(peak, rms, background);
         if (!impact) background += .04 * (rms - background);
-        if (impact && now >= impactReadyAt && baseline && !awaitingClear && !submissionFailed && pendingCorrection === null &&
+        if (impact && !calibrationOpen && now >= impactReadyAt && baseline && !awaitingClear && !submissionFailed && pendingCorrection === null &&
             hits.length < 3 && scorer.voiceReady() && !impactScan && !moved && editIndex < 0) {
           impactScan = { started: now, clearFrames: 0 };
           impactHeard = true;
@@ -587,6 +611,28 @@
     miss.disabled = !baseline || awaitingClear || submissionFailed || hits.length >= 3 || waitingForTurn || moved;
   }
 
+  function showCalibration(open) {
+    calibrationOpen = open;
+    calibrationEnds = Infinity;
+    calibration.hidden = !open;
+    preview.setAttribute("data-calibrating", String(open));
+    calibration.setAttribute("data-success", "false");
+    calibrationMessage.textContent = "Calibrating your camera and board";
+  }
+
+  function cropPreview() {
+    const crop = boardCrop(points, canvas.width, canvas.height);
+    if (!crop) return;
+    const polygon = crop.outline.map(([x, y]) => `${100 * (x - crop.left) / crop.width}% ${100 * (y - crop.top) / crop.height}%`).join(",");
+    preview.style.setProperty("--camera-board-clip", `polygon(${polygon})`);
+    preview.style.setProperty("--camera-board-ratio", String(crop.width / crop.height));
+    preview.style.setProperty("--camera-source-width", `${100 * canvas.width / crop.width}%`);
+    preview.style.setProperty("--camera-source-height", `${100 * canvas.height / crop.height}%`);
+    preview.style.setProperty("--camera-source-left", `${-100 * crop.left / crop.width}%`);
+    preview.style.setProperty("--camera-source-top", `${-100 * crop.top / crop.height}%`);
+    preview.setAttribute("data-board-crop", "true");
+  }
+
   function calibrateBoard() {
     transform = calibrate(points);
     if (!transform) {
@@ -604,6 +650,7 @@
       }
     }
     stableFrames = 0;
+    cropPreview();
     setStatus("Reading the empty board…");
   }
 
@@ -664,10 +711,19 @@
     if (!tracked.length) {
       return change < Math.max(14, mask.length * .0015);
     }
-    // Compare the flights we actually scored. Shadows and exposure can alter
-    // the rest of the image after retrieval without leaving a dart behind.
-    return change < mask.length * .13 &&
-      tracked.every(hit => flightRemoved(hit.flightPoints, current, canvas.width)) &&
+    // Require the original board colours to still be visible, but ignore
+    // exposure changes and colours already present in the empty image.
+    let matched = 0, samples = 0;
+    for (let i = 0; i < mask.length; i += 37) {
+      const pixel = mask[i], ring = emptyBoard.ringColour[pixel];
+      if (ring) {
+        samples++;
+        if (current.ringColour[pixel] === ring) matched++;
+      }
+    }
+    const boardVisible = samples >= 20 && matched >= samples * .55;
+    return (change < mask.length * .13 || boardVisible && change < mask.length * .24) &&
+      tracked.every(hit => flightRemoved(hit.flightPoints, current, canvas.width, emptyBoard)) &&
       (tracked.length === scored.length || !newFlight(emptyBoard, current, canvas.width));
   }
 
@@ -804,6 +860,7 @@
     const now = performance.now();
     lastCameraFrame = now;
     const current = readFrame();
+    if (calibrationOpen && now >= calibrationEnds) showCalibration(false);
     checkAlignment(current, now);
     if (editIndex < 0 && pendingCorrection !== null && scorer.voiceReady()) {
       const error = scorer.voiceVisit?.().editable ? scorer.voiceScore(pendingCorrection, true) :
@@ -818,21 +875,28 @@
     if (transform && !submissionFailed && !moved && editIndex < 0) {
       const visibleChange = previousFrame ? changedPixels(previousFrame, current) : mask.length;
       stableFrames = visibleChange <= Math.max(8, mask.length * .002) ? stableFrames + 1 : 0;
-      if (!emptyBoard && stableFrames >= 3) emptyBoard = current;
+      if (!emptyBoard && stableFrames >= 3) {
+        emptyBoard = current;
+        if (calibrationOpen) {
+          calibration.setAttribute("data-success", "true");
+          calibrationMessage.textContent = "Board calibrated";
+          calibrationEnds = now + 650;
+        }
+      }
       if (emptyBoard && visibleChange > mask.length * .14) movementSuspected = true;
       if (awaitingClear && emptyBoard) {
         // Live video varies more between frames than a recording. Require
         // repeated evidence of removal and tolerate low-level camera noise.
-        const quiet = visibleChange <= Math.max(12, mask.length * .015);
+        const quiet = visibleChange <= Math.max(12, mask.length * .025);
         clearFrames = quiet && boardCleared(current) ? clearFrames + 1 : 0;
-        if (clearFrames >= 4) armClearedBoard(current);
+        if (clearFrames >= 3) armClearedBoard(current);
       } else if (hits.length === 3) {
         if (now >= submitAt && scorer.voiceReady()) submitVisit();
       } else if (!awaitingClear && emptyBoard && pendingCorrection === null && scorer.voiceReady()) {
         const partialClear = hits.length > 0 && hits.some(hit => hit.flightPoints) &&
-          visibleChange <= Math.max(12, mask.length * .015) && boardCleared(current);
+          visibleChange <= Math.max(12, mask.length * .025) && boardCleared(current);
         clearFrames = partialClear ? clearFrames + 1 : 0;
-        if (clearFrames >= 4) {
+        if (clearFrames >= 3) {
           armClearedBoard(current);
           showDetection("Board clear. Enter the unfinished visit with the keypad if needed.");
           previousFrame = current;
@@ -850,6 +914,16 @@
           renderHits();
           setStatus("Ready. Throw a dart.");
           readyForImpact();
+        }
+        // Let exposure settle after retrieval, but freeze the reference
+        // as soon as the microphone or a visible new flight marks a throw.
+        if (impactStream && baseline && !hits.length && !impactScan && now >= nextEmptyRefresh &&
+            previousFrame && frameStill(previousFrame, current)) {
+          nextEmptyRefresh = now + 300;
+          if (changedPixels(emptyBoard, current) < mask.length * .13 &&
+              !newFlight(emptyBoard, current, canvas.width)) {
+            emptyBoard = baseline = current;
+          }
         }
         if (baseline && previousFrame && impactScan) {
           const result = inspectImpact(impactScan, baseline, current, previousFrame, dartMask, canvas.width, now);
@@ -912,6 +986,7 @@
   function stopStream() {
     request++;
     closeEditor();
+    showCalibration(false);
     stopImpact();
     clearInterval(timer);
     stream?.getTracks().forEach(track => track.stop());
@@ -933,6 +1008,7 @@
       return;
     }
     setStatus("Opening the rear camera…");
+    if (!transform) showCalibration(true);
     const id = ++request;
     try {
       const videoConstraints = { facingMode: { ideal: "environment" }, width: { ideal: 1280 } };
@@ -958,10 +1034,12 @@
       if (canvas.width !== width || canvas.height !== height) {
         points = [];
         transform = emptyBoard = null;
+        preview.setAttribute("data-board-crop", "false");
         canvas.width = width;
         canvas.height = height;
       }
       setup.disabled = false;
+      if (!transform) showCalibration(true);
       renderHits();
       setStatus(transform ? "Waiting for the board to clear…" : "Keep the whole empty board in view, with 20 at the top. Analysing automatically…");
       capture();
@@ -1043,11 +1121,14 @@
     hits = [];
     renderHits();
   }
+  $("botCameraCalibrationCancel").addEventListener("click", () => window.ONMMonsterCamera.disable());
   settingsToggle.addEventListener("click", () => showSettings(settings.hidden));
   impactButton.addEventListener("click", toggleImpact);
   setup.addEventListener("click", () => {
     if (!stream || video.readyState < 2) return;
     resetAlignment();
+    showSettings(false);
+    showCalibration(true);
     context.drawImage(video, 0, 0, canvas.width, canvas.height);
     const outline = readOutline();
     if (!outline) {
@@ -1058,7 +1139,7 @@
     calibrateBoard();
   });
   canvas.addEventListener("click", event => {
-    if (!stream || !transform || !baseline || awaitingClear || submissionFailed ||
+    if (!stream || calibrationOpen || !transform || !baseline || awaitingClear || submissionFailed ||
         hits.length >= 3 || !scorer.voiceReady()) return;
     const rect = canvas.getBoundingClientRect();
     const point = [(event.clientX - rect.left) * canvas.width / rect.width, (event.clientY - rect.top) * canvas.height / rect.height];

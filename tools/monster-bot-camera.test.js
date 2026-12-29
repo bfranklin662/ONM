@@ -1,6 +1,6 @@
 const test = require("node:test");
 const assert = require("node:assert/strict");
-const { analyseBoard, calibrate, scorePoint, findDart, isImpact, cameraFrame, findFlightDart, flightRemoved, scoreCameraTip } = require("../scripts/monster-bot-camera");
+const { analyseBoard, calibrate, scorePoint, findDart, isImpact, cameraFrame, findFlightDart, flightRemoved, scoreCameraTip, boardCrop } = require("../scripts/monster-bot-camera");
 
 test("board calibration maps an angled board to its four reference points", () => {
   const points = [[145, 18], [270, 100], [162, 204], [53, 120]];
@@ -13,6 +13,14 @@ test("board calibration maps an angled board to its four reference points", () =
   assert.equal(calibrate(points.toReversed()), null);
 });
 
+test("the board crop includes the number ring and is limited to the camera frame", () => {
+  const crop = boardCrop([[140, 30], [250, 130], [140, 230], [30, 130]], 280, 260);
+  assert.equal(crop.left, 0);
+  assert.equal(crop.top, 0);
+  assert.equal(crop.width, 280);
+  assert.equal(crop.height, 260);
+  assert.ok(crop.outline.some(([x]) => x < 0));
+});
 test("board coordinates score the bull, trebles, doubles, singles and misses", () => {
   const hits = [
     [[0, 0], 50, "Bull"], [[.07, 0], 25, "25"], [[0, -.6], 60, "T20"],
@@ -100,6 +108,8 @@ test("board clearance checks the recorded flight even after it shifts slightly",
     frame.flight[y * width + x + 3] = 190;
   }
   assert.equal(flightRemoved(reference, frame, width), false);
+  const empty = { flight: frame.flight.slice() };
+  assert.equal(flightRemoved(reference, frame, width, empty), true);
   frame.flight.fill(0);
   frame.flight.fill(200, 3000, 3100);
   assert.equal(flightRemoved(reference, frame, width), true);
@@ -185,7 +195,7 @@ test("camera mode is Casual-only and submits a three-dart visit exactly once", a
         if (!elements.has(id)) elements.set(id, {
           hidden: true, readyState: 4, videoWidth: 640, videoHeight: 400,
           play: async () => {},
-          focus() {}, setAttribute() {},
+          focus() {}, setAttribute() {}, style: { setProperty() {} },
           showModal() { this.open = true; }, close() { this.open = false; },
           closest: () => ({ classList: { add() {} } }),
           getBoundingClientRect: () => ({ left: 0, top: 0, width: 640, height: 400 }),
@@ -207,6 +217,7 @@ test("camera mode is Casual-only and submits a three-dart visit exactly once", a
   assert.equal(cameraToggle.hidden, false);
   cameraToggle.event_click();
   assert.equal(ctx.window.ONMMonsterCamera.isActive(), true);
+  assert.equal(elements.get("botCameraCalibration").hidden, false);
   await new Promise(resolve => setImmediate(resolve));
   assert.deepEqual(audioRequests, [true, false]);
   assert.match(elements.get("botCameraImpactStatus").textContent, /Microphone access is unavailable/);
@@ -225,7 +236,8 @@ test("camera mode is Casual-only and submits a three-dart visit exactly once", a
     if (sector % 2 && ((radius >= .947 && radius <= 1) || (radius >= .58 && radius <= .63))) pixels[(y * 640 + x) * 4 + 1] = 120;
   }
   const empty = pixels.slice();
-  for (let i = 0; i < 7; i++) { now += 150; tick(); }
+  for (let i = 0; i < 12; i++) { now += 150; tick(); }
+  assert.equal(elements.get("botCameraCalibration").hidden, true);
   assert.match(elements.get("botCameraStatus").textContent, /^Ready/);
   for (let i = 0; i < 30; i++) pixels[(1000 + i * 409) * 4 + 1] = 65;
   for (let i = 0; i < 5; i++) tick();
