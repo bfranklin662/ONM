@@ -93,31 +93,42 @@
     return samples[Math.floor(samples.length / 2)] || 0;
   }
 
-  function findDart(before, after, mask, width) {
+  function findDart(before, after, mask, width, previous = after) {
     const offset = exposureShift(before, after, mask);
-    const changed = new Set();
+    const previousOffset = exposureShift(before, previous, mask);
+    const changed = new Set(), strong = new Set();
     for (const i of mask) {
-      if (Math.abs(after[i] - before[i] - offset) >= 14) changed.add(i);
+      const light = Math.min(Math.abs(after[i] - before[i] - offset),
+        Math.abs(previous[i] - before[i] - previousOffset));
+      const colour = before.colour && after.colour && previous.colour
+        ? Math.min(Math.abs(after.colour[i] - before.colour[i]), Math.abs(previous.colour[i] - before.colour[i]))
+        : 0;
+      if (light >= 6 || colour >= 6) changed.add(i);
+      if (light >= 17 || colour >= 15) strong.add(i);
     }
-    if (changed.size < 12 || changed.size > mask.length * .065) return null;
+    if (strong.size < 8 || strong.size > mask.length * .045) return null;
 
-    // Group nearby pixels so scattered wire reflections and shadows don't set the dart axis.
-    const groups = [];
-    while (changed.size) {
-      const first = changed.values().next().value;
+    // Grow strong changes into the fainter shaft and tip, without joining isolated noise.
+    const groups = [], maxGroup = Math.max(100, mask.length * .024);
+    while (strong.size) {
+      const first = strong.values().next().value;
       const group = [first];
       changed.delete(first);
+      strong.delete(first);
       for (let index = 0; index < group.length; index++) {
         const pixel = group[index], x = pixel % width;
         for (let dy = -2; dy <= 2; dy++) {
           for (let dx = -2; dx <= 2; dx++) {
             if (x + dx < 0 || x + dx >= width) continue;
             const neighbour = pixel + dy * width + dx;
-            if (changed.delete(neighbour)) group.push(neighbour);
+            if (changed.delete(neighbour)) {
+              strong.delete(neighbour);
+              group.push(neighbour);
+            }
           }
         }
       }
-      if (group.length >= 12) groups.push(group);
+      if (group.length >= 14 && group.length <= maxGroup) groups.push(group);
     }
     groups.sort((a, b) => b.length - a.length);
     for (const group of groups.slice(0, 4)) {
@@ -145,7 +156,7 @@
       across: (y - my) * dx - (x - mx) * dy
     })).sort((a, b) => a.axis - b.axis);
     const location = fraction => projected[Math.round((projected.length - 1) * fraction)].axis;
-    const low = location(.02), high = location(.98), length = high - low;
+    const low = location(.004), high = location(.996), length = high - low;
     if (length < 8) return null;
     const left = projected.filter(point => point.axis <= low + length * .3);
     const right = projected.filter(point => point.axis >= high - length * .3);
@@ -217,8 +228,11 @@
     context.drawImage(video, 0, 0, canvas.width, canvas.height);
     const data = context.getImageData(0, 0, canvas.width, canvas.height).data;
     const grey = new Uint8Array(data.length / 4);
+    grey.colour = new Uint8Array(grey.length);
     for (let i = 0; i < grey.length; i++) {
-      grey[i] = (3 * data[4 * i] + 6 * data[4 * i + 1] + data[4 * i + 2]) / 10;
+      const r = data[4 * i], g = data[4 * i + 1], b = data[4 * i + 2];
+      grey[i] = (3 * r + 6 * g + b) / 10;
+      grey.colour[i] = Math.max(r, g, b) - Math.min(r, g, b);
     }
     return grey;
   }
@@ -286,19 +300,19 @@
           renderHits();
           setStatus("Ready. Throw a dart, or tap its tip in the preview if it is missed.");
         }
-        if (baseline && hits.length < 3 && stableFrames >= 3) {
-          const dart = findDart(baseline, current, dartMask, canvas.width);
-          const tip = dart?.tip;
-          if (tip && candidate && Math.hypot(tip[0] - candidate[0], tip[1] - candidate[1]) < 5) {
-            const hit = scorePoint(...transform(...tip));
-            if (hit.value) registerDart({ ...hit, tip }, current);
+        if (baseline && hits.length < 3 && previousFrame) {
+          const dart = findDart(baseline, current, dartMask, canvas.width, previousFrame);
+          const sameDart = dart && candidate &&
+            Math.hypot(dart.centre[0] - candidate.centre[0], dart.centre[1] - candidate.centre[1]) < 5;
+          if (sameDart && dart.tip && candidate.tip &&
+              Math.hypot(dart.tip[0] - candidate.tip[0], dart.tip[1] - candidate.tip[1]) < 5) {
+            const hit = scorePoint(...transform(...dart.tip));
+            if (hit.value) registerDart({ ...hit, tip: dart.tip }, current);
             candidate = null;
           } else {
-            candidate = tip;
-            unclearDart = !tip ? dart?.centre ?? null : null;
-            if (!tip && (unclearDart || changedPixels(baseline, current) >= 14)) {
-              setStatus("Something moved. Tap the dart tip in the preview if the camera misses it.");
-            }
+            candidate = dart;
+            unclearDart = sameDart && !dart.tip ? dart.centre : null;
+            if (unclearDart) setStatus("Dart found. Tap its tip to confirm where it landed.");
           }
         } else { candidate = null; unclearDart = null; }
       }
@@ -352,7 +366,7 @@
       video.srcObject = stream;
       await video.play();
       if (id !== request) return;
-      const width = 480, height = Math.round(width * video.videoHeight / video.videoWidth);
+      const width = 640, height = Math.round(width * video.videoHeight / video.videoWidth);
       if (!height) throw new Error("No camera frames");
       if (canvas.width !== width || canvas.height !== height) {
         points = [];

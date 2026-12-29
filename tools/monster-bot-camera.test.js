@@ -68,7 +68,7 @@ test("camera mode is Casual-only and submits a three-dart visit exactly once", a
   const submitted = [];
   const elements = new Map();
   let tick, ready = true;
-  const pixels = new Uint8ClampedArray(480 * 400 * 4);
+  const pixels = new Uint8ClampedArray(640 * 400 * 4);
   const ctx = {
     window: {
       ONMMonsterScorer: { voiceReady: () => ready, voiceCheckoutPending: () => false, voiceScore(value) { submitted.push(value); ready = false; return ""; } },
@@ -84,10 +84,10 @@ test("camera mode is Casual-only and submits a three-dart visit exactly once", a
       addEventListener() {},
       getElementById(id) {
         if (!elements.has(id)) elements.set(id, {
-          hidden: true, readyState: 4, videoWidth: 480, videoHeight: 400,
+          hidden: true, readyState: 4, videoWidth: 640, videoHeight: 400,
           play: async () => {},
           querySelector: () => ({}),
-          getBoundingClientRect: () => ({ left: 0, top: 0, width: 480, height: 400 }),
+          getBoundingClientRect: () => ({ left: 0, top: 0, width: 640, height: 400 }),
           getContext: () => ({
             clearRect() {}, drawImage() {}, getImageData: () => ({ data: pixels }),
             beginPath() {}, arc() {}, fill() {}
@@ -106,17 +106,22 @@ test("camera mode is Casual-only and submits a three-dart visit exactly once", a
   await new Promise(resolve => setImmediate(resolve));
   elements.get("botCameraManual").event_click();
   const canvas = elements.get("botCameraCanvas");
-  for (const [clientX, clientY] of [[240, 40], [400, 200], [240, 360], [80, 200]]) {
+  for (const [clientX, clientY] of [[320, 40], [480, 200], [320, 360], [160, 200]]) {
     canvas.event_click({ clientX, clientY });
   }
   for (let i = 0; i < 4; i++) tick();
+  assert.match(elements.get("botCameraStatus").textContent, /^Ready/);
+  for (let i = 0; i < 30; i++) pixels[(1000 + i * 409) * 4 + 1] = 65;
+  for (let i = 0; i < 5; i++) tick();
+  assert.match(elements.get("botCameraStatus").textContent, /^Ready/);
+  pixels.fill(0);
   const miss = elements.get("botCameraMiss");
   assert.equal(miss.disabled, false);
-  for (let x = 105; x <= 160; x++) {
-    const radius = x < 116 ? 5 : 1;
+  for (let x = 185; x <= 240; x++) {
+    const radius = x < 196 ? 5 : 1;
     for (let y = 110 - radius; y <= 110 + radius; y++) {
-      const i = (y * 480 + x) * 4;
-      pixels[i] = pixels[i + 1] = pixels[i + 2] = 20;
+      const i = (y * 640 + x) * 4;
+      pixels[i] = pixels[i + 1] = pixels[i + 2] = x < 196 ? 27 : 8;
     }
   }
   for (let i = 0; i < 6; i++) tick();
