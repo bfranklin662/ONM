@@ -80,7 +80,70 @@
       if (radius > .53 && radius < .69) inner++;
     }
     if (sectors.size < 8 || outer < green.length * .2 || inner < outer * .17) return null;
-    return [[cx, cy - ry], [cx + rx, cy], [cx, cy + ry], [cx - rx, cy]];
+    // Fit both rings and their alternating colours around the bull. The fit
+    // includes board rotation and perspective instead of treating it as an upright ellipse.
+    const colours = new Int8Array(width * height);
+    let bullX = 0, bullY = 0, bullPixels = 0;
+    for (let y = Math.floor(cy - ry); y <= cy + ry; y++) {
+      for (let x = Math.floor(cx - rx); x <= cx + rx; x++) {
+        const k = (y * width + x) * 4, r = data[k], g = data[k + 1], b = data[k + 2];
+        const red = r >= 45 && r > 1.23 * g && r > 1.14 * b;
+        const isGreen = g >= 38 && g > Math.max(r * 1.18, b * 1.12);
+        colours[y * width + x] = red ? 1 : isGreen ? -1 : 0;
+        if (red && Math.hypot((x - cx) / rx, (y - cy) / ry) < .19) {
+          bullX += x;
+          bullY += y;
+          bullPixels++;
+        }
+      }
+    }
+    const model = [bullPixels >= 9 ? bullX / bullPixels : cx,
+      bullPixels >= 9 ? bullY / bullPixels : cy, rx, 0, 0, ry, 0, 0];
+    const probes = [];
+    for (let sector = 0; sector < 20; sector++) {
+      for (const fraction of [-.43, -.22, 0, .22, .43]) {
+        const angle = (sector + fraction) * Math.PI / 10;
+        for (const radius of [.578, .596, .612, .631, .945, .962, .984, 1.003]) {
+          const inside = radius > .582 && radius < .627 || radius > .953 && radius < 1;
+          probes.push([Math.sin(angle) * radius, -Math.cos(angle) * radius, sector % 2 ? -1 : 1, inside]);
+        }
+      }
+    }
+    function evidence(params) {
+      const [x0, y0, ax, ay, bx, by, px, py] = params;
+      let score = 0;
+      for (const [x, y, colour, inside] of probes) {
+        const depth = 1 + px * x + py * y;
+        const ix = Math.round(x0 + (ax * x + bx * y) / depth);
+        const iy = Math.round(y0 + (ay * x + by * y) / depth);
+        if (ix < 0 || ix >= width || iy < 0 || iy >= height) continue;
+        const found = colours[iy * width + ix];
+        if (inside) score += found === colour ? 3 : found ? -3 : 0;
+        else if (found) score -= 1;
+      }
+      return score;
+    }
+    let best = evidence(model);
+    for (const scale of [1, .6, .3, .15, .075]) {
+      const steps = [rx * .026, ry * .026, rx * .038, ry * .06, rx * .06, ry * .038, .042, .042];
+      for (let pass = 0; pass < 4; pass++) {
+        for (let i = 0; i < model.length; i++) {
+          const value = model[i], step = steps[i] * scale;
+          let winner = value;
+          for (const direction of [-1, 1]) {
+            model[i] = value + direction * step;
+            const score = evidence(model);
+            if (score > best) { best = score; winner = model[i]; }
+          }
+          model[i] = winner;
+        }
+      }
+    }
+    const [x0, y0, ax, ay, bx, by, px, py] = model;
+    return boardAnchors.map(([x, y]) => {
+      const depth = 1 + px * x + py * y;
+      return [x0 + (ax * x + bx * y) / depth, y0 + (ay * x + by * y) / depth];
+    });
   }
 
   function exposureShift(before, after, mask) {
@@ -93,7 +156,127 @@
     return samples[Math.floor(samples.length / 2)] || 0;
   }
 
+  function cameraFrame(data) {
+    const grey = new Uint8Array(data.length / 4);
+    grey.colour = new Uint8Array(grey.length);
+    grey.flight = new Uint8Array(grey.length);
+    for (let i = 0; i < grey.length; i++) {
+      const r = data[4 * i], g = data[4 * i + 1], b = data[4 * i + 2];
+      grey[i] = (3 * r + 6 * g + b) / 10;
+      grey.colour[i] = Math.max(r, g, b) - Math.min(r, g, b);
+      grey.flight[i] = Math.max(0, Math.min(r, g) - b);
+    }
+    return grey;
+  }
+
+  function newFlight(before, after, width) {
+    if (!before.flight || !after.flight) return null;
+    const bright = new Set();
+    for (let i = 0; i < after.length; i++) {
+      // High-visibility yellow flights stand out from the scoring rings.
+      if (after.flight[i] > 48 && after.flight[i] - before.flight[i] > 30) bright.add(i);
+    }
+    if (bright.size < 36 || bright.size > after.length * .035) return null;
+
+    let largest = [];
+    while (bright.size) {
+      const seed = bright.values().next().value;
+      const group = [seed];
+      bright.delete(seed);
+      for (let i = 0; i < group.length; i++) {
+        const p = group[i], x = p % width;
+        for (const next of [p - width, p + width, x ? p - 1 : -1, x < width - 1 ? p + 1 : -1]) {
+          if (bright.delete(next)) group.push(next);
+        }
+      }
+      if (group.length > largest.length) largest = group;
+    }
+    if (largest.length < 36) return null;
+    return largest.map(i => [i % width, Math.floor(i / width)]);
+  }
+
+  function axisOf(points) {
+    let sx = 0, sy = 0;
+    for (const [x, y] of points) { sx += x; sy += y; }
+    const mx = sx / points.length, my = sy / points.length;
+    let xx = 0, yy = 0, xy = 0;
+    for (const [x, y] of points) {
+      xx += (x - mx) ** 2;
+      yy += (y - my) ** 2;
+      xy += (x - mx) * (y - my);
+    }
+    const angle = Math.atan2(2 * xy, xx - yy) / 2;
+    return [mx, my, Math.cos(angle), Math.sin(angle)];
+  }
+
+  function traceFlightTip(points, before, after, width, previous, mask) {
+    let [mx, my, dx, dy] = axisOf(points);
+    const projections = points.map(([x, y]) => (x - mx) * dx + (y - my) * dy);
+    let high = -Infinity, low = Infinity;
+    for (const t of projections) { high = Math.max(high, t); low = Math.min(low, t); }
+    if (-low > high) {
+      dx = -dx;
+      dy = -dy;
+      [high, low] = [-low, -high];
+    }
+    if (high < 15 || high < -low * 1.22) return null;
+    const stem = points.filter(([x, y]) => (x - mx) * dx + (y - my) * dy >= high - Math.max(14, (high - low) * .29));
+    if (stem.length < 12) return null;
+    let [sx, sy, vx, vy] = axisOf(stem);
+    if (vx * dx + vy * dy < 0) { vx = -vx; vy = -vy; }
+    if (vx * dx + vy * dy < .78) return null;
+    let end = 0;
+    for (const [x, y] of stem) end = Math.max(end, (x - sx) * vx + (y - sy) * vy);
+    sx += end * vx;
+    sy += end * vy;
+
+    const offset = exposureShift(before, after, mask), earlierOffset = exposureShift(before, previous, mask);
+    let last = 0, supported = 0;
+    for (let along = 2; along <= (high - low) * .9; along += 2) {
+      const x = sx + along * vx, y = sy + along * vy;
+      let votes = 0;
+      for (let across = -3; across <= 3; across++) {
+        const px = Math.round(x - vy * across), py = Math.round(y + vx * across);
+        if (px < 0 || px >= width || py < 0 || py * width >= after.length) continue;
+        const i = py * width + px;
+        const change = after[i] - before[i] - offset, earlier = previous[i] - before[i] - earlierOffset;
+        if (change * earlier > 0 && Math.min(Math.abs(change), Math.abs(earlier)) >= 15) votes++;
+      }
+      if (votes >= 3) { last = along; supported++; }
+      else if (along - last >= 12) break;
+    }
+    return supported >= 8 && last >= 22 ? [sx + vx * last, sy + vy * last] : null;
+  }
+
+  function findFlightDart(before, after, mask, width, previous = after) {
+    const points = newFlight(before, after, width);
+    if (!points) return null;
+    const [x, y] = axisOf(points);
+    return { centre: [x, y], size: points.length, tip: traceFlightTip(points, before, after, width, previous, mask) };
+  }
+
+  function inspectImpact(scan, baseline, current, previous, mask, width, now) {
+    const dart = findFlightDart(baseline, current, mask, width, previous);
+    const size = dart?.size || 0;
+    scan.largestFlight = Math.max(scan.largestFlight || 0, size);
+    // A small change can remain where a seated dart wobbled on impact.
+    // Count the transient flight as gone once its visible area collapses.
+    scan.clearFrames = size < scan.largestFlight * .25 ? scan.clearFrames + 1 : 0;
+    const prior = scan.candidate;
+    scan.candidate = dart;
+    if (now >= scan.started + 1050) {
+      return { possibleBounce: scan.largestFlight >= Math.max(90, current.length * .00012) && scan.clearFrames >= 3 };
+    }
+    if (now >= scan.started + 230 && dart?.tip && prior?.tip &&
+        Math.hypot(dart.tip[0] - prior.tip[0], dart.tip[1] - prior.tip[1]) < 5) {
+      return { tip: dart.tip };
+    }
+    return null;
+  }
+
   function findDart(before, after, mask, width, previous = after, afterImpact = false) {
+    const flight = findFlightDart(before, after, mask, width, previous);
+    if (flight) return flight;
     const offset = exposureShift(before, after, mask);
     const previousOffset = exposureShift(before, previous, mask);
     const changed = new Set(), strong = new Set();
@@ -182,7 +365,7 @@
   }
 
   if (typeof module === "object" && module.exports) {
-    module.exports = { analyseBoard, calibrate, scorePoint, findDart, isImpact };
+    module.exports = { analyseBoard, calibrate, scorePoint, findDart, isImpact, cameraFrame, findFlightDart, inspectImpact };
     return;
   }
 
@@ -199,13 +382,13 @@
   const preview = $("botCameraPreview"), readout = $("botCameraReadout");
   let active = false, stream, timer, request = 0, transform, mask, dartMask, emptyBoard, baseline, candidate, previousFrame;
   let points = [], hits = [], stableFrames = 0, awaitingClear = false, submissionFailed = false;
-  let unclearDart = null;
+  let unclearDart = null, trackedVisit = false, lastVideoTime;
 
   const Audio = window.AudioContext || window.webkitAudioContext;
   const detection = $("botCameraDetection");
   const impactStatus = $("botCameraImpactStatus");
   let impactPreferred = true, impactHeard = false, impactReadyAt = Infinity;
-  let impactStream, impactContext, impactLoop, impactRequest = 0, impactUntil = 0;
+  let impactStream, impactContext, impactLoop, impactRequest = 0, impactScan, lastCameraFrame = 0;
 
   function stopImpact() {
     impactRequest++;
@@ -214,7 +397,8 @@
     impactStream?.getTracks().forEach(track => track.stop());
     impactContext?.close().catch(() => {});
     impactStream = impactContext = null;
-    impactUntil = 0;
+    impactScan = null;
+    impactHeard = false;
     impactStatus.textContent = "";
     impactButton.disabled = false;
     impactButton.textContent = "Enable impact detection";
@@ -257,11 +441,12 @@
         const impact = now >= warmup && isImpact(peak, rms, background);
         if (!impact) background += .04 * (rms - background);
         if (impact && now >= impactReadyAt && baseline && !awaitingClear && !submissionFailed &&
-            hits.length < 3 && scorer.voiceReady() && now > impactUntil) {
-          impactUntil = now + 1050;
+            hits.length < 3 && scorer.voiceReady() && !impactScan) {
+          impactScan = { started: now, clearFrames: 0 };
           impactHeard = true;
           showDetection(`Dart ${hits.length + 1} · Sharp sound detected. Checking for a dart…`);
         }
+        if (impactScan && now - lastCameraFrame >= 55) capture();
         impactLoop = requestAnimationFrame(listen);
       }
       impactLoop = requestAnimationFrame(listen);
@@ -328,7 +513,7 @@
     transform = calibrate(points);
     if (!transform) {
       points = [];
-      setStatus("Couldn’t align the board. Tap the centre of double 20 on its outer wire.");
+      setStatus("Couldn’t align the board. Keep the full scoring ring in view and analyse it again.");
       return;
     }
     mask = [];
@@ -347,14 +532,7 @@
   function readFrame() {
     context.drawImage(video, 0, 0, canvas.width, canvas.height);
     const data = context.getImageData(0, 0, canvas.width, canvas.height).data;
-    const grey = new Uint8Array(data.length / 4);
-    grey.colour = new Uint8Array(grey.length);
-    for (let i = 0; i < grey.length; i++) {
-      const r = data[4 * i], g = data[4 * i + 1], b = data[4 * i + 2];
-      grey[i] = (3 * r + 6 * g + b) / 10;
-      grey.colour[i] = Math.max(r, g, b) - Math.min(r, g, b);
-    }
-    return grey;
+    return cameraFrame(data);
   }
 
   function changedPixels(before, after) {
@@ -368,7 +546,8 @@
     const heard = impactHeard ? "Sound cue. " : "";
     showDetection(`Dart ${hits.length + 1} · ${heard}${source}: ${hit.label}.`);
     impactHeard = false;
-    impactUntil = 0;
+    impactScan = null;
+    impactReadyAt = performance.now() + 350;
     unclearDart = null;
     hits.push(hit);
     if (frame) baseline = frame;
@@ -388,6 +567,7 @@
   function submitVisit() {
     // Stop collecting before calling the scorer, so a frame cannot submit twice.
     awaitingClear = true;
+    trackedVisit = hits.some(hit => hit.flightTracked) && hits.every(hit => !hit.value || hit.flightTracked);
     stableFrames = 0;
     baseline = null;
     renderHits();
@@ -400,15 +580,27 @@
     }
   }
 
+  function boardCleared(current) {
+    const change = changedPixels(emptyBoard, current);
+    if (change < Math.max(14, mask.length * .0015)) return true;
+    // With tracked high-visibility flights, the board may have changed exposure
+    // during retrieval. Require a close match and the absence of a new flight.
+    return trackedVisit && change < mask.length * .035 && !newFlight(emptyBoard, current, canvas.width);
+  }
+
   function capture() {
     if (!stream || video.readyState < 2) return;
+    if (Number.isFinite(video.currentTime) && video.currentTime === lastVideoTime) return;
+    lastVideoTime = video.currentTime;
+    const now = performance.now();
+    lastCameraFrame = now;
     const current = readFrame();
     if (transform && !submissionFailed) {
       const visibleChange = previousFrame ? changedPixels(previousFrame, current) : mask.length;
       stableFrames = visibleChange <= Math.max(8, mask.length * .002) ? stableFrames + 1 : 0;
       if (!emptyBoard && stableFrames >= 3) emptyBoard = current;
       if (awaitingClear && scorer.voiceReady() && emptyBoard && stableFrames >= 3 &&
-          changedPixels(emptyBoard, current) < Math.max(14, mask.length * .0015)) {
+          boardCleared(current)) {
         awaitingClear = false;
         hits = [];
         baseline = current;
@@ -426,13 +618,19 @@
           setStatus("Ready. Throw a dart.");
           readyForImpact();
         }
-        if (baseline && hits.length < 3 && previousFrame) {
-          const afterImpact = impactUntil > 0 && performance.now() <= impactUntil;
-          if (impactUntil && !afterImpact) {
-            impactUntil = 0;
-            showDetection(`Dart ${hits.length + 1} · Sharp sound detected, but no dart tip was located. Use Miss for a bounce-out or switch to keypad to score the visit.`);
+        if (baseline && previousFrame && impactScan) {
+          const result = inspectImpact(impactScan, baseline, current, previousFrame, dartMask, canvas.width, now);
+          if (result?.tip) {
+            const hit = scorePoint(...transform(...result.tip));
+            if (hit.value) registerDart({ ...hit, tip: result.tip, flightTracked: true }, current);
+          } else if (result) {
+            impactScan = null;
+            showDetection(result.possibleBounce
+              ? `Dart ${hits.length + 1} · Possible bounce-out. Use Miss to confirm zero.`
+              : `Dart ${hits.length + 1} · No dart tip was located. Use Miss for a bounce-out or switch to keypad to score the visit.`);
           }
-          const dart = findDart(baseline, current, dartMask, canvas.width, previousFrame, afterImpact);
+        } else if (baseline && hits.length < 3 && previousFrame && !impactStream) {
+          const dart = findDart(baseline, current, dartMask, canvas.width, previousFrame);
           const sameDart = dart && candidate &&
             Math.hypot(dart.centre[0] - candidate.centre[0], dart.centre[1] - candidate.centre[1]) < 5;
           if (sameDart && dart.tip && candidate.tip &&
@@ -480,6 +678,7 @@
     video.srcObject = null;
     setup.disabled = true;
     baseline = candidate = previousFrame = null;
+    lastVideoTime = undefined;
     stableFrames = 0;
     miss.disabled = true;
     context?.clearRect(0, 0, canvas.width, canvas.height);
@@ -581,7 +780,7 @@
     impactReadyAt = Infinity;
     impactHeard = false;
     showDetection("");
-    impactUntil = 0;
+    impactScan = null;
     points = [];
     transform = emptyBoard = baseline = candidate = null;
     stableFrames = 0;
