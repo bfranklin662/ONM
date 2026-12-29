@@ -579,19 +579,113 @@
     }
   }
 
+  const recordButton = $("botCameraRecordTest");
+  const recordingStatus = $("botCameraRecordingStatus");
+  const videoDownload = $("botCameraTestVideo");
+  const logDownload = $("botCameraTestLog");
+  let recording, videoURL, logURL;
+
+  function traceCamera(event, fields) {
+    if (!recording) return;
+    recording.events.push({ ms: Math.round(performance.now() - recording.started), event, ...fields });
+  }
+
+  function stopCameraTest() {
+    if (!recording || recording.stopping) return;
+    recording.stopping = true;
+    clearTimeout(recording.timer);
+    recordButton.disabled = true;
+    if (recording.recorder.state !== "inactive") recording.recorder.stop();
+  }
+
+  function startCameraTest() {
+    if (recording) {
+      stopCameraTest();
+      return;
+    }
+    if (!stream || !window.MediaRecorder) return;
+    try {
+      const cameraTracks = stream.getVideoTracks();
+      if (!cameraTracks.length) return;
+      const microphoneTracks = impactStream?.getAudioTracks() || [];
+      const options = { videoBitsPerSecond: 2500000 };
+      if (window.MediaRecorder.isTypeSupported?.("video/mp4")) options.mimeType = "video/mp4";
+      const recorder = new window.MediaRecorder(new MediaStream([...cameraTracks, ...microphoneTracks]), options);
+      const session = { recorder, started: performance.now(), events: [], chunks: [], lastClearLog: -Infinity };
+      recorder.addEventListener("dataavailable", event => {
+        if (event.data.size) session.chunks.push(event.data);
+      });
+      recorder.addEventListener("error", () => {
+        session.failed = true;
+        recordingStatus.textContent = "Camera recording failed.";
+      });
+      recorder.addEventListener("stop", () => {
+        clearTimeout(session.timer);
+        if (recording === session) recording = null;
+        recordButton.disabled = !stream;
+        recordButton.textContent = "Record camera test";
+        if (!readout.hidden) settingsToggle.textContent = "Camera setup";
+        if (!session.chunks.length) {
+          recordingStatus.textContent = "No recording was available to save.";
+          return;
+        }
+        if (videoURL) URL.revokeObjectURL(videoURL);
+        if (logURL) URL.revokeObjectURL(logURL);
+        const type = recorder.mimeType || session.chunks[0].type || "video/mp4";
+        videoURL = URL.createObjectURL(new Blob(session.chunks, { type }));
+        logURL = URL.createObjectURL(new Blob([JSON.stringify({
+          dimensions: session.dimensions, microphone: session.microphone, events: session.events
+        }, null, 2)], { type: "application/json" }));
+        videoDownload.href = videoURL;
+        videoDownload.download = type.includes("webm") ? "casual-camera-test.webm" : "casual-camera-test.mp4";
+        logDownload.href = logURL;
+        videoDownload.hidden = logDownload.hidden = false;
+        recordingStatus.textContent = session.failed ? "Partial test saved on this device." : "Test recorded on this device.";
+      });
+      recorder.start();
+      session.started = performance.now();
+      session.dimensions = [canvas.width, canvas.height];
+      session.microphone = microphoneTracks.length > 0;
+      session.timer = setTimeout(stopCameraTest, 45000);
+      recording = session;
+      traceCamera("start", {
+        aligned: Boolean(transform), awaitingClear, scores: hits.map(hit => hit.label),
+        anchors: points, detectorSize: session.dimensions
+      });
+      videoDownload.hidden = logDownload.hidden = true;
+      recordButton.textContent = "Stop recording";
+      recordingStatus.textContent = microphoneTracks.length
+        ? "Recording camera and microphone for up to 45 seconds."
+        : "Recording camera only. The scorer microphone is off.";
+      showSettings(false);
+    } catch {
+      recordingStatus.textContent = "This browser couldn’t start the test recording.";
+    }
+  }
+
+  recordButton.hidden = !window.MediaRecorder;
+  recordButton.disabled = true;
+  recordButton.addEventListener("click", startCameraTest);
+
   function showSettings(open) {
     settings.hidden = !open;
     preview.hidden = readout.hidden = open;
-    settingsToggle.textContent = open ? "Back to camera" : "Camera setup";
+    settingsToggle.textContent = open ? "Back to camera" : recording ? "Camera setup · REC" : "Camera setup";
     settingsToggle.setAttribute("aria-expanded", String(open));
   }
 
   function setStatus(message) {
-    if (status.textContent !== message) status.textContent = message;
+    if (status.textContent !== message) {
+      status.textContent = message;
+      traceCamera("status", { message });
+    }
   }
 
   function showDetection(message) {
-    if (detection.textContent !== message) detection.textContent = message;
+    if (detection.textContent !== message) {
+      detection.textContent = message;
+      traceCamera("detection", { message });
+    }
     detection.hidden = !message;
   }
 
@@ -970,7 +1064,17 @@
         // Live video varies more between frames than a recording. Require
         // repeated evidence of removal and tolerate low-level camera noise.
         const quiet = previousFrame && frameStill(previousFrame, current);
-        clearFrames = quiet && boardCleared(current) ? clearFrames + 1 : 0;
+        const cleared = quiet && boardCleared(current);
+        if (recording && now - recording.lastClearLog >= 400) {
+          recording.lastClearLog = now;
+          traceCamera("clear check", {
+            quiet, cleared, changedPortion: changedPixels(emptyBoard, current) / mask.length,
+            ringAgreement: ringAgreement(emptyBoard, current),
+            flights: hits.map(hit => hit.flightPoints
+              ? flightRemoved(hit.flightPoints, current, canvas.width, emptyBoard) : null)
+          });
+        }
+        clearFrames = cleared ? clearFrames + 1 : 0;
         if (clearFrames >= 2) armClearedBoard(current);
       } else if (hits.length === 3) {
         if (now >= submitAt && scorer.voiceReady()) submitVisit();
@@ -1011,6 +1115,9 @@
           const result = inspectImpact(impactScan, baseline, current, previousFrame, dartMask, canvas.width, now);
           if (result?.tip) {
             const hit = scoreCameraTip(result.tip, transform, emptyBoard, canvas.width, project);
+            traceCamera("tip", {
+              point: result.tip, boardPoint: transform(...result.tip), label: hit.label, uncertain: Boolean(hit.uncertain)
+            });
             if (hit.uncertain) {
               impactScan = queuedImpact = null;
               suggestedHit = hit;
@@ -1063,6 +1170,8 @@
 
   function stopStream() {
     request++;
+    stopCameraTest();
+    recordButton.disabled = true;
     closeEditor();
     showCalibration(false);
     stopImpact();
@@ -1116,6 +1225,7 @@
         canvas.height = height;
       }
       setup.disabled = false;
+      recordButton.disabled = false;
       if (!transform) showCalibration(true);
       renderHits();
       setStatus(transform ? "Waiting for the board to clear…" : "Keep the whole empty board in view, with 20 at the top. Analysing automatically…");
