@@ -1,6 +1,6 @@
 const test = require("node:test");
 const assert = require("node:assert/strict");
-const { analyseBoard, calibrate, scorePoint, findTip } = require("../scripts/monster-bot-camera");
+const { analyseBoard, calibrate, scorePoint, findDart } = require("../scripts/monster-bot-camera");
 
 test("board calibration maps an angled board to its four reference points", () => {
   const points = [[145, 18], [270, 100], [162, 204], [53, 120]];
@@ -50,11 +50,15 @@ test("frame comparison infers which end is the tip and rejects ambiguous or broa
     }
     return after;
   };
-  assert.ok(findTip(before, sample("left"), mask, width)[0] > 60);
-  assert.ok(findTip(before, sample("right"), mask, width)[0] < 24);
-  assert.equal(findTip(before, sample("unclear"), mask, width), null);
-  assert.equal(findTip(before, before, mask, width), null);
-  assert.equal(findTip(before, sample("left").fill(180), mask, width), null);
+  assert.ok(findDart(before, sample("left"), mask, width).tip[0] > 60);
+  assert.ok(findDart(before, sample("right"), mask, width).tip[0] < 24);
+  assert.equal(findDart(before, sample("unclear"), mask, width).tip, null);
+  assert.equal(findDart(before, before, mask, width), null);
+  assert.equal(findDart(before, sample("left").fill(180), mask, width), null);
+  const dark = before.slice().fill(64);
+  const lowContrast = sample("left").map(value => value ? 95 : 78);
+  for (const noise of [72, 107, 403, 887, 1051, 5001, 8400, 9991]) lowContrast[noise] = 220;
+  assert.ok(findDart(dark, lowContrast, mask, width).tip[0] > 60);
 });
 
 test("camera mode is Casual-only and submits a three-dart visit exactly once", async () => {
@@ -108,16 +112,25 @@ test("camera mode is Casual-only and submits a three-dart visit exactly once", a
   for (let i = 0; i < 4; i++) tick();
   const miss = elements.get("botCameraMiss");
   assert.equal(miss.disabled, false);
-  miss.event_click();
+  for (let x = 105; x <= 160; x++) {
+    const radius = x < 116 ? 5 : 1;
+    for (let y = 110 - radius; y <= 110 + radius; y++) {
+      const i = (y * 480 + x) * 4;
+      pixels[i] = pixels[i + 1] = pixels[i + 2] = 20;
+    }
+  }
+  for (let i = 0; i < 6; i++) tick();
+  assert.equal(elements.get("botCameraTotal").textContent, 12);
   miss.event_click();
   assert.deepEqual(submitted, []);
   miss.event_click();
-  assert.deepEqual(submitted, [0]);
+  assert.deepEqual(submitted, [12]);
   assert.equal(miss.disabled, true);
   for (let i = 0; i < 4; i++) tick();
-  assert.deepEqual(submitted, [0]);
+  assert.deepEqual(submitted, [12]);
   ready = true;
+  pixels.fill(0);
   for (let i = 0; i < 4; i++) tick();
   assert.equal(miss.disabled, false);
-  assert.deepEqual(submitted, [0]);
+  assert.deepEqual(submitted, [12]);
 });
