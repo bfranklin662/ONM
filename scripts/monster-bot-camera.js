@@ -83,13 +83,51 @@
     return [[cx, cy - ry], [cx + rx, cy], [cx, cy + ry], [cx - rx, cy]];
   }
 
-  function findTip(before, after, mask, width) {
-    const changed = [];
-    for (const i of mask) {
-      if (Math.abs(after[i] - before[i]) >= 28) changed.push([i % width, Math.floor(i / width)]);
+  function exposureShift(before, after, mask) {
+    const samples = [];
+    for (let i = 0; i < mask.length; i += 53) {
+      const pixel = mask[i];
+      samples.push(after[pixel] - before[pixel]);
     }
-    // Reject most shadows, hands and large changes in camera position.
-    if (changed.length < 22 || changed.length > mask.length * .045) return null;
+    samples.sort((a, b) => a - b);
+    return samples[Math.floor(samples.length / 2)] || 0;
+  }
+
+  function findDart(before, after, mask, width) {
+    const offset = exposureShift(before, after, mask);
+    const changed = new Set();
+    for (const i of mask) {
+      if (Math.abs(after[i] - before[i] - offset) >= 14) changed.add(i);
+    }
+    if (changed.size < 12 || changed.size > mask.length * .065) return null;
+
+    // Group nearby pixels so scattered wire reflections and shadows don't set the dart axis.
+    const groups = [];
+    while (changed.size) {
+      const first = changed.values().next().value;
+      const group = [first];
+      changed.delete(first);
+      for (let index = 0; index < group.length; index++) {
+        const pixel = group[index], x = pixel % width;
+        for (let dy = -2; dy <= 2; dy++) {
+          for (let dx = -2; dx <= 2; dx++) {
+            if (x + dx < 0 || x + dx >= width) continue;
+            const neighbour = pixel + dy * width + dx;
+            if (changed.delete(neighbour)) group.push(neighbour);
+          }
+        }
+      }
+      if (group.length >= 12) groups.push(group);
+    }
+    groups.sort((a, b) => b.length - a.length);
+    for (const group of groups.slice(0, 4)) {
+      const dart = describeDart(group.map(pixel => [pixel % width, Math.floor(pixel / width)]));
+      if (dart) return dart;
+    }
+    return null;
+  }
+
+  function describeDart(changed) {
     const [sumX, sumY] = changed.reduce(([x, y], point) => [x + point[0], y + point[1]], [0, 0]);
     const mx = sumX / changed.length, my = sumY / changed.length;
     let xx = 0, yy = 0, xy = 0;
@@ -111,7 +149,7 @@
     if (length < 8) return null;
     const left = projected.filter(point => point.axis <= low + length * .3);
     const right = projected.filter(point => point.axis >= high - length * .3);
-    if (left.length < 4 || right.length < 4) return null;
+    if (left.length < 4 || right.length < 4) return { centre: [mx, my], tip: null };
     const widthOf = end => {
       const spread = end.map(point => point.across).sort((a, b) => a - b);
       return spread[Math.floor(spread.length * .9)] - spread[Math.floor(spread.length * .1)];
@@ -119,16 +157,16 @@
     const leftWidth = widthOf(left), rightWidth = widthOf(right);
     // The wider end contains the flights. Leave ambiguous throws for manual review.
     if (Math.abs(leftWidth - rightWidth) < 1.4 ||
-        Math.max(leftWidth, rightWidth) < 1.4 * Math.min(leftWidth, rightWidth)) return null;
+        Math.max(leftWidth, rightWidth) < 1.4 * Math.min(leftWidth, rightWidth)) return { centre: [mx, my], tip: null };
     const tipAtRight = leftWidth > rightWidth;
     const tipGroup = tipAtRight ? right : left;
     const lateral = tipGroup.reduce((sum, point) => sum + point.across, 0) / tipGroup.length;
     const offset = tipAtRight ? high : low;
-    return [mx + dx * offset - dy * lateral, my + dy * offset + dx * lateral];
+    return { centre: [mx, my], tip: [mx + dx * offset - dy * lateral, my + dy * offset + dx * lateral] };
   }
 
   if (typeof module === "object" && module.exports) {
-    module.exports = { analyseBoard, calibrate, scorePoint, findTip };
+    module.exports = { analyseBoard, calibrate, scorePoint, findDart };
     return;
   }
 
@@ -141,9 +179,9 @@
   const setup = $("botCameraSetup"), manual = $("botCameraManual"), miss = $("botCameraMiss");
   const settings = panel.querySelector("details");
   const marks = ["double 20 at the top", "double 6 at the right", "double 3 at the bottom", "double 11 at the left"];
-  let active = false, stream, timer, request = 0, transform, mask, emptyBoard, baseline, candidate, previousFrame;
+  let active = false, stream, timer, request = 0, transform, mask, dartMask, emptyBoard, baseline, candidate, previousFrame;
   let points = [], hits = [], stableFrames = 0, awaitingClear = false, submissionFailed = false;
-  let manualAlignment = false, unclearDart = false;
+  let manualAlignment = false, unclearDart = null;
 
   function setStatus(message) {
     if (status.textContent !== message) status.textContent = message;
@@ -163,9 +201,12 @@
       return;
     }
     mask = [];
+    dartMask = [];
     for (let y = 0; y < canvas.height; y++) {
       for (let x = 0; x < canvas.width; x++) {
-        if (Math.hypot(...transform(x, y)) <= 1.06) mask.push(y * canvas.width + x);
+        const radius = Math.hypot(...transform(x, y));
+        if (radius <= 1.06) mask.push(y * canvas.width + x);
+        if (radius <= 1.22) dartMask.push(y * canvas.width + x);
       }
     }
     stableFrames = 0;
@@ -184,12 +225,13 @@
 
   function changedPixels(before, after) {
     let count = 0;
-    for (const pixel of mask) if (Math.abs(after[pixel] - before[pixel]) >= 22) count++;
+    const offset = exposureShift(before, after, mask);
+    for (const pixel of mask) if (Math.abs(after[pixel] - before[pixel] - offset) >= 22) count++;
     return count;
   }
 
   function registerDart(hit, frame) {
-    unclearDart = false;
+    unclearDart = null;
     hits.push(hit);
     if (frame) baseline = frame;
     renderHits();
@@ -234,7 +276,7 @@
         baseline = current;
         candidate = null;
         renderHits();
-        setStatus("Ready. Throw your first dart.");
+        setStatus("Ready. Throw a dart, or tap its tip in the preview if it is missed.");
       } else if (!awaitingClear && hits.length === 3 && scorer.voiceReady()) {
         submitVisit();
       } else if (!awaitingClear && emptyBoard && scorer.voiceReady()) {
@@ -242,23 +284,28 @@
             changedPixels(emptyBoard, current) < Math.max(14, mask.length * .0015)) {
           baseline = current;
           renderHits();
-          setStatus("Ready. Throw your first dart.");
+          setStatus("Ready. Throw a dart, or tap its tip in the preview if it is missed.");
         }
         if (baseline && hits.length < 3 && stableFrames >= 3) {
-          const tip = findTip(baseline, current, mask, canvas.width);
+          const dart = findDart(baseline, current, dartMask, canvas.width);
+          const tip = dart?.tip;
           if (tip && candidate && Math.hypot(tip[0] - candidate[0], tip[1] - candidate[1]) < 5) {
             const hit = scorePoint(...transform(...tip));
             if (hit.value) registerDart({ ...hit, tip }, current);
             candidate = null;
           } else {
             candidate = tip;
-            unclearDart = !tip && changedPixels(baseline, current) >= 22;
-            if (unclearDart) {
-              setStatus("Dart unclear. Tap its tip in the preview or use Miss.");
+            unclearDart = !tip ? dart?.centre ?? null : null;
+            if (!tip && (unclearDart || changedPixels(baseline, current) >= 14)) {
+              setStatus("Something moved. Tap the dart tip in the preview if the camera misses it.");
             }
           }
-        } else { candidate = null; unclearDart = false; }
+        } else { candidate = null; unclearDart = null; }
       }
+    }
+    if (transform && !baseline && !awaitingClear && !submissionFailed && !hits.length) {
+      if (!scorer.voiceReady()) setStatus("Board aligned. Waiting for your turn…");
+      else if (stableFrames < 3) setStatus("Hold the phone and empty board still…");
     }
     previousFrame = current;
     context.fillStyle = "#ffe069";
@@ -266,6 +313,13 @@
       context.beginPath();
       context.arc(x, y, 3, 0, Math.PI * 2);
       context.fill();
+    }
+    if (unclearDart) {
+      context.strokeStyle = "#ffae55";
+      context.lineWidth = 2;
+      context.beginPath();
+      context.arc(...unclearDart, 7, 0, Math.PI * 2);
+      context.stroke();
     }
   }
 
@@ -348,7 +402,8 @@
     points = [];
     transform = emptyBoard = baseline = candidate = null;
     stableFrames = 0;
-    awaitingClear = submissionFailed = unclearDart = false;
+    awaitingClear = submissionFailed = false;
+    unclearDart = null;
     hits = [];
     renderHits();
   }
@@ -379,7 +434,7 @@
     const rect = canvas.getBoundingClientRect();
     const point = [(event.clientX - rect.left) * canvas.width / rect.width, (event.clientY - rect.top) * canvas.height / rect.height];
     if (transform) {
-      if (!unclearDart || !baseline || awaitingClear || submissionFailed || hits.length >= 3 || !scorer.voiceReady()) return;
+      if (!baseline || awaitingClear || submissionFailed || hits.length >= 3 || !scorer.voiceReady()) return;
       const hit = scorePoint(...transform(...point));
       if (hit.value) registerDart({ ...hit, tip: point }, readFrame());
       return;
