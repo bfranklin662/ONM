@@ -201,7 +201,7 @@ test("camera mode is Casual-only and submits a three-dart visit exactly once", a
           getBoundingClientRect: () => ({ left: 0, top: 0, width: 640, height: 400 }),
           getContext: () => ({
             clearRect() {}, drawImage() {}, getImageData: () => ({ data: pixels }),
-            beginPath() {}, arc() {}, fill() {}
+            beginPath() {}, arc() {}, fill() {}, moveTo() {}, lineTo() {}, closePath() {}, stroke() {}
           }),
           addEventListener(name, handler) { this["event_" + name] = handler; }
         });
@@ -236,7 +236,25 @@ test("camera mode is Casual-only and submits a three-dart visit exactly once", a
     if (sector % 2 && ((radius >= .947 && radius <= 1) || (radius >= .58 && radius <= .63))) pixels[(y * 640 + x) * 4 + 1] = 120;
   }
   const empty = pixels.slice();
-  for (let i = 0; i < 12; i++) { now += 150; tick(); }
+  const calibrationMessage = elements.get("botCameraCalibrationMessage");
+  for (let i = 0; i < 9 && calibrationMessage.textContent !== "Board calibrated"; i++) {
+    now += 150;
+    tick();
+  }
+  assert.equal(calibrationMessage.textContent, "Board calibrated");
+  for (let x = 185; x <= 240; x++) {
+    const radius = x < 196 ? 5 : 1;
+    for (let y = 110 - radius; y <= 110 + radius; y++) {
+      const i = (y * 640 + x) * 4;
+      pixels[i] = pixels[i + 1] = pixels[i + 2] = x < 196 ? 27 : 8;
+    }
+  }
+  for (let i = 0; i < 3; i++) { now += 150; tick(); }
+  assert.equal(elements.get("botCameraCalibration").hidden, false);
+  assert.equal(elements.get("botCameraTotal").textContent, 0);
+  assert.deepEqual(submitted, []);
+  pixels.set(empty);
+  for (let i = 0; i < 6; i++) { now += 150; tick(); }
   assert.equal(elements.get("botCameraCalibration").hidden, true);
   assert.match(elements.get("botCameraStatus").textContent, /^Ready/);
   for (let i = 0; i < 30; i++) pixels[(1000 + i * 409) * 4 + 1] = 65;
@@ -271,6 +289,7 @@ test("camera mode is Casual-only and submits a three-dart visit exactly once", a
   assert.equal(elements.get("botCameraTotal").textContent, 0);
   assert.deepEqual(submitted, []);
   await elements.get("botCameraImpact").event_click();
+  now += 800;
   pixels.set(empty);
   const miss = elements.get("botCameraMiss");
   assert.equal(miss.disabled, false);
@@ -299,12 +318,10 @@ test("camera mode is Casual-only and submits a three-dart visit exactly once", a
   tick();
   assert.deepEqual(submitted, [16]);
   assert.equal(miss.disabled, true);
-  assert.equal(elements.get("botCameraClear").hidden, false);
   for (let i = 0; i < 4; i++) tick();
   assert.deepEqual(submitted, [16]);
   pixels.set(empty);
-  elements.get("botCameraClear").event_click();
-  assert.equal(elements.get("botCameraClear").hidden, true);
+  for (let i = 0; i < 5; i++) { now += 150; tick(); }
   assert.equal(elements.get("botCameraTotal").textContent, 0);
   assert.match(elements.get("botCameraStatus").textContent, /Board clear. Waiting for your turn/);
   assert.equal(miss.disabled, true);
