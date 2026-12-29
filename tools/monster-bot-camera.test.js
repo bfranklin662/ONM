@@ -1,6 +1,6 @@
 const test = require("node:test");
 const assert = require("node:assert/strict");
-const { analyseBoard, calibrate, scorePoint, findDart, isImpact, cameraFrame, findFlightDart, flightRemoved, scoreCameraTip, boardCrop } = require("../scripts/monster-bot-camera");
+const { analyseBoard, calibrate, scorePoint, findDart, isImpact, cameraFrame, findFlightDart, flightRemoved, scoreCameraTip, boardCrop, repeatsDart } = require("../scripts/monster-bot-camera");
 
 test("board calibration maps an angled board to its four reference points", () => {
   const points = [[145, 18], [270, 100], [162, 204], [53, 120]];
@@ -112,6 +112,16 @@ test("a strong light-dark edge can correct a single near a sector wire", () => {
   assert.equal(scoreCameraTip(point, transform, empty, width, project).label, "20");
   empty[30 * width + 40] = 220;
   assert.equal(scoreCameraTip(point, transform, empty, width, project).label, "1");
+});
+
+test("a shifted image of the same dart is rejected, while a distinct flight can score nearby", () => {
+  const flightPoints = Array.from({ length: 120 }, (_, i) => [60 + i % 12, 70 + Math.floor(i / 12)]);
+  const original = { tip: [125, 145], flightPoints };
+  const moved = flightPoints.map(([x, y]) => [x + 3, y - 2]);
+  assert.equal(repeatsDart({ tip: [130, 142], flightPoints: moved }, original), true);
+  const newFlight = flightPoints.map(([x, y]) => [x + 28, y]);
+  assert.equal(repeatsDart({ tip: [130, 142], flightPoints: newFlight }, original), false);
+  assert.equal(repeatsDart({ tip: [160, 150], flightPoints: moved }, original), false);
 });
 
 test("board clearance checks the recorded flight even after it shifts slightly", () => {

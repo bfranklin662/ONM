@@ -49,7 +49,7 @@
     // Include the number ring outside the scoring doubles.
     const outline = Array.from({ length: 64 }, (_, i) => {
       const angle = i * Math.PI / 32;
-      return project(1.31 * Math.cos(angle), 1.31 * Math.sin(angle));
+      return project(1.37 * Math.cos(angle), 1.37 * Math.sin(angle));
     });
     if (outline.some(point => !point.every(Number.isFinite))) return null;
     const left = Math.max(0, Math.floor(Math.min(...outline.map(([x]) => x))));
@@ -87,7 +87,7 @@
       const angle = Math.atan2(boardX, -boardY);
       const step = Math.PI / 10, centre = Math.round(angle / step) * step;
       const fromCentre = angle - centre;
-      if (Math.abs(fromCentre) >= step * .32) {
+      if (Math.abs(fromCentre) >= step * .24) {
         const neighbour = centre + Math.sign(fromCentre) * step;
         const lightAt = ([x, y]) => empty[Math.round(y) * width + Math.round(x)];
         const sample = a => lightAt(project(Math.sin(a) * radius / 170, -Math.cos(a) * radius / 170));
@@ -359,6 +359,22 @@
     return visible < reference.length * .2;
   }
 
+  function repeatsDart(dart, previous) {
+    if (!dart.tip || !previous.tip ||
+        Math.hypot(dart.tip[0] - previous.tip[0], dart.tip[1] - previous.tip[1]) > 22) return false;
+    if (!dart.flightPoints || !previous.flightPoints) {
+      return Math.hypot(dart.tip[0] - previous.tip[0], dart.tip[1] - previous.tip[1]) <= 8;
+    }
+
+    let overlap = 0, samples = 0;
+    for (let i = 0; i < dart.flightPoints.length; i += 10) {
+      const [x, y] = dart.flightPoints[i];
+      samples++;
+      if (previous.flightPoints.some(([px, py]) => Math.abs(px - x) <= 8 && Math.abs(py - y) <= 8)) overlap++;
+    }
+    return samples > 0 && overlap >= samples * .72;
+  }
+
   function inspectImpact(scan, baseline, current, previous, mask, width, now) {
     const dart = findFlightDart(baseline, current, mask, width, previous);
     const size = dart?.size || 0;
@@ -469,7 +485,7 @@
   }
 
   if (typeof module === "object" && module.exports) {
-    module.exports = { analyseBoard, calibrate, scorePoint, findDart, isImpact, cameraFrame, findFlightDart, inspectImpact, flightRemoved, scoreCameraTip, boardCrop };
+    module.exports = { analyseBoard, calibrate, scorePoint, findDart, isImpact, cameraFrame, findFlightDart, inspectImpact, flightRemoved, scoreCameraTip, boardCrop, repeatsDart };
     return;
   }
 
@@ -491,7 +507,7 @@
   let unclearDart = null, waitingForTurn = false, lastVideoTime, clearFrames = 0;
   let editIndex = -1, suggestedHit, pendingCorrection = null, submitAt = Infinity, lastAnalysis = -Infinity, moved = false, movementSuspected = false, alignmentFailures = 0, nextAlignmentCheck = 0;
   let calibrationOpen = false, calibrationEnds = Infinity, nextEmptyRefresh = 0;
-  let calibrationOutline = [], lastOccupied, alignmentFrame, project;
+  let calibrationOutline = [], lastOccupied, alignmentFrame, project, shiftedOutline;
 
   const Audio = window.AudioContext || window.webkitAudioContext;
   const detection = $("botCameraDetection");
@@ -698,6 +714,13 @@
   }
 
   function registerDart(hit, frame, source = "Camera") {
+    if (source === "Camera" && hits.some(previous => repeatsDart(hit, previous))) {
+      if (frame && queuedImpact === null) baseline = frame;
+      impactScan = queuedImpact = candidate = null;
+      impactHeard = false;
+      showDetection("That dart is already counted. Watching for the next dart.");
+      return;
+    }
     const heard = impactHeard ? "Sound cue. " : "";
     showDetection(`Dart ${hits.length + 1} · ${heard}${source}: ${hit.label}.`);
     impactHeard = false;
@@ -837,6 +860,7 @@
     if (alignmentFrame && bullShift < canvas.width * .01 &&
         ringAgreement(alignmentFrame, current) >= .60) {
       movementSuspected = false;
+      shiftedOutline = null;
       alignmentFailures = 0;
       return;
     }
@@ -851,9 +875,20 @@
     }
     if (outline) {
       alignmentFailures = 0;
-      movementSuspected = false;
       const movedPoints = outline.filter(([x, y], i) => Math.hypot(x - points[i][0], y - points[i][1]) > canvas.width * .028).length;
-      if (movedPoints < 3) return;
+      if (movedPoints < 3) {
+        movementSuspected = false;
+        shiftedOutline = null;
+        return;
+      }
+      // Confirm a displaced fit twice so a wobbling flight or autofocus
+      // change cannot pause scoring after just one poor alignment fit.
+      if (!shiftedOutline || outline.filter(([x, y], i) =>
+          Math.hypot(x - shiftedOutline[i][0], y - shiftedOutline[i][1]) <= canvas.width * .016).length < 3) {
+        shiftedOutline = outline;
+        movementSuspected = true;
+        return;
+      }
     } else if (++alignmentFailures < 2) return;
     moved = true;
     impactScan = null;
@@ -1005,17 +1040,13 @@
             impactScan = null;
             const overlap = result.nearbyFlight && hits.find(hit => hit.flightPoints?.some(([x, y]) =>
               Math.hypot(x - result.nearbyFlight[0], y - result.nearbyFlight[1]) < 14));
-            if (!result.possibleBounce && overlap) {
-              registerDart({ ...overlap, estimated: true }, current, "Estimated");
-            } else {
-              queuedImpact = null;
-              suggestedHit = result.possibleBounce ? null : hits.at(-1);
-              unresolvedImpact = true;
-              renderHits();
-              showDetection(result.possibleBounce
-                ? `Dart ${hits.length + 1} · Possible bounce-out. Use Miss to confirm zero.`
-                : `Dart ${hits.length + 1} · Impact heard but no score found. Tap ? to enter this dart.`);
-            }
+            queuedImpact = null;
+            suggestedHit = result.possibleBounce ? null : overlap || hits.at(-1);
+            unresolvedImpact = true;
+            renderHits();
+            showDetection(result.possibleBounce
+              ? `Dart ${hits.length + 1} · Possible bounce-out. Use Miss to confirm zero.`
+              : `Dart ${hits.length + 1} · Impact heard but no score found. Tap ? to enter this dart.`);
           }
         } else if (baseline && hits.length < 3 && previousFrame && !impactStream && now >= impactReadyAt) {
           const dart = findDart(baseline, current, dartMask, canvas.width, previousFrame);
@@ -1189,6 +1220,7 @@
   function resetAlignment() {
     closeEditor();
     moved = movementSuspected = false;
+    shiftedOutline = null;
     alignmentFailures = 0;
     setup.textContent = "Analyse dartboard";
     suggestedHit = null;
