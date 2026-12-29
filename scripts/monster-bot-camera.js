@@ -204,7 +204,7 @@
   const Audio = window.AudioContext || window.webkitAudioContext;
   const detection = $("botCameraDetection");
   const impactStatus = $("botCameraImpactStatus");
-  let impactPreferred = true, impactHeard = false;
+  let impactPreferred = true, impactHeard = false, impactReadyAt = Infinity;
   let impactStream, impactContext, impactLoop, impactRequest = 0, impactUntil = 0;
 
   function stopImpact() {
@@ -256,11 +256,11 @@
         const rms = Math.sqrt(energy / samples.length);
         const impact = now >= warmup && isImpact(peak, rms, background);
         if (!impact) background += .04 * (rms - background);
-        if (impact && baseline && !awaitingClear && !submissionFailed &&
+        if (impact && now >= impactReadyAt && baseline && !awaitingClear && !submissionFailed &&
             hits.length < 3 && scorer.voiceReady() && now > impactUntil) {
           impactUntil = now + 1050;
           impactHeard = true;
-          showDetection(`Dart ${hits.length + 1} · Impact heard. Looking for the tip…`);
+          showDetection(`Dart ${hits.length + 1} · Sharp sound detected. Checking for a dart…`);
         }
         impactLoop = requestAnimationFrame(listen);
       }
@@ -314,7 +314,8 @@
 
   function readyForImpact() {
     impactHeard = false;
-    showDetection(impactStream ? "Listening for the first dart impact…" : "");
+    impactReadyAt = performance.now() + 700;
+    showDetection(impactStream ? "Listening for a possible dart impact…" : "");
   }
 
   function renderHits() {
@@ -364,7 +365,7 @@
   }
 
   function registerDart(hit, frame, source = "Camera") {
-    const heard = impactHeard ? "Impact heard. " : "";
+    const heard = impactHeard ? "Sound cue. " : "";
     showDetection(`Dart ${hits.length + 1} · ${heard}${source}: ${hit.label}.`);
     impactHeard = false;
     impactUntil = 0;
@@ -413,7 +414,7 @@
         baseline = current;
         candidate = null;
         renderHits();
-        setStatus("Ready. Throw a dart, or tap its tip in the preview if it is missed.");
+        setStatus("Ready. Throw a dart.");
         readyForImpact();
       } else if (!awaitingClear && hits.length === 3 && scorer.voiceReady()) {
         submitVisit();
@@ -422,14 +423,14 @@
             changedPixels(emptyBoard, current) < Math.max(14, mask.length * .0015)) {
           baseline = current;
           renderHits();
-          setStatus("Ready. Throw a dart, or tap its tip in the preview if it is missed.");
+          setStatus("Ready. Throw a dart.");
           readyForImpact();
         }
         if (baseline && hits.length < 3 && previousFrame) {
           const afterImpact = impactUntil > 0 && performance.now() <= impactUntil;
           if (impactUntil && !afterImpact) {
             impactUntil = 0;
-            showDetection(`Dart ${hits.length + 1} · Impact heard. Camera couldn’t locate the tip. Tap it in the preview or use Miss.`);
+            showDetection(`Dart ${hits.length + 1} · Sharp sound detected, but no dart tip was located. Use Miss for a bounce-out or switch to keypad to score the visit.`);
           }
           const dart = findDart(baseline, current, dartMask, canvas.width, previousFrame, afterImpact);
           const sameDart = dart && candidate &&
@@ -443,8 +444,8 @@
             candidate = dart;
             unclearDart = sameDart && !dart.tip ? dart.centre : null;
             if (unclearDart) {
-              const heard = impactHeard ? "Impact heard. " : "";
-              showDetection(`Dart ${hits.length + 1} · ${heard}Camera saw a change but couldn’t locate the tip. Tap it in the preview.`);
+              const heard = impactHeard ? "Sound cue. " : "";
+              showDetection(`Dart ${hits.length + 1} · ${heard}Camera saw a change but couldn’t locate the tip. Switch to keypad to score the visit.`);
             }
           }
         } else { candidate = null; unclearDart = null; }
@@ -577,6 +578,7 @@
   }
 
   function resetAlignment() {
+    impactReadyAt = Infinity;
     impactHeard = false;
     showDetection("");
     impactUntil = 0;

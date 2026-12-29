@@ -168,11 +168,14 @@ test("camera mode is Casual-only and submits a three-dart visit exactly once", a
   now += 650;
   audioFrame(now);
   const detection = elements.get("botCameraDetection");
-  assert.match(detection.textContent, /Dart 1 · Impact heard/);
+  assert.match(detection.textContent, /Listening/);
+  now += 100;
+  audioFrame(now);
+  assert.match(detection.textContent, /Dart 1 · Sharp sound detected/);
   assert.deepEqual(submitted, []);
   now += 1100;
   tick();
-  assert.match(detection.textContent, /couldn’t locate the tip/);
+  assert.match(detection.textContent, /no dart tip was located/);
   pixels.set(empty);
   const miss = elements.get("botCameraMiss");
   assert.equal(miss.disabled, false);
@@ -185,7 +188,7 @@ test("camera mode is Casual-only and submits a three-dart visit exactly once", a
   }
   for (let i = 0; i < 6; i++) tick();
   assert.equal(elements.get("botCameraTotal").textContent, 12);
-  assert.match(detection.textContent, /Dart 1 · Impact heard. Camera: 12/);
+  assert.match(detection.textContent, /Dart 1 · Sound cue. Camera: 12/);
   miss.event_click();
   assert.deepEqual(submitted, []);
   miss.event_click();
