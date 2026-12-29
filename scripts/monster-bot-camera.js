@@ -57,7 +57,11 @@
     const y = (Math.min(...ys) + Math.max(...ys)) / 2;
     const radius = Math.ceil(Math.max(...outline.map(([px, py]) => Math.hypot(px - x, py - y))));
     if (!radius || x < 0 || x > width || y < 0 || y > height) return null;
-    return { left: x - radius, top: y - radius, width: radius * 2, height: radius * 2, x, y, radius };
+    const guide = Array.from({ length: 64 }, (_, i) => {
+      const angle = i * Math.PI / 32;
+      return project(1.30 * Math.cos(angle), 1.30 * Math.sin(angle));
+    });
+    return { left: x - radius, top: y - radius, width: radius * 2, height: radius * 2, guide };
   }
 
   function scorePoint(x, y) {
@@ -78,42 +82,78 @@
   }
 
   function scoreCameraTip(point, transform, empty, width, project) {
-    const [boardX, boardY] = transform(...point);
-    const score = scorePoint(boardX, boardY);
-    const radius = Math.hypot(boardX, boardY) * 170;
-    const nearTreble = radius >= 94 && radius <= 112;
-    const nearDouble = radius >= 157 && radius <= 175;
-    if (!nearTreble && !nearDouble && radius > 22 && radius < 156 && project && empty?.ringColour) {
-      const angle = Math.atan2(boardX, -boardY);
-      const step = Math.PI / 10, centre = Math.round(angle / step) * step;
-      const fromCentre = angle - centre;
-      if (Math.abs(fromCentre) >= step * .24) {
-        const neighbour = centre + Math.sign(fromCentre) * step;
-        const lightAt = ([x, y]) => empty[Math.round(y) * width + Math.round(x)];
-        const sample = a => lightAt(project(Math.sin(a) * radius / 170, -Math.cos(a) * radius / 170));
-        const here = lightAt(point), first = sample(centre), second = sample(neighbour);
-        if (Math.abs(first - second) >= 55 && Math.abs(here - second) < 32 &&
-            Math.abs(here - first) > 50 && !empty.ringColour[Math.round(point[1]) * width + Math.round(point[0])]) {
-          return scorePoint(Math.sin(neighbour) * radius / 170, -Math.cos(neighbour) * radius / 170);
-        }
-      }
-    }
-    if ((!nearTreble && !nearDouble) || !empty?.ringColour) return score;
-    const angle = Math.atan2(boardX, -boardY);
-    const wedge = (Math.round(angle / (Math.PI / 10)) + 20) % 20;
-    const colour = wedge % 2 ? -1 : 1;
-    const [x, y] = point.map(Math.round);
-    let matches = 0;
+    const [x, y] = transform(...point);
+    const score = scorePoint(x, y);
+    const normalizedRadius = Math.hypot(x, y), radius = normalizedRadius * 170;
+    if (!empty?.ringColour || radius < 22 || radius > 175) return score;
+
+    const step = Math.PI / 10, angle = Math.atan2(x, -y), angleIndex = angle / step;
+    const fitted = Math.round(angleIndex);
+    const wedge = index => ((index % 20) + 20) % 20;
+    const expectedRing = index => wedge(index) % 2 ? -1 : 1;
+    const [px, py] = point.map(Math.round);
+    const at = (column, row) => row >= 0 && column >= 0 && column < width ? row * width + column : -1;
+    const centre = at(px, py);
+    let red = 0, green = 0;
     for (let dy = -1; dy <= 1; dy++) {
       for (let dx = -1; dx <= 1; dx++) {
-        if (x + dx >= 0 && x + dx < width && y + dy >= 0 &&
-            empty.ringColour[(y + dy) * width + x + dx] === colour) matches++;
+        const colour = empty.ringColour[at(px + dx, py + dy)];
+        if (colour === 1) red++;
+        if (colour === -1) green++;
       }
     }
-    const centreMatches = empty.ringColour[y * width + x] === colour;
-    if (matches < 6 && !(centreMatches && matches >= 4)) return score;
-    const multiplier = nearTreble ? 3 : 2;
-    return { value: wedges[wedge] * multiplier, label: (nearTreble ? "T" : "D") + wedges[wedge] };
+    const ring = red >= 6 || red >= 4 && empty.ringColour[centre] === 1 ? 1 :
+      green >= 6 || green >= 4 && empty.ringColour[centre] === -1 ? -1 : 0;
+    const nearTreble = radius >= 93 && radius <= 114;
+    const nearDouble = radius >= 155 && radius <= 175;
+    const closestMatching = colour => {
+      if (expectedRing(fitted) === colour) return fitted;
+      const neighbour = angleIndex >= fitted ? fitted + 1 : fitted - 1;
+      // Colour distinguishes adjacent sectors. Geometry still resolves
+      // sectors of the same colour, so don't jump across a whole segment.
+      return Math.abs(angleIndex - neighbour) <= .78 ? neighbour : null;
+    };
+    const classified = (index, multiplier) => ({
+      value: wedges[wedge(index)] * multiplier,
+      label: (multiplier === 2 ? "D" : multiplier === 3 ? "T" : "") + wedges[wedge(index)]
+    });
+
+    if (ring && (nearTreble || nearDouble)) {
+      const index = closestMatching(ring);
+      if (index !== null) return classified(index, nearTreble ? 3 : 2);
+      return { ...score, uncertain: true };
+    }
+
+    if (!score.value || !project || ring) return score;
+    // Compare the local sisal to the expected black and white beds at a
+    // nearby radius. Sampling both colours adapts to lighting and exposure.
+    const sampleRadius = radius >= 94 && radius <= 111 ? (radius < 103 ? .53 : .68) :
+      radius >= 157 ? .88 : normalizedRadius;
+    const luma = ([sx, sy]) => {
+      const column = Math.round(sx), row = Math.round(sy);
+      const samples = [[0, 0], [-1, 0], [1, 0], [0, -1], [0, 1]]
+        .map(([dx, dy]) => empty[at(column + dx, row + dy)]).filter(Number.isFinite)
+        .sort((first, second) => first - second);
+      return samples.length ? samples[Math.floor(samples.length / 2)] : NaN;
+    };
+    const sample = index => luma(project(Math.sin(index * step) * sampleRadius, -Math.cos(index * step) * sampleRadius));
+    const neighbour = angleIndex >= fitted ? fitted + 1 : fitted - 1;
+    const fittedLight = sample(fitted), nearbyLight = sample(neighbour);
+    const black = expectedRing(fitted) === 1 ? fittedLight : nearbyLight;
+    const white = expectedRing(fitted) === -1 ? fittedLight : nearbyLight;
+    if (white - black < 48 || !Number.isFinite(white - black)) return score;
+    const tipLight = luma(point), contrast = white - black;
+    const colour = tipLight <= black + contrast * .35 ? 1 :
+      tipLight >= white - contrast * .35 ? -1 : 0;
+    if (!colour) {
+      return Math.abs(angleIndex - fitted) > .43 ? { ...score, uncertain: true } : score;
+    }
+    const index = closestMatching(colour);
+    if (index === null) return { ...score, uncertain: true };
+    if (index !== fitted || Math.max(red, green) <= 1 && /^[DT]/.test(score.label)) {
+      return classified(index, 1);
+    }
+    return score;
   }
 
   function analyseBoard(data, width, height) {
@@ -971,7 +1011,15 @@
           const result = inspectImpact(impactScan, baseline, current, previousFrame, dartMask, canvas.width, now);
           if (result?.tip) {
             const hit = scoreCameraTip(result.tip, transform, emptyBoard, canvas.width, project);
-            if (hit.value) registerDart({ ...hit, tip: result.tip, flightPoints: result.flightPoints }, current);
+            if (hit.uncertain) {
+              impactScan = queuedImpact = null;
+              suggestedHit = hit;
+              unresolvedImpact = true;
+              renderHits();
+              showDetection(`Dart ${hits.length + 1} · Near a wire. Tap ? to confirm the score.`);
+            } else if (hit.value) {
+              registerDart({ ...hit, tip: result.tip, flightPoints: result.flightPoints }, current);
+            }
           } else if (result) {
             impactScan = null;
             const overlap = result.nearbyFlight && hits.find(hit => hit.flightPoints?.some(([x, y]) =>
@@ -997,7 +1045,9 @@
         context.strokeStyle = calibrationEnds === Infinity ? "#ffe069" : "#79edb0";
         context.lineWidth = Math.max(3, canvas.width / 150);
         context.beginPath();
-        context.arc(calibrationCircle.x, calibrationCircle.y, calibrationCircle.radius, 0, Math.PI * 2);
+        context.moveTo(...calibrationCircle.guide[0]);
+        for (const point of calibrationCircle.guide.slice(1)) context.lineTo(...point);
+        context.closePath();
         context.stroke();
       }
       return;

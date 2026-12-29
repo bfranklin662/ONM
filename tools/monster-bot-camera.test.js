@@ -16,9 +16,9 @@ test("board calibration maps an angled board to its four reference points", () =
 test("the board preview uses a circle and keeps room around the number ring", () => {
   const crop = boardCrop([[140, 30], [250, 130], [140, 230], [30, 130]], 280, 260);
   assert.equal(crop.width, crop.height);
-  assert.equal(crop.x, 140);
-  assert.equal(crop.y, 130);
-  assert.ok(crop.radius > 140);
+  assert.equal(crop.left + crop.width / 2, 140);
+  assert.equal(crop.top + crop.height / 2, 130);
+  assert.ok(crop.width > 280);
 });
 test("board coordinates score the bull, trebles, doubles, singles and misses", () => {
   const hits = [
@@ -84,6 +84,18 @@ test("a high-visibility flight leads to the narrow shaft tip despite unrelated n
   assert.ok(Math.abs(hit.tip[1] - 65) < 2);
 });
 
+test("ring colour can resolve the number and multiplier on either side of a wire", () => {
+  const width = 20;
+  const empty = { ringColour: new Int8Array(width * width) };
+  const angle = .18;
+  const mapped = radius => () => [Math.sin(angle) * radius, -Math.cos(angle) * radius];
+  for (let y = 9; y <= 11; y++) for (let x = 9; x <= 11; x++) empty.ringColour[y * width + x] = 1;
+  assert.equal(scoreCameraTip([10, 10], mapped(.61), empty, width).label, "T20");
+  assert.equal(scoreCameraTip([10, 10], mapped(.98), empty, width).label, "D20");
+  for (let y = 9; y <= 11; y++) for (let x = 9; x <= 11; x++) empty.ringColour[y * width + x] = -1;
+  assert.equal(scoreCameraTip([10, 10], mapped(.61), empty, width).label, "T1");
+});
+
 test("the empty-board colour resolves a tip on the treble wire", () => {
   const width = 20;
   const empty = { ringColour: new Int8Array(width * width) };
@@ -105,11 +117,14 @@ test("a strong light-dark edge can correct a single near a sector wire", () => {
   const angle = .18;
   const transform = () => [Math.sin(angle) * .48, -Math.cos(angle) * .48];
   const project = x => [x > .05 ? 48 : 38, 30];
-  empty[30 * width + 48] = 220;
-  empty[30 * width + 38] = 45;
-  empty[30 * width + 40] = 48;
+  function setBed(x, value) {
+    for (const [dx, dy] of [[0, 0], [0, -1], [0, 1], [-1, 0], [1, 0]]) empty[(30 + dy) * width + x + dx] = value;
+  }
+  setBed(48, 220);
+  setBed(38, 45);
+  setBed(40, 48);
   assert.equal(scoreCameraTip(point, transform, empty, width, project).label, "20");
-  empty[30 * width + 40] = 220;
+  setBed(40, 220);
   assert.equal(scoreCameraTip(point, transform, empty, width, project).label, "1");
 });
 
