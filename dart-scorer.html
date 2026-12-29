@@ -9,6 +9,7 @@
   <link rel="stylesheet" href="styles/buttons.css">
   <link rel="stylesheet" href="styles/dart-scorer.css?v=20261204-tournament-match-controls" />
   <link rel="stylesheet" href="styles/versus.css?v=20261202-versus-history" />
+  <link rel="stylesheet" href="styles/monster-bot-camera.css?v=1" />
   <link rel="stylesheet" href="styles/monster-bot-scorer.css?v=20261222-voice-and-restart" />
   <link rel="stylesheet" href="styles/monster-bot-splash.css?v=20261023-branded-splash" />
   <link rel="stylesheet" href="styles/profile.css?v=20261127-auth-spinner" />
@@ -338,6 +339,9 @@
         <button id="quitGameBtn" type="button" class="pillBtn" title="Quit game">×</button>
         <div id="gameTitleText" class="gameTitleText">501 · Best of 3 · Straight in</div>
         <div class="gameBarActions">
+          <button id="botCameraOpen" type="button" class="pillBtn" title="Camera scoring beta" aria-label="Camera scoring beta" hidden>
+            <svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="1.8" aria-hidden="true"><path d="M3 7h4l2-3h6l2 3h4v13H3z"/><circle cx="12" cy="13" r="3.5"/></svg>
+          </button>
           <button id="statsBtn" type="button" class="pillBtn" title="Stats">📊</button>
           <button id="gameSettingsBtn" type="button" class="pillBtn" title="Settings">⚙</button>
           <button id="fullscreenBtn" type="button" class="pillBtn" title="Fullscreen">⛶</button>
@@ -875,9 +879,31 @@
   <script defer src="scripts/versus-challenges.js?v=20261202-versus-history"></script>
 <script defer src="scripts/tournament-scorer-layout.js?v=20261204"></script>
 <script defer src="scripts/dart-scorer.js?v=20261222-mic-audio-handoff"></script>
-  <script defer src="scripts/monster-bot-launch.js?v=20261222-level-game-on"></script>
+  <script defer src="scripts/monster-bot-launch.js?v=20261229-casual-camera"></script>
   <script defer src="scripts/monster-bot-scorer.js?v=20261223-bull-tier-scores"></script>
-  <script defer src="scripts/monster-bot-voice.js?v=20261222-audio-session"></script>
+  <dialog id="botCameraDialog" class="botCameraDialog" aria-labelledby="botCameraTitle">
+    <div class="botCameraHeading"><h2 id="botCameraTitle">Camera scoring beta</h2><button id="botCameraClose" class="btn btnGhost" type="button">Back to scorer</button></div>
+    <p>Mount the phone slightly to one side and frame the whole board. Camera frames stay on this device.</p>
+    <div class="botCameraPreview">
+      <video id="botCameraVideo" muted playsinline aria-hidden="true"></video>
+      <canvas id="botCameraCanvas" aria-label="Dartboard preview"></canvas>
+    </div>
+    <p id="botCameraStatus" role="status"></p>
+    <div class="botCameraControls">
+      <label>Flights point <select id="botCameraDirection"><option value="left">Left in the preview</option><option value="right">Right in the preview</option></select></label>
+      <button id="botCameraSetup" class="btn btnGhost" type="button" disabled>Recalibrate</button>
+      <button id="botCameraStartVisit" class="btn btnGhost" type="button" disabled>Start visit</button>
+      <button id="botCameraMiss" class="btn btnGhost" type="button" disabled>Miss</button>
+      <button id="botCameraUndo" class="btn btnGhost" type="button" disabled>Undo detection</button>
+    </div>
+    <div id="botCameraHits" aria-live="polite">Waiting for darts</div>
+    <div class="botCameraControls">
+      <label>Visit total <input id="botCameraTotal" inputmode="numeric" maxlength="3" autocomplete="off"></label>
+      <button id="botCameraSubmit" class="btn btnPrimary" type="button">Submit score</button>
+    </div>
+  </dialog>
+  <script defer src="scripts/monster-bot-voice.js?v=20261229-camera-pause"></script>
+  <script defer src="scripts/monster-bot-camera.js?v=1"></script>
   <script>
     function toggleSidebar() {
       const sidebar = document.getElementById("sidebar");

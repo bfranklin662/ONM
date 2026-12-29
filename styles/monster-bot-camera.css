@@ -1,0 +1,47 @@
+#botCameraOpen[hidden] { display: none }
+#botCameraOpen svg { vertical-align: middle }
+.botCameraDialog {
+  width: min(560px, calc(100vw - 20px));
+  max-height: calc(100dvh - 20px);
+  box-sizing: border-box;
+  padding: 14px;
+  color: #ecf7ee;
+  background: #142a20;
+  border: 1px solid #5d8270;
+  border-radius: 14px;
+  overflow: auto;
+}
+.botCameraDialog::backdrop { background: #08150fe0 }
+.botCameraDialog p { margin: 8px 0; font-size: .86rem }
+.botCameraHeading, .botCameraControls {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 7px;
+}
+.botCameraHeading { justify-content: space-between }
+.botCameraHeading h2 { margin: 0; font-size: 1.05rem }
+.botCameraControls label { display: inline-flex; align-items: center; gap: 5px; font-size: .82rem }
+.botCameraControls .btn { min-height: 34px; padding: 6px 9px; font-size: .78rem }
+.botCameraControls input, .botCameraControls select {
+  padding: 6px;
+  color: #ecf7ee;
+  background: #0b1d14;
+  border: 1px solid #5d8270;
+  border-radius: 6px;
+}
+.botCameraControls input { width: 4ch }
+.botCameraPreview { position: relative; }
+#botCameraVideo { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: contain; }
+#botCameraCanvas {
+  position: relative;
+  display: block;
+  width: auto;
+  max-width: 100%;
+  max-height: 48dvh;
+  margin-inline: auto;
+  background: #0b1d14;
+  border-radius: 7px;
+  cursor: crosshair;
+}
+#botCameraHits { margin: 8px 0; color: #ffdc79; font-weight: 700 }
