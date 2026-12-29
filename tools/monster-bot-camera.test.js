@@ -186,6 +186,7 @@ test("camera mode is Casual-only and submits a three-dart visit exactly once", a
           hidden: true, readyState: 4, videoWidth: 640, videoHeight: 400,
           play: async () => {},
           focus() {}, setAttribute() {},
+          showModal() { this.open = true; }, close() { this.open = false; },
           closest: () => ({ classList: { add() {} } }),
           getBoundingClientRect: () => ({ left: 0, top: 0, width: 640, height: 400 }),
           getContext: () => ({
@@ -224,8 +225,7 @@ test("camera mode is Casual-only and submits a three-dart visit exactly once", a
     if (sector % 2 && ((radius >= .947 && radius <= 1) || (radius >= .58 && radius <= .63))) pixels[(y * 640 + x) * 4 + 1] = 120;
   }
   const empty = pixels.slice();
-  elements.get("botCameraSetup").event_click();
-  for (let i = 0; i < 4; i++) tick();
+  for (let i = 0; i < 7; i++) { now += 150; tick(); }
   assert.match(elements.get("botCameraStatus").textContent, /^Ready/);
   for (let i = 0; i < 30; i++) pixels[(1000 + i * 409) * 4 + 1] = 65;
   for (let i = 0; i < 5; i++) tick();
@@ -242,7 +242,7 @@ test("camera mode is Casual-only and submits a three-dart visit exactly once", a
   assert.deepEqual(submitted, []);
   now += 1100;
   tick();
-  assert.match(detection.textContent, /No dart tip was located/);
+  assert.match(detection.textContent, /Impact heard. Tap the empty slot/);
   now += 100;
   audioFrame(now);
   for (let y = 90; y < 105; y++) for (let x = 200; x < 215; x++) {
@@ -272,14 +272,24 @@ test("camera mode is Casual-only and submits a three-dart visit exactly once", a
   for (let i = 0; i < 6; i++) tick();
   assert.equal(elements.get("botCameraTotal").textContent, 12);
   assert.match(detection.textContent, /Dart 1 · Camera: 12/);
+  elements.get("botCameraHits").event_click({
+    target: { closest: () => ({ dataset: { cameraDart: "0" } }) }
+  });
+  assert.equal(elements.get("botCameraEditValue").value, "12");
+  elements.get("botCameraEditValue").value = "16";
+  elements.get("botCameraEditForm").event_submit({ preventDefault() {} });
+  assert.equal(elements.get("botCameraTotal").textContent, 16);
   miss.event_click();
   assert.deepEqual(submitted, []);
   miss.event_click();
-  assert.deepEqual(submitted, [12]);
+  assert.deepEqual(submitted, []);
+  now += 1650;
+  tick();
+  assert.deepEqual(submitted, [16]);
   assert.equal(miss.disabled, true);
   assert.equal(elements.get("botCameraClear").hidden, false);
   for (let i = 0; i < 4; i++) tick();
-  assert.deepEqual(submitted, [12]);
+  assert.deepEqual(submitted, [16]);
   pixels.set(empty);
   elements.get("botCameraClear").event_click();
   assert.equal(elements.get("botCameraClear").hidden, true);
@@ -290,5 +300,5 @@ test("camera mode is Casual-only and submits a three-dart visit exactly once", a
   tick();
   assert.match(elements.get("botCameraStatus").textContent, /^Ready/);
   assert.equal(miss.disabled, false);
-  assert.deepEqual(submitted, [12]);
+  assert.deepEqual(submitted, [16]);
 });
