@@ -98,6 +98,22 @@ test("the empty-board colour resolves a tip on the treble wire", () => {
   assert.equal(scoreCameraTip([11, 10], transform, empty, width).label, "5");
 });
 
+test("a strong light-dark edge can correct a single near a sector wire", () => {
+  const width = 80;
+  const empty = new Uint8Array(width * width).fill(130);
+  empty.ringColour = new Int8Array(empty.length);
+  const point = [40, 30];
+  const angle = .18;
+  const transform = () => [Math.sin(angle) * .48, -Math.cos(angle) * .48];
+  const project = x => [x > .05 ? 48 : 38, 30];
+  empty[30 * width + 48] = 220;
+  empty[30 * width + 38] = 45;
+  empty[30 * width + 40] = 48;
+  assert.equal(scoreCameraTip(point, transform, empty, width, project).label, "20");
+  empty[30 * width + 40] = 220;
+  assert.equal(scoreCameraTip(point, transform, empty, width, project).label, "1");
+});
+
 test("board clearance checks the recorded flight even after it shifts slightly", () => {
   const width = 80;
   const frame = new Uint8Array(width * 80);
@@ -272,8 +288,9 @@ test("camera mode is Casual-only and submits a three-dart visit exactly once", a
   assert.deepEqual(submitted, []);
   now += 1100;
   tick();
-  assert.match(detection.textContent, /Impact heard. Tap the empty slot/);
-  now += 100;
+  assert.match(detection.textContent, /Impact heard but no score found/);
+  assert.match(elements.get("botCameraHits").innerHTML, />\?<\/button>/);
+  now += 400;
   audioFrame(now);
   for (let y = 90; y < 105; y++) for (let x = 200; x < 215; x++) {
     const i = (y * 640 + x) * 4;

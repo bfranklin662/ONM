@@ -84,10 +84,14 @@ body.botCameraActive #botCameraToggle .botVoiceKeypad { display: block }
   border-radius: 8px;
 }
 #botCameraPreview[data-calibrating="true"] #botCameraCanvas {
-  width: auto;
-  height: auto;
-  max-width: 100%;
-  max-height: 100%;
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  object-fit: contain;
+  max-width: none;
+  max-height: none;
+  margin: 0;
   border-radius: 0;
 }
 #botCameraVideo { opacity: 0; }
@@ -117,15 +121,6 @@ body.botCameraActive #botCameraToggle .botVoiceKeypad { display: block }
   place-items: center;
   pointer-events: none;
   color: #f4fff8;
-}
-#botCameraCalibrationCancel {
-  position: absolute;
-  inset-inline-start: 7px;
-  inset-block-start: 7px;
-  pointer-events: auto;
-  background: #102820;
-  min-height: 30px;
-  padding: 4px 8px;
 }
 .botCameraAim { display: none; }
 .botCameraCalibration[data-success="true"] .botCameraAim {
@@ -160,3 +155,6 @@ body.botCameraActive #botCameraToggle .botVoiceKeypad { display: block }
 @media (prefers-reduced-motion: reduce) {
   .botCameraCalibratedMark, #botCameraPreview[data-board-crop="true"] { animation: none; }
 }
+
+#botCameraEditContext { margin: 0; color: #ffdc79; }
+#botCameraEditContext:empty { display: none; }

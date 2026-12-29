@@ -77,12 +77,27 @@
     return 0;
   }
 
-  function scoreCameraTip(point, transform, empty, width) {
+  function scoreCameraTip(point, transform, empty, width, project) {
     const [boardX, boardY] = transform(...point);
     const score = scorePoint(boardX, boardY);
     const radius = Math.hypot(boardX, boardY) * 170;
     const nearTreble = radius >= 94 && radius <= 112;
     const nearDouble = radius >= 157 && radius <= 175;
+    if (!nearTreble && !nearDouble && radius > 22 && radius < 156 && project && empty?.ringColour) {
+      const angle = Math.atan2(boardX, -boardY);
+      const step = Math.PI / 10, centre = Math.round(angle / step) * step;
+      const fromCentre = angle - centre;
+      if (Math.abs(fromCentre) >= step * .32) {
+        const neighbour = centre + Math.sign(fromCentre) * step;
+        const lightAt = ([x, y]) => empty[Math.round(y) * width + Math.round(x)];
+        const sample = a => lightAt(project(Math.sin(a) * radius / 170, -Math.cos(a) * radius / 170));
+        const here = lightAt(point), first = sample(centre), second = sample(neighbour);
+        if (Math.abs(first - second) >= 55 && Math.abs(here - second) < 32 &&
+            Math.abs(here - first) > 50 && !empty.ringColour[Math.round(point[1]) * width + Math.round(point[0])]) {
+          return scorePoint(Math.sin(neighbour) * radius / 170, -Math.cos(neighbour) * radius / 170);
+        }
+      }
+    }
     if ((!nearTreble && !nearDouble) || !empty?.ringColour) return score;
     const angle = Math.atan2(boardX, -boardY);
     const wedge = (Math.round(angle / (Math.PI / 10)) + 20) % 20;
@@ -476,13 +491,14 @@
   let unclearDart = null, waitingForTurn = false, lastVideoTime, clearFrames = 0;
   let editIndex = -1, suggestedHit, pendingCorrection = null, submitAt = Infinity, lastAnalysis = -Infinity, moved = false, movementSuspected = false, alignmentFailures = 0, nextAlignmentCheck = 0;
   let calibrationOpen = false, calibrationEnds = Infinity, nextEmptyRefresh = 0;
-  let calibrationOutline = [], lastOccupied, alignmentFrame;
+  let calibrationOutline = [], lastOccupied, alignmentFrame, project;
 
   const Audio = window.AudioContext || window.webkitAudioContext;
   const detection = $("botCameraDetection");
   const impactStatus = $("botCameraImpactStatus");
   let impactPreferred = true, impactHeard = false, impactReadyAt = Infinity;
   let impactStream, impactContext, impactLoop, impactRequest = 0, impactScan, lastCameraFrame = 0;
+  let lastImpact = -Infinity, queuedImpact = null, unresolvedImpact = false;
 
   function stopImpact() {
     impactRequest++;
@@ -491,7 +507,7 @@
     impactStream?.getTracks().forEach(track => track.stop());
     impactContext?.close().catch(() => {});
     impactStream = impactContext = null;
-    impactScan = null;
+    impactScan = queuedImpact = null;
     impactHeard = false;
     impactStatus.textContent = "";
     impactButton.disabled = false;
@@ -532,13 +548,16 @@
           energy += sample * sample;
         }
         const rms = Math.sqrt(energy / samples.length);
-        const impact = now >= warmup && isImpact(peak, rms, background);
+        const solidImpact = peak >= Math.max(.075, 8 * background) &&
+          rms >= Math.max(.012, 3 * background) && peak >= 1.85 * rms;
+        const impact = now >= warmup && (isImpact(peak, rms, background) || solidImpact);
         if (!impact) background += .04 * (rms - background);
-        if (impact && !calibrationOpen && now >= impactReadyAt && baseline && !awaitingClear && !submissionFailed && pendingCorrection === null &&
-            hits.length < 3 && scorer.voiceReady() && !impactScan && !moved && editIndex < 0) {
-          impactScan = { started: now, clearFrames: 0 };
-          impactHeard = true;
-          showDetection(`Dart ${hits.length + 1} · Sharp sound detected. Checking for a dart…`);
+        if (impact && !calibrationOpen && now >= impactReadyAt && now - lastImpact >= 380 &&
+            baseline && !awaitingClear && !submissionFailed && pendingCorrection === null &&
+            hits.length < 3 && scorer.voiceReady() && !moved && editIndex < 0) {
+          lastImpact = now;
+          if (impactScan) queuedImpact ??= now;
+          else beginImpact(now);
         }
         if (impactScan && now - lastCameraFrame >= 55) capture();
         impactLoop = requestAnimationFrame(listen);
@@ -591,8 +610,17 @@
     detection.hidden = !message;
   }
 
+  function beginImpact(now) {
+    impactScan = { started: now, clearFrames: 0 };
+    impactHeard = true;
+    showDetection(`Dart ${hits.length + 1} · Sharp sound detected. Checking for a dart…`);
+  }
+
   function readyForImpact() {
     impactHeard = false;
+    lastImpact = -Infinity;
+    queuedImpact = null;
+    unresolvedImpact = false;
     impactReadyAt = performance.now() + 700;
     showDetection(impactStream ? "Listening for a possible dart impact…" : "");
   }
@@ -603,7 +631,7 @@
       const canRecord = baseline && !calibrationOpen && !awaitingClear && !waitingForTurn && i <= hits.length;
       const canCorrect = hit && awaitingClear && !scorer.voiceCheckoutPending();
       const editable = Boolean(stream && !submissionFailed && !moved && (canRecord || canCorrect));
-      const label = hit ? (hit.estimated ? "~" : "") + hit.label : "–";
+      const label = hit ? (hit.estimated ? "~" : "") + hit.label : unresolvedImpact && i === hits.length ? "?" : "–";
       return `<button type="button" data-camera-dart="${i}" aria-label="${hit ? "Edit" : "Enter"} dart ${i + 1}: ${label}" ${editable ? "" : "disabled"}>${label}</button>`;
     }).join("");
     total.textContent = hits.reduce((sum, hit) => sum + hit.value, 0);
@@ -641,6 +669,7 @@
       setStatus("Couldn’t align the board. Keep the full scoring ring in view and analyse it again.");
       return;
     }
+    project = fitPerspective(boardAnchors, points);
     mask = [];
     dartMask = [];
     for (let y = 0; y < canvas.height; y++) {
@@ -673,7 +702,8 @@
     showDetection(`Dart ${hits.length + 1} · ${heard}${source}: ${hit.label}.`);
     impactHeard = false;
     impactScan = null;
-    impactReadyAt = performance.now() + 350;
+    impactReadyAt = performance.now();
+    unresolvedImpact = false;
     unclearDart = null;
     if (hit.flightPoints && !hit.estimated) hit.flightPoints = hit.flightPoints.filter((_, i) => i % 10 === 0);
     suggestedHit = null;
@@ -682,9 +712,12 @@
     renderHits();
     if (hits.length < 3) {
       setStatus("Watching for the next dart…");
+      if (queuedImpact !== null && performance.now() - queuedImpact < 900) beginImpact(performance.now());
+      queuedImpact = null;
       return;
     }
     candidate = null;
+    queuedImpact = null;
     submitAt = performance.now() + 1600;
     setStatus("Visit ready. Tap a dart score to correct it.");
   }
@@ -739,7 +772,8 @@
     awaitingClear = false;
     clearFrames = 0;
     submitAt = Infinity;
-    suggestedHit = null;
+    suggestedHit = queuedImpact = null;
+    unresolvedImpact = false;
     hits = [];
     lastOccupied = null;
     emptyBoard = baseline = frame;
@@ -843,6 +877,9 @@
     if (!button || button.disabled || (!awaitingClear && !scorer.voiceReady())) return;
     editIndex = Number(button.dataset.cameraDart);
     $("botCameraEditTitle").textContent = `Dart ${editIndex + 1} score`;
+    $("botCameraEditContext").textContent = unresolvedImpact
+      ? `Dart ${hits.length + 1} was heard but still needs a score.`
+      : "";
     editInput.value = String(hits[editIndex]?.value ?? suggestedHit?.value ?? "");
     $("botCameraEditError").textContent = "";
     editor.showModal();
@@ -866,7 +903,9 @@
       if (awaitingClear) {
         pendingCorrection = hits.reduce((sum, dart) => sum + dart.value, 0);
         showDetection("Correction queued until the bot finishes its turn.");
-      } else showDetection(`Dart ${index + 1} · Corrected to ${hit.label}.`);
+      } else showDetection(unresolvedImpact
+        ? `Dart ${index + 1} corrected to ${hit.label}. Tap ? to enter dart ${hits.length + 1}.`
+        : `Dart ${index + 1} · Corrected to ${hit.label}.`);
       renderHits();
     }
   });
@@ -960,7 +999,7 @@
         if (baseline && previousFrame && impactScan) {
           const result = inspectImpact(impactScan, baseline, current, previousFrame, dartMask, canvas.width, now);
           if (result?.tip) {
-            const hit = scoreCameraTip(result.tip, transform, emptyBoard, canvas.width);
+            const hit = scoreCameraTip(result.tip, transform, emptyBoard, canvas.width, project);
             if (hit.value) registerDart({ ...hit, tip: result.tip, flightPoints: result.flightPoints }, current);
           } else if (result) {
             impactScan = null;
@@ -969,10 +1008,13 @@
             if (!result.possibleBounce && overlap) {
               registerDart({ ...overlap, estimated: true }, current, "Estimated");
             } else {
+              queuedImpact = null;
               suggestedHit = result.possibleBounce ? null : hits.at(-1);
+              unresolvedImpact = true;
+              renderHits();
               showDetection(result.possibleBounce
                 ? `Dart ${hits.length + 1} · Possible bounce-out. Use Miss to confirm zero.`
-                : `Dart ${hits.length + 1} · Impact heard. Tap the empty slot to enter the hidden dart.`);
+                : `Dart ${hits.length + 1} · Impact heard but no score found. Tap ? to enter this dart.`);
             }
           }
         } else if (baseline && hits.length < 3 && previousFrame && !impactStream && now >= impactReadyAt) {
@@ -981,7 +1023,7 @@
             Math.hypot(dart.centre[0] - candidate.centre[0], dart.centre[1] - candidate.centre[1]) < 5;
           if (sameDart && dart.tip && candidate.tip &&
               Math.hypot(dart.tip[0] - candidate.tip[0], dart.tip[1] - candidate.tip[1]) < 5) {
-            const hit = scoreCameraTip(dart.tip, transform, emptyBoard, canvas.width);
+            const hit = scoreCameraTip(dart.tip, transform, emptyBoard, canvas.width, project);
             if (hit.value) registerDart({ ...hit, tip: dart.tip, flightPoints: dart.flightPoints }, current);
             candidate = null;
           } else {
@@ -1156,6 +1198,8 @@
     showDetection("");
     impactScan = null;
     points = calibrationOutline = [];
+    queuedImpact = project = null;
+    unresolvedImpact = false;
     lastOccupied = null;
     transform = alignmentFrame = emptyBoard = baseline = candidate = null;
     stableFrames = 0;
@@ -1165,7 +1209,6 @@
     hits = [];
     renderHits();
   }
-  $("botCameraCalibrationCancel").addEventListener("click", () => window.ONMMonsterCamera.disable());
   settingsToggle.addEventListener("click", () => showSettings(settings.hidden));
   impactButton.addEventListener("click", toggleImpact);
   setup.addEventListener("click", () => {
