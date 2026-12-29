@@ -430,18 +430,23 @@
     scan.clearFrames = size < scan.largestFlight * .25 ? scan.clearFrames + 1 : 0;
     const prior = scan.candidate;
     scan.candidate = dart;
-    if (now >= scan.started + 1050) {
-      return { possibleBounce: scan.largestFlight >= Math.max(90, current.length * .00012) && scan.clearFrames >= 3, nearbyFlight: dart?.centre };
-    }
-    if (now >= scan.started + 230 && dart?.tip && prior?.tip &&
-        Math.hypot(dart.tip[0] - prior.tip[0], dart.tip[1] - prior.tip[1]) < 5) {
-      const fresh = scan.reference && newFlight(scan.reference, current, width);
+    if (dart && scan.reference && (!scan.hasFreshFlight || dart.tip)) {
+      const fresh = newFlight(scan.reference, current, width);
       if (fresh && fresh.length >= dart.size * .65) {
         const [x, y] = axisOf(fresh);
-        if (Math.hypot(x - dart.centre[0], y - dart.centre[1]) <= 20) {
-          return { tip: dart.tip, flightPoints: dart.flightPoints };
-        }
-      }
+        scan.currentFlightIsFresh = Math.hypot(x - dart.centre[0], y - dart.centre[1]) <= 20;
+        scan.hasFreshFlight ||= scan.currentFlightIsFresh;
+      } else scan.currentFlightIsFresh = false;
+    }
+    if (now >= scan.started + 1050) {
+      return {
+        possibleBounce: scan.hasFreshFlight && scan.largestFlight >= Math.max(90, current.length * .00012) && scan.clearFrames >= 3,
+        nearbyFlight: scan.hasFreshFlight ? dart?.centre : null
+      };
+    }
+    if (now >= scan.started + 230 && dart?.tip && prior?.tip && scan.currentFlightIsFresh &&
+        Math.hypot(dart.tip[0] - prior.tip[0], dart.tip[1] - prior.tip[1]) < 5) {
+      return { tip: dart.tip, flightPoints: dart.flightPoints };
     }
     return null;
   }
@@ -451,8 +456,28 @@
       rms >= Math.max(.004, 2 * background) && peak >= 2.5 * rms;
   }
 
+  function resolveCameraVisit(darts, previousScore) {
+    let remaining = previousScore, doublesAttempted = 0;
+    for (let index = 0; index < darts.length; index++) {
+      const dart = darts[index];
+      if (dart.value === null) return null;
+      const onDouble = remaining === 50 || remaining >= 2 && remaining <= 40 && remaining % 2 === 0;
+      if (onDouble) doublesAttempted++;
+      remaining -= dart.value;
+      const double = dart.label === "Bull" || /^D(?:[1-9]|1[0-9]|20)$/.test(dart.label);
+      const legWon = remaining === 0 && (double || dart.manual && onDouble);
+      const bust = remaining < 2 && !legWon;
+      if (legWon || bust || index === 2) {
+        return { previousScore, visitScore: bust ? 0 : previousScore - remaining,
+          dartsUsed: index + 1, doublesAttempted, legWon, bust,
+          bullOut: legWon && dart.value === 50 };
+      }
+    }
+    return null;
+  }
+
   if (typeof module === "object" && module.exports) {
-    module.exports = { analyseBoard, calibrate, scorePoint, isImpact, cameraFrame, findFlightDart, inspectImpact, flightRemoved, scoreCameraTip, boardCrop, repeatsDart, calibrationHasDart };
+    module.exports = { analyseBoard, calibrate, scorePoint, isImpact, cameraFrame, findFlightDart, inspectImpact, flightRemoved, scoreCameraTip, boardCrop, repeatsDart, calibrationHasDart, resolveCameraVisit };
     return;
   }
 
@@ -463,6 +488,8 @@
   const context = canvas.getContext("2d", { willReadFrequently: true });
   const status = $("botCameraStatus"), total = $("botCameraTotal");
   const setup = $("botCameraSetup"), miss = $("botCameraMiss");
+  const checkoutDialog = $("botCameraCheckout");
+  let pendingCheckout = null, unconfirmedStart = false;
   const hitList = $("botCameraHits"), editor = $("botCameraEditor"), editInput = $("botCameraEditValue");
   const cameraToggle = $("botCameraToggle");
   const impactButton = $("botCameraImpact");
@@ -472,7 +499,7 @@
   let active = false, stream, timer, request = 0, transform, mask, dartMask, emptyBoard, baseline, previousFrame;
   let points = [], hits = [], stableFrames = 0, awaitingClear = false, submissionFailed = false;
   let waitingForTurn = false, lastVideoTime, clearFrames = 0;
-  let editIndex = -1, suggestedHit, pendingCorrection = null, submitAt = Infinity, lastAnalysis = -Infinity, moved = false, movementSuspected = false, alignmentFailures = 0, nextAlignmentCheck = 0;
+  let editIndex = -1, pendingCorrection = null, submitAt = Infinity, lastAnalysis = -Infinity, moved = false, movementSuspected = false, alignmentFailures = 0, nextAlignmentCheck = 0;
   let calibrationOpen = false, calibrationEnds = Infinity, nextEmptyRefresh = 0;
   let calibrationCircle, calibrationMask, lastOccupied, alignmentFrame, project, shiftedOutline;
   const recentFrames = [];
@@ -482,7 +509,7 @@
   const impactStatus = $("botCameraImpactStatus");
   let impactPreferred = true, impactHeard = false, impactReadyAt = Infinity;
   let impactStream, impactContext, impactLoop, impactRequest = 0, impactScan, lastCameraFrame = 0;
-  let lastImpact = -Infinity, queuedImpact = null, unresolvedImpact = false;
+  let lastImpact = -Infinity, queuedImpact = null;
 
   function stopImpact() {
     impactRequest++;
@@ -538,7 +565,7 @@
         if (!impact) background += .04 * (rms - background);
         if (impact && !calibrationOpen && now >= impactReadyAt && now - lastImpact >= 380 &&
             baseline && !awaitingClear && !submissionFailed && pendingCorrection === null &&
-            hits.length < 3 && scorer.voiceReady() && !moved && editIndex < 0) {
+            hits.length < 3 && submitAt === Infinity && scorer.voiceReady() && !moved && editIndex < 0) {
           lastImpact = now;
           const reference = recentFrames.findLast(frame => frame.time <= now - 85)?.image;
           if (impactScan) queuedImpact ??= { time: now, reference };
@@ -699,22 +726,23 @@
     impactHeard = false;
     lastImpact = -Infinity;
     queuedImpact = null;
-    unresolvedImpact = false;
     impactReadyAt = performance.now() + 700;
     showDetection(impactStream ? "Listening for a possible dart impact…" : "Automatic scoring needs the microphone. Enable it in Camera setup or enter each dart.");
   }
 
   function renderHits() {
+    const hasUnknown = hits.some(hit => hit.value === null);
     hitList.innerHTML = Array.from({ length: 3 }, (_, i) => {
       const hit = hits[i];
       const canRecord = baseline && !calibrationOpen && !awaitingClear && !waitingForTurn && i <= hits.length;
       const canCorrect = hit && awaitingClear && !scorer.voiceCheckoutPending();
       const editable = Boolean(stream && !submissionFailed && !moved && (canRecord || canCorrect));
-      const label = hit ? (hit.estimated ? "~" : "") + hit.label : unresolvedImpact && i === hits.length ? "?" : "–";
+      const label = hit ? hit.label : unconfirmedStart && i === 0 ? "?" : "–";
       return `<button type="button" data-camera-dart="${i}" aria-label="${hit ? "Edit" : "Enter"} dart ${i + 1}: ${label}" ${editable ? "" : "disabled"}>${label}</button>`;
     }).join("");
     total.textContent = hits.reduce((sum, hit) => sum + hit.value, 0);
-    miss.disabled = calibrationOpen || !baseline || awaitingClear || submissionFailed || hits.length >= 3 || waitingForTurn || moved;
+    miss.disabled = calibrationOpen || !baseline || awaitingClear || submissionFailed ||
+      hits.length >= 3 && !hasUnknown || waitingForTurn || moved || Boolean(pendingCheckout);
   }
 
   function showCalibration(open) {
@@ -777,6 +805,33 @@
     return count;
   }
 
+  function cameraVisit(correction = false) {
+    const remaining = scorer.voiceVisit(correction).remaining;
+    return resolveCameraVisit(hits, remaining);
+  }
+
+  function updateVisit() {
+    const visit = cameraVisit();
+    if (visit?.legWon && !pendingCheckout) {
+      submitAt = Infinity;
+      pendingCheckout = { visit, index: visit.dartsUsed - 1 };
+      $("botCameraCheckoutScore").textContent = hits[pendingCheckout.index].label;
+      checkoutDialog.showModal();
+      return;
+    }
+    renderHits();
+    if (visit) {
+      submitAt = performance.now() + 1600;
+      setStatus(visit.bust ? "Bust detected." : "Visit ready. Tap a dart score to correct it.");
+    } else if (hits.length === 3) {
+      submitAt = Infinity;
+      setStatus("Tap ? to complete the visit.");
+    } else {
+      submitAt = Infinity;
+      setStatus(hits.some(hit => hit.value === null) ? "Keep throwing. Tap ? after your visit." : "Watching for the next dart…");
+    }
+  }
+
   function registerDart(hit, frame, source = "Camera") {
     if (source === "Camera" && hits.some(previous => repeatsDart(hit, previous))) {
       if (frame && queuedImpact === null) baseline = frame;
@@ -786,42 +841,60 @@
       return;
     }
     const heard = impactHeard ? "Sound cue. " : "";
-    showDetection(`Dart ${hits.length + 1} · ${heard}${source}: ${hit.label}.`);
+    if (hit.value !== null) showDetection(`Dart ${hits.length + 1} · ${heard}${source}: ${hit.label}.`);
     impactHeard = false;
     impactScan = null;
     impactReadyAt = performance.now();
-    unresolvedImpact = false;
-    if (hit.flightPoints && !hit.estimated) hit.flightPoints = hit.flightPoints.filter((_, i) => i % 10 === 0);
-    suggestedHit = null;
+    if (hit.flightPoints) hit.flightPoints = hit.flightPoints.filter((_, i) => i % 10 === 0);
+    if (pendingCheckout && source === "Camera" && hit.value !== null) {
+      const { index } = pendingCheckout;
+      pendingCheckout = null;
+      checkoutDialog.close();
+      hits[index] = { ...hits[index], value: null, label: "?", suggestion: 0 };
+    }
+    unconfirmedStart = false;
     hits.push(hit);
     if (frame) lastOccupied = baseline = frame;
-    renderHits();
-    if (hits.length < 3) {
-      setStatus("Watching for the next dart…");
-      if (queuedImpact && performance.now() - queuedImpact.time < 900) beginImpact(performance.now(), queuedImpact.reference);
-      queuedImpact = null;
-      return;
-    }
+    updateVisit();
+    const next = queuedImpact;
     queuedImpact = null;
-    submitAt = performance.now() + 1600;
-    setStatus("Visit ready. Tap a dart score to correct it.");
+    if (hits.length < 3 && submitAt === Infinity && !pendingCheckout && next &&
+        performance.now() - next.time < 1050) {
+      if (hit.value === null && next.reference) baseline = next.reference;
+      beginImpact(performance.now(), next.reference);
+    }
   }
 
-  function submitVisit() {
-    // Stop collecting before calling the scorer, so a frame cannot submit twice.
+  function submitVisit(visit) {
     awaitingClear = true;
     clearFrames = stableFrames = 0;
     baseline = null;
     renderHits();
-    const error = scorer.voiceScore(hits.reduce((sum, hit) => sum + hit.value, 0), false);
-    if (error && !scorer.voiceCheckoutPending()) {
+    const error = scorer.cameraScore(visit);
+    if (error) {
       submissionFailed = true;
       renderHits();
       setStatus(`${error} Switch to keypad to enter the visit.`);
-    } else {
-      setStatus(scorer.voiceCheckoutPending() ? "Confirm the checkout details." : "Score submitted. Remove your darts.");
-    }
+    } else setStatus("Score submitted. Remove your darts.");
   }
+
+  $("botCameraCheckoutYes").addEventListener("click", () => {
+    if (!pendingCheckout) return;
+    const { visit } = pendingCheckout;
+    pendingCheckout = null;
+    checkoutDialog.close();
+    submitVisit(visit);
+  });
+
+  $("botCameraCheckoutNo").addEventListener("click", () => {
+    if (!pendingCheckout) return;
+    const { index } = pendingCheckout;
+    pendingCheckout = null;
+    checkoutDialog.close();
+    hits[index] = { ...hits[index], value: 0, label: "Miss" };
+    updateVisit();
+  });
+  checkoutDialog.addEventListener("cancel", event => event.preventDefault());
 
   function ringAgreement(reference, current) {
     let matched = 0, samples = 0;
@@ -857,9 +930,9 @@
     awaitingClear = false;
     clearFrames = 0;
     submitAt = Infinity;
-    suggestedHit = queuedImpact = null;
-    unresolvedImpact = false;
+    queuedImpact = null;
     hits = [];
+    unconfirmedStart = false;
     lastOccupied = null;
     emptyBoard = baseline = frame;
     waitingForTurn = pendingCorrection !== null || !scorer.voiceReady();
@@ -970,13 +1043,11 @@
 
   hitList.addEventListener("click", event => {
     const button = event.target.closest("button[data-camera-dart]");
-    if (!button || button.disabled || (!awaitingClear && !scorer.voiceReady())) return;
+    if (!button || button.disabled || pendingCheckout || (!awaitingClear && !scorer.voiceReady())) return;
     editIndex = Number(button.dataset.cameraDart);
     $("botCameraEditTitle").textContent = `Dart ${editIndex + 1} score`;
-    $("botCameraEditContext").textContent = unresolvedImpact
-      ? `Dart ${hits.length + 1} was heard but still needs a score.`
-      : "";
-    editInput.value = String(hits[editIndex]?.value ?? suggestedHit?.value ?? "");
+    $("botCameraEditContext").textContent = hits[editIndex]?.value === null ? "Enter this dart’s score." : "";
+    editInput.value = String(hits[editIndex]?.value ?? hits[editIndex]?.suggestion ?? "");
     $("botCameraEditError").textContent = "";
     editor.showModal();
   });
@@ -992,16 +1063,17 @@
     }
     const index = editIndex;
     closeEditor();
-    const hit = { value, label: value ? String(value) : "Miss" };
+    const hit = { value, label: value ? String(value) : "Miss", manual: true };
     if (index === hits.length) registerDart(hit, readFrame(), "Entered");
     else {
       hits[index] = { ...hits[index], ...hit, estimated: false };
       if (awaitingClear) {
-        pendingCorrection = hits.reduce((sum, dart) => sum + dart.value, 0);
+        pendingCorrection = hits.map(dart => ({ ...dart }));
         showDetection("Correction queued until the bot finishes its turn.");
-      } else showDetection(unresolvedImpact
-        ? `Dart ${index + 1} corrected to ${hit.label}. Tap ? to enter dart ${hits.length + 1}.`
-        : `Dart ${index + 1} · Corrected to ${hit.label}.`);
+      } else {
+        showDetection(`Dart ${index + 1} · Corrected to ${hit.label}.`);
+        updateVisit();
+      }
       renderHits();
     }
   });
@@ -1027,6 +1099,7 @@
       emptyBoard = baseline = previousFrame = current;
       impactScan = null;
       hits = [];
+      unconfirmedStart = false;
       waitingForTurn = !scorer.voiceReady();
       showCalibration(false);
       renderHits();
@@ -1037,8 +1110,9 @@
     }
     checkAlignment(current, now);
     if (editIndex < 0 && pendingCorrection !== null && scorer.voiceReady()) {
-      const error = scorer.voiceVisit?.().editable ? scorer.voiceScore(pendingCorrection, true) :
-        "The previous visit can no longer be edited.";
+      const prior = scorer.voiceVisit(true);
+      const corrected = prior.editable && resolveCameraVisit(pendingCorrection, prior.remaining);
+      const error = corrected ? scorer.cameraScore(corrected, true) : "The previous visit can no longer be edited.";
       if (error && !scorer.voiceCheckoutPending()) {
         showDetection(error);
       } else {
@@ -1076,10 +1150,11 @@
         }
         clearFrames = cleared ? clearFrames + 1 : 0;
         if (clearFrames >= 2) armClearedBoard(current);
-      } else if (hits.length === 3) {
-        if (now >= submitAt && scorer.voiceReady()) submitVisit();
+      } else if (submitAt < Infinity && now >= submitAt && scorer.voiceReady()) {
+        const visit = cameraVisit();
+        if (visit && !visit.legWon) submitVisit(visit);
       } else if (!awaitingClear && emptyBoard && pendingCorrection === null && scorer.voiceReady()) {
-        const partialClear = hits.length > 0 && hits.some(hit => hit.flightPoints) &&
+        const partialClear = !pendingCheckout && hits.length > 0 && hits.length < 3 && !hits.some(hit => hit.value === null) && hits.some(hit => hit.flightPoints) &&
           previousFrame && frameStill(previousFrame, current) && boardCleared(current);
         clearFrames = partialClear ? clearFrames + 1 : 0;
         if (clearFrames >= 2) {
@@ -1118,26 +1193,30 @@
             traceCamera("tip", {
               point: result.tip, boardPoint: transform(...result.tip), label: hit.label, uncertain: Boolean(hit.uncertain)
             });
-            if (hit.uncertain) {
+            if (hit.uncertain && pendingCheckout) {
               impactScan = queuedImpact = null;
-              suggestedHit = hit;
-              unresolvedImpact = true;
-              renderHits();
-              showDetection(`Dart ${hits.length + 1} · Near a wire. Tap ? to confirm the score.`);
+            } else if (hit.uncertain) {
+              showDetection(`Dart ${hits.length + 1} · Near a wire. Tap ? after your visit.`);
+              registerDart({ ...hit, value: null, label: "?", suggestion: hit.value,
+                tip: result.tip, flightPoints: result.flightPoints }, current);
             } else if (hit.value) {
               registerDart({ ...hit, tip: result.tip, flightPoints: result.flightPoints }, current);
             }
+          } else if (result && pendingCheckout) {
+            impactScan = queuedImpact = null;
           } else if (result) {
             impactScan = null;
             const overlap = result.nearbyFlight && hits.find(hit => hit.flightPoints?.some(([x, y]) =>
               Math.hypot(x - result.nearbyFlight[0], y - result.nearbyFlight[1]) < 14));
-            queuedImpact = null;
-            suggestedHit = result.possibleBounce ? null : overlap || hits.at(-1);
-            unresolvedImpact = true;
-            renderHits();
+            if (result.possibleBounce) queuedImpact = null;
+            const suggestion = result.possibleBounce ? 0 : (overlap || hits.at(-1))?.value;
             showDetection(result.possibleBounce
               ? `Dart ${hits.length + 1} · Possible bounce-out. Use Miss to confirm zero.`
-              : `Dart ${hits.length + 1} · Impact heard but no score found. Tap ? to enter this dart.`);
+              : `Dart ${hits.length + 1} · Impact heard but no score found. Tap ? after your visit.`);
+            if (!hits.length && !result.possibleBounce && !result.nearbyFlight) {
+              unconfirmedStart = true;
+              renderHits();
+            } else registerDart({ value: null, label: "?", suggestion }, current);
           }
         }
       }
@@ -1173,6 +1252,8 @@
     stopCameraTest();
     recordButton.disabled = true;
     closeEditor();
+    pendingCheckout = null;
+    if (checkoutDialog.open) checkoutDialog.close();
     showCalibration(false);
     stopImpact();
     clearInterval(timer);
@@ -1254,10 +1335,10 @@
       active = true;
       submissionFailed = waitingForTurn = false;
       submitAt = Infinity;
-      suggestedHit = null;
       pendingCorrection = null;
       awaitingClear = Boolean(emptyBoard);
       hits = [];
+      unconfirmedStart = false;
       lastOccupied = null;
       showSettings(false);
       showDetection("");
@@ -1295,7 +1376,6 @@
     shiftedOutline = null;
     alignmentFailures = 0;
     setup.textContent = "Analyse dartboard";
-    suggestedHit = null;
     submitAt = Infinity;
     impactReadyAt = Infinity;
     impactHeard = false;
@@ -1305,13 +1385,13 @@
     calibrationCircle = null;
     recentFrames.length = 0;
     queuedImpact = project = null;
-    unresolvedImpact = false;
     lastOccupied = null;
     transform = alignmentFrame = emptyBoard = baseline = null;
     stableFrames = 0;
     clearFrames = 0;
     awaitingClear = submissionFailed = waitingForTurn = false;
     hits = [];
+    unconfirmedStart = false;
     renderHits();
   }
   settingsToggle.addEventListener("click", () => showSettings(settings.hidden));
@@ -1331,7 +1411,12 @@
     calibrateBoard();
   });
   miss.addEventListener("click", () => {
-    if (!miss.disabled) registerDart({ value: 0, label: "Miss" }, null, "Marked");
+    if (miss.disabled) return;
+    const unknown = hits.findIndex(hit => hit.value === null);
+    if (unknown >= 0) {
+      hits[unknown] = { ...hits[unknown], value: 0, label: "Miss" };
+      updateVisit();
+    } else registerDart({ value: 0, label: "Miss" }, null, "Marked");
   });
   document.addEventListener("visibilitychange", () => {
     if (!active) return;

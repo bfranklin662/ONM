@@ -9,7 +9,7 @@
   <link rel="stylesheet" href="styles/buttons.css">
   <link rel="stylesheet" href="styles/dart-scorer.css?v=20261204-tournament-match-controls" />
   <link rel="stylesheet" href="styles/versus.css?v=20261202-versus-history" />
-  <link rel="stylesheet" href="styles/monster-bot-camera.css?v=20261229-camera-live-test" />
+  <link rel="stylesheet" href="styles/monster-bot-camera.css?v=20261229-camera-three-darts" />
   <link rel="stylesheet" href="styles/monster-bot-scorer.css?v=20261222-voice-and-restart" />
   <link rel="stylesheet" href="styles/monster-bot-splash.css?v=20261023-branded-splash" />
   <link rel="stylesheet" href="styles/profile.css?v=20261127-auth-spinner" />
@@ -464,6 +464,14 @@
               </div>
             </div>
           </section>
+          <dialog id="botCameraCheckout" aria-labelledby="botCameraCheckoutTitle">
+            <h2 id="botCameraCheckoutTitle">Game shot?</h2>
+            <p>Camera read <strong id="botCameraCheckoutScore"></strong>.</p>
+            <div class="botCameraEditActions">
+              <button id="botCameraCheckoutNo" class="btn btnGhost" type="button">No, mark miss</button>
+              <button id="botCameraCheckoutYes" class="btn btnPrimary" type="button">Yes</button>
+            </div>
+          </dialog>
           <dialog id="botCameraEditor" aria-labelledby="botCameraEditTitle">
             <form id="botCameraEditForm">
               <h2 id="botCameraEditTitle">Dart score</h2>
@@ -930,9 +938,9 @@
 <script defer src="scripts/tournament-scorer-layout.js?v=20261204"></script>
 <script defer src="scripts/dart-scorer.js?v=20261222-mic-audio-handoff"></script>
   <script defer src="scripts/monster-bot-launch.js?v=20261229-casual-camera"></script>
-  <script defer src="scripts/monster-bot-scorer.js?v=20261229-camera-live-test"></script>
-  <script defer src="scripts/monster-bot-voice.js?v=20261229-camera-live-test"></script>
-  <script defer src="scripts/monster-bot-camera.js?v=20261229-camera-live-test"></script>
+  <script defer src="scripts/monster-bot-scorer.js?v=20261229-camera-three-darts"></script>
+  <script defer src="scripts/monster-bot-voice.js?v=20261229-camera-three-darts"></script>
+  <script defer src="scripts/monster-bot-camera.js?v=20261229-camera-three-darts"></script>
   <script>
     function toggleSidebar() {
       const sidebar = document.getElementById("sidebar");

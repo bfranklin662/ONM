@@ -1,6 +1,6 @@
 const test = require("node:test");
 const assert = require("node:assert/strict");
-const { analyseBoard, calibrate, scorePoint, isImpact, cameraFrame, findFlightDart, flightRemoved, scoreCameraTip, boardCrop, repeatsDart } = require("../scripts/monster-bot-camera");
+const { analyseBoard, calibrate, scorePoint, isImpact, cameraFrame, findFlightDart, flightRemoved, scoreCameraTip, boardCrop, repeatsDart, resolveCameraVisit } = require("../scripts/monster-bot-camera");
 
 test("board calibration maps an angled board to its four reference points", () => {
   const points = [[145, 18], [270, 100], [162, 204], [53, 120]];
@@ -162,6 +162,18 @@ test("impact detection responds to a transient above the background", () => {
   assert.equal(isImpact(.16, .02, .04), false);
 });
 
+test("camera visits preserve dart order and require a double to check out", () => {
+  const dart = (value, label) => ({ value, label });
+  assert.equal(resolveCameraVisit([dart(20, "20"), dart(null, "?"), dart(5, "5")], 501), null);
+  assert.equal(resolveCameraVisit([dart(20, "20"), dart(12, "12"), dart(5, "5")], 501).visitScore, 37);
+  const out = resolveCameraVisit([dart(20, "20"), dart(20, "D10")], 40);
+  assert.equal(out.legWon, true);
+  assert.equal(out.dartsUsed, 2);
+  assert.equal(out.doublesAttempted, 2);
+  assert.equal(resolveCameraVisit([dart(20, "20"), dart(20, "20")], 40).bust, true);
+  assert.equal(resolveCameraVisit([dart(50, "Bull")], 50).bullOut, true);
+});
+
 test("camera mode is Casual-only and submits a three-dart visit exactly once", async () => {
   const fs = require("node:fs");
   const vm = require("node:vm");
@@ -169,6 +181,7 @@ test("camera mode is Casual-only and submits a three-dart visit exactly once", a
   const submitted = [], audioRequests = [];
   const elements = new Map();
   let tick, audioFrame, now = 100, ready = true, allowMic = false;
+  let remaining = 501;
   const track = { stop() {} };
   const downloads = [];
   let recorder;
@@ -200,7 +213,10 @@ test("camera mode is Casual-only and submits a three-dart visit exactly once", a
           } };
         }
       },
-      ONMMonsterScorer: { voiceReady: () => ready, voiceCheckoutPending: () => false, voiceScore(value) { submitted.push(value); ready = false; return ""; } },
+      ONMMonsterScorer: {
+        voiceReady: () => ready, voiceCheckoutPending: () => false, voiceVisit: () => ({ remaining }),
+        cameraScore(visit) { submitted.push(visit.visitScore); ready = false; return ""; }
+      },
       addEventListener() {}
     },
     navigator: { mediaDevices: { async getUserMedia({ audio }) {
@@ -333,15 +349,17 @@ test("camera mode is Casual-only and submits a three-dart visit exactly once", a
   assert.match(detection.textContent, /Possible bounce-out/);
   assert.equal(elements.get("botCameraTotal").textContent, 0);
   assert.deepEqual(submitted, []);
+  elements.get("botCameraSetup").event_click();
+  for (let i = 0; i < 15; i++) { now += 150; tick(); }
   const miss = elements.get("botCameraMiss");
   assert.equal(miss.disabled, false);
-  function paintVisibleDart() {
+  function paintVisibleDart(line = 110) {
     for (let x = 148; x <= 196; x++) {
       const radius = x <= 166 ? 8 : 2;
-      for (let y = 110 - radius; y <= 110 + radius; y++) pixels.set([240, 245, 12, 255], (y * 640 + x) * 4);
+      for (let y = line - radius; y <= line + radius; y++) pixels.set([240, 245, 12, 255], (y * 640 + x) * 4);
     }
     for (let x = 197; x <= 238; x++) {
-      for (let y = 109; y <= 111; y++) pixels.set([65, 65, 65, 255], (y * 640 + x) * 4);
+      for (let y = line - 1; y <= line + 1; y++) pixels.set([65, 65, 65, 255], (y * 640 + x) * 4);
     }
   }
   paintVisibleDart();
@@ -365,16 +383,26 @@ test("camera mode is Casual-only and submits a three-dart visit exactly once", a
   elements.get("botCameraEditValue").value = "16";
   elements.get("botCameraEditForm").event_submit({ preventDefault() {} });
   assert.equal(elements.get("botCameraTotal").textContent, 16);
-  miss.event_click();
+  now += 450;
+  audioFrame(now);
+  now += 1100;
+  tick();
+  assert.match(elements.get("botCameraHits").innerHTML, /data-camera-dart="1"[^>]+>\?<\/button>/);
+  now += 450;
+  audioFrame(now);
+  paintVisibleDart(160);
+  for (let i = 0; i < 6; i++) { now += 70; tick(); }
+  assert.match(elements.get("botCameraHits").innerHTML, /data-camera-dart="2"[^>]+>\d+<\/button>/);
+  const totalWithUnknown = elements.get("botCameraTotal").textContent;
+  assert.ok(totalWithUnknown > 16);
   assert.deepEqual(submitted, []);
   miss.event_click();
-  assert.deepEqual(submitted, []);
   now += 1650;
   tick();
-  assert.deepEqual(submitted, [16]);
+  assert.deepEqual(submitted, [totalWithUnknown]);
   assert.equal(miss.disabled, true);
   for (let i = 0; i < 4; i++) tick();
-  assert.deepEqual(submitted, [16]);
+  assert.deepEqual(submitted, [totalWithUnknown]);
   pixels.set(empty);
   for (let i = 0; i < 5; i++) { now += 150; tick(); }
   assert.equal(elements.get("botCameraTotal").textContent, 0);
@@ -395,5 +423,24 @@ test("camera mode is Casual-only and submits a three-dart visit exactly once", a
   const log = JSON.parse(await downloads[1].text());
   assert.equal(log.microphone, true);
   assert.equal(log.events[0].event, "start");
-  assert.deepEqual(submitted, [16]);
+  remaining = 40;
+  const cameraCheckout = elements.get("botCameraCheckout");
+  elements.get("botCameraHits").event_click({
+    target: { closest: () => ({ dataset: { cameraDart: "0" } }) }
+  });
+  elements.get("botCameraEditValue").value = "40";
+  elements.get("botCameraEditForm").event_submit({ preventDefault() {} });
+  assert.equal(cameraCheckout.open, true);
+  assert.deepEqual(submitted, [totalWithUnknown]);
+  elements.get("botCameraCheckoutNo").event_click();
+  assert.equal(cameraCheckout.open, false);
+  assert.equal(elements.get("botCameraTotal").textContent, 0);
+  elements.get("botCameraHits").event_click({
+    target: { closest: () => ({ dataset: { cameraDart: "1" } }) }
+  });
+  elements.get("botCameraEditValue").value = "40";
+  elements.get("botCameraEditForm").event_submit({ preventDefault() {} });
+  assert.equal(cameraCheckout.open, true);
+  elements.get("botCameraCheckoutYes").event_click();
+  assert.deepEqual(submitted, [totalWithUnknown, 40]);
 });
