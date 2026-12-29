@@ -78,24 +78,37 @@ test("camera mode is Casual-only and submits a three-dart visit exactly once", a
   const source = fs.readFileSync(require.resolve("../scripts/monster-bot-camera"), "utf8");
   const submitted = [], audioRequests = [];
   const elements = new Map();
-  let tick, ready = true;
+  let tick, audioFrame, now = 100, ready = true, allowMic = false;
+  const track = { stop() {} };
   const pixels = new Uint8ClampedArray(640 * 400 * 4);
   const ctx = {
     window: {
       AudioContext: class {
         async resume() {}
         async close() {}
+        createMediaStreamSource() { return { connect() {} }; }
+        createAnalyser() {
+          return { getFloatTimeDomainData(samples) {
+            samples.fill(.01);
+            samples[0] = .2;
+          } };
+        }
       },
       ONMMonsterScorer: { voiceReady: () => ready, voiceCheckoutPending: () => false, voiceScore(value) { submitted.push(value); ready = false; return ""; } },
       addEventListener() {}
     },
     navigator: { mediaDevices: { async getUserMedia({ audio }) {
       audioRequests.push(audio);
-      if (audio) throw new Error("Microphone denied");
+      if (audio && !allowMic) throw new Error("Microphone denied");
+      if (audio) return { getTracks: () => [track], getAudioTracks: () => [track] };
       return { getTracks: () => [], getAudioTracks: () => [] };
     } } },
     location: { search: "?mode=bot" },
     URLSearchParams,
+    MediaStream: class { getTracks() { return [track]; } },
+    performance: { now: () => now },
+    requestAnimationFrame(fn) { audioFrame = fn; return 1; },
+    cancelAnimationFrame() {},
     setInterval(fn) { tick = fn; return 1; },
     clearInterval() {},
     document: {
@@ -150,6 +163,16 @@ test("camera mode is Casual-only and submits a three-dart visit exactly once", a
   for (let i = 0; i < 30; i++) pixels[(1000 + i * 409) * 4 + 1] = 65;
   for (let i = 0; i < 5; i++) tick();
   assert.match(elements.get("botCameraStatus").textContent, /^Ready/);
+  allowMic = true;
+  await elements.get("botCameraImpact").event_click();
+  now += 650;
+  audioFrame(now);
+  const detection = elements.get("botCameraDetection");
+  assert.match(detection.textContent, /Dart 1 · Impact heard/);
+  assert.deepEqual(submitted, []);
+  now += 1100;
+  tick();
+  assert.match(detection.textContent, /couldn’t locate the tip/);
   pixels.set(empty);
   const miss = elements.get("botCameraMiss");
   assert.equal(miss.disabled, false);
@@ -162,6 +185,7 @@ test("camera mode is Casual-only and submits a three-dart visit exactly once", a
   }
   for (let i = 0; i < 6; i++) tick();
   assert.equal(elements.get("botCameraTotal").textContent, 12);
+  assert.match(detection.textContent, /Dart 1 · Impact heard. Camera: 12/);
   miss.event_click();
   assert.deepEqual(submitted, []);
   miss.event_click();
