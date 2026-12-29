@@ -106,6 +106,7 @@ test("camera mode is Casual-only and submits a three-dart visit exactly once", a
           hidden: true, readyState: 4, videoWidth: 640, videoHeight: 400,
           play: async () => {},
           focus() {}, setAttribute() {},
+          closest: () => ({ classList: { add() {} } }),
           getBoundingClientRect: () => ({ left: 0, top: 0, width: 640, height: 400 }),
           getContext: () => ({
             clearRect() {}, drawImage() {}, getImageData: () => ({ data: pixels }),
@@ -121,7 +122,10 @@ test("camera mode is Casual-only and submits a three-dart visit exactly once", a
   assert.equal(elements.size, 0);
   ctx.location.search = "?mode=bot&casual=1";
   vm.runInNewContext(source, ctx);
-  ctx.window.ONMMonsterCamera.enable();
+  const cameraToggle = elements.get("botCameraToggle");
+  assert.equal(cameraToggle.hidden, false);
+  cameraToggle.event_click();
+  assert.equal(ctx.window.ONMMonsterCamera.isActive(), true);
   await new Promise(resolve => setImmediate(resolve));
   assert.deepEqual(audioRequests, [true, false]);
   assert.match(elements.get("botCameraImpactStatus").textContent, /Microphone access is unavailable/);

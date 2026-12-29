@@ -9,7 +9,7 @@
   <link rel="stylesheet" href="styles/buttons.css">
   <link rel="stylesheet" href="styles/dart-scorer.css?v=20261204-tournament-match-controls" />
   <link rel="stylesheet" href="styles/versus.css?v=20261202-versus-history" />
-  <link rel="stylesheet" href="styles/monster-bot-camera.css?v=20261229-default-impact" />
+  <link rel="stylesheet" href="styles/monster-bot-camera.css?v=20261229-separate-inputs" />
   <link rel="stylesheet" href="styles/monster-bot-scorer.css?v=20261222-voice-and-restart" />
   <link rel="stylesheet" href="styles/monster-bot-splash.css?v=20261023-branded-splash" />
   <link rel="stylesheet" href="styles/profile.css?v=20261127-auth-spinner" />
@@ -419,6 +419,9 @@
           <button id="botCameraSettingsToggle" class="btn btnGhost" type="button" aria-controls="botCameraSettings" aria-expanded="false">Camera setup</button>
           <button id="botVoiceToggle" class="btn botVoiceToggle" type="button" aria-pressed="false" aria-label="Use voice scoring" title="Use voice scoring" hidden>
             <svg class="botVoiceMic" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" aria-hidden="true"><rect x="9" y="3" width="6" height="12" rx="3"/><path d="M5 11v1a7 7 0 0 0 14 0v-1m-7 8v3m-3 0h6"/></svg>
+            <svg class="botVoiceKeypad" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" aria-hidden="true"><rect x="4" y="3" width="16" height="18" rx="3"/><path stroke-linecap="round" d="M8 8h1m6 0h1m-8 4h1m6 0h1m-8 4h1m6 0h1"/></svg>
+          </button>
+          <button id="botCameraToggle" class="btn botVoiceToggle" type="button" aria-pressed="false" aria-label="Use camera scoring" title="Use camera scoring" hidden>
             <svg class="botInputCamera" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" aria-hidden="true"><path d="M3 7h4l2-3h6l2 3h4v13H3z"/><circle cx="12" cy="13" r="3.5"/></svg>
             <svg class="botVoiceKeypad" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" aria-hidden="true"><rect x="4" y="3" width="16" height="18" rx="3"/><path stroke-linecap="round" d="M8 8h1m6 0h1m-8 4h1m6 0h1m-8 4h1m6 0h1"/></svg>
           </button>
@@ -896,9 +899,9 @@
 <script defer src="scripts/tournament-scorer-layout.js?v=20261204"></script>
 <script defer src="scripts/dart-scorer.js?v=20261222-mic-audio-handoff"></script>
   <script defer src="scripts/monster-bot-launch.js?v=20261229-casual-camera"></script>
-  <script defer src="scripts/monster-bot-scorer.js?v=20261229-camera-launch"></script>
-  <script defer src="scripts/monster-bot-voice.js?v=20261229-analyse-board"></script>
-  <script defer src="scripts/monster-bot-camera.js?v=20261229-default-impact"></script>
+  <script defer src="scripts/monster-bot-scorer.js?v=20261229-separate-inputs"></script>
+  <script defer src="scripts/monster-bot-voice.js?v=20261229-separate-inputs"></script>
+  <script defer src="scripts/monster-bot-camera.js?v=20261229-separate-inputs"></script>
   <script>
     function toggleSidebar() {
       const sidebar = document.getElementById("sidebar");

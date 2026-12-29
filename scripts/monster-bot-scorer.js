@@ -11,7 +11,7 @@
   const casualLegs = Number(params.get("legs"));
   const casualStart=Number(params.get("start")||501);
   const formatLabel = survival ? `Survival · Round ${survivalRound}/10` : casual ? `Casual · BO${casualLegs}` : E.modeLabel(format);
-  const gameUrl = survival?"monster-survival.html":`dart-scorer.html?mode=bot&level=${level}&format=${format}${casual?`&casual=1&legs=${casualLegs}&start=${casualStart}&scorer=20261229-camera`:""}`;
+  const gameUrl = survival?"monster-survival.html":`dart-scorer.html?mode=bot&level=${level}&format=${format}${casual?`&casual=1&legs=${casualLegs}&start=${casualStart}&scorer=20261229-separate-inputs`:""}`;
   const profile = E.ALL_LEVELS.find(p => p.level === level);
   let ladderSurvivalBest=0;
   const avatars = ["billy","croft","venton","istan","nick","ricky","aussie","andre","bailey","filip"];

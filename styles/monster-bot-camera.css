@@ -1,7 +1,5 @@
-#botCameraPanel[hidden], .botInputCamera { display: none }
-body.botCameraActive .botInputCamera { display: block }
-body.botCameraActive .botVoiceMic, body.botCameraActive .botVoiceKeypad,
-body.botCameraActive .scoreEntry > :not(#botVoiceToggle, #botCameraSettingsToggle),
+#botCameraPanel[hidden] { display: none }
+body.botCameraActive .scoreEntry > :not(#botVoiceToggle, #botCameraToggle, #botCameraSettingsToggle),
 body.botCameraActive .scoreKeypadWrap > .keypad { display: none !important }
 .botCameraPanel {
   display: grid;
@@ -47,3 +45,13 @@ body.botCameraActive .scoreKeypadWrap > .keypad { display: none !important }
 body:not(.botCameraActive) #botCameraSettingsToggle,
 .botCameraPanel > [hidden] { display: none !important; }
 .botCameraSettings { display: grid; gap: 6px; }
+
+body.monsterBotScorer .scoreEntry.botCameraAvailable { grid-template-columns: minmax(0,1fr) minmax(0,1fr) 42px }
+body.monsterBotScorer .scoreEntry.botCameraAvailable.botVoiceAvailable { grid-template-columns: minmax(0,1fr) minmax(0,1fr) 42px 42px }
+body.monsterBotScorer .scoreEntry.botCameraAvailable.hasCheckoutPhoto { grid-template-columns: minmax(0,1fr) 48px minmax(0,1fr) 42px }
+body.monsterBotScorer .scoreEntry.botCameraAvailable.botVoiceAvailable.hasCheckoutPhoto { grid-template-columns: minmax(0,1fr) 48px minmax(0,1fr) 42px 42px }
+body.monsterBotScorer .botCameraAvailable #botVoiceToggle { grid-column: -3 / -2 }
+body.botVoiceActive .scoreEntry.botCameraAvailable > #botCameraToggle:not([hidden]) { display: grid !important }
+body.botVoiceActive #botCameraToggle .botVoiceKeypad { display: none }
+body.botCameraActive #botCameraToggle .botInputCamera { display: none }
+body.botCameraActive #botCameraToggle .botVoiceKeypad { display: block }
