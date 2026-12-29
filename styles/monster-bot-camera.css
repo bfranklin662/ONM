@@ -58,8 +58,7 @@ body.botCameraActive #botCameraToggle .botVoiceKeypad { display: block }
 
 #botCameraDetection { grid-column: 1 / -1; margin: 0; color: #ffdc79; font-size: .73rem; }
 
-#botCameraClear { min-height: 28px; padding: 3px 9px; font-size: .75rem; }
-#botCameraClear[hidden], #botCameraMiss[hidden] { display: none !important; }
+#botCameraMiss[hidden] { display: none !important; }
 
 .botCameraHits button:enabled { cursor: pointer; }
 #botCameraEditor { width: min(360px, 92vw); margin: auto; padding: 16px; border: 1px solid #375849; border-radius: 12px; color: #f4fff8; background: #102820; }
@@ -71,20 +70,24 @@ body.botCameraActive #botCameraToggle .botVoiceKeypad { display: block }
 .botCameraEditActions { display: flex; justify-content: flex-end; gap: 8px; }
 
 .botCameraCalibration[hidden] { display: none !important; }
+#botCameraPanel[data-calibrating="true"] {
+  grid-template-columns: minmax(0, 1fr);
+}
+#botCameraPanel[data-calibrating="true"] > :not(#botCameraPreview) { display: none !important; }
 #botCameraPreview[data-calibrating="true"] {
-  position: fixed;
-  inset: 0;
-  z-index: 1200;
+  min-height: 145px;
+  height: min(32dvh, 290px);
   display: grid;
   place-items: center;
   overflow: hidden;
   background: #06110c;
+  border-radius: 8px;
 }
 #botCameraPreview[data-calibrating="true"] #botCameraCanvas {
   width: auto;
   height: auto;
   max-width: 100%;
-  max-height: 100dvh;
+  max-height: 100%;
   border-radius: 0;
 }
 #botCameraVideo { opacity: 0; }
@@ -117,48 +120,43 @@ body.botCameraActive #botCameraToggle .botVoiceKeypad { display: block }
 }
 #botCameraCalibrationCancel {
   position: absolute;
-  inset-inline-start: max(12px, env(safe-area-inset-left));
-  inset-block-start: max(12px, env(safe-area-inset-top));
+  inset-inline-start: 7px;
+  inset-block-start: 7px;
   pointer-events: auto;
   background: #102820;
+  min-height: 30px;
+  padding: 4px 8px;
 }
-.botCameraAim {
+.botCameraAim { display: none; }
+.botCameraCalibration[data-success="true"] .botCameraAim {
   display: grid;
   place-items: center;
-  position: relative;
-  width: clamp(90px, 31vmin, 220px);
+  width: clamp(46px, 12vmin, 85px);
   aspect-ratio: 1;
-  border: 2px dashed #ffe069;
+  border: 2px solid #79edb0;
   border-radius: 50%;
-  color: #ffe069;
+  color: #79edb0;
+  background: #102820e8;
 }
-.botCameraSweep {
-  position: absolute;
-  inset-inline: 15%;
-  top: 50%;
-  height: 2px;
-  background: currentColor;
-  box-shadow: 0 0 12px currentColor;
-  animation: botCameraSweep 1.6s ease-in-out infinite alternate;
-}
-.botCameraCalibratedMark { display: none; font-size: clamp(40px, 13vmin, 100px); font-weight: 800; }
-.botCameraCalibration[data-success="true"] .botCameraAim { border-style: solid; color: #79edb0; background: #102820d9; }
-.botCameraCalibration[data-success="true"] .botCameraSweep,
 .botCameraCalibration[data-success="true"] .botCameraCalibrationCopy span { display: none; }
-.botCameraCalibration[data-success="true"] .botCameraCalibratedMark { display: block; }
+.botCameraCalibratedMark {
+  font-size: clamp(24px, 7vmin, 52px);
+  font-weight: 800;
+  animation: botCameraTick 380ms cubic-bezier(.2, .8, .3, 1.25) both;
+}
 .botCameraCalibrationCopy {
   position: absolute;
   inset-inline: 0;
   inset-block-end: 0;
   display: grid;
   gap: 5px;
-  padding: 20px 16px max(20px, env(safe-area-inset-bottom));
+  padding: 8px 10px;
   text-align: center;
   background: #071a12e8;
 }
-.botCameraCalibrationCopy strong { font-size: 1.15rem; }
-@keyframes botCameraSweep { from { transform: translateY(-24px); } to { transform: translateY(24px); } }
+.botCameraCalibrationCopy strong { font-size: 1rem; }
+@keyframes botCameraTick { from { opacity: 0; transform: scale(.55); } to { opacity: 1; transform: scale(1); } }
 @keyframes botCameraPreviewEnter { from { opacity: .35; transform: scale(.93); } to { opacity: 1; transform: scale(1); } }
 @media (prefers-reduced-motion: reduce) {
-  .botCameraSweep, #botCameraPreview[data-board-crop="true"] { animation: none; }
+  .botCameraCalibratedMark, #botCameraPreview[data-board-crop="true"] { animation: none; }
 }

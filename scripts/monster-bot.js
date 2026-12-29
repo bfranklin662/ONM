@@ -974,7 +974,7 @@
   $("casualForm").addEventListener("submit",event=>{
     event.preventDefault();const level=Number($("casualBot").value),legs=Number($("casualLegs").value),start=Number($("casualStart").value)||501;
     if(!casualUnlocked()||!Number.isSafeInteger(legs)||legs<1||legs%2!==1||![301,501,701].includes(start)||!allBots.some(p=>p.level===level&&isCasualBotUnlocked(level))){$("casualError").textContent="Choose an unlocked bot and an odd best-of length: 1, 3, 5, 7…";return;}
-    launch(`dart-scorer.html?mode=bot&casual=1&scorer=20261229-board-preview&level=${level}&format=1&legs=${legs}&start=${start}`,`Loading casual ${botName(level)} · BO${legs}`);
+    launch(`dart-scorer.html?mode=bot&casual=1&scorer=20261229-camera-auto-clear&level=${level}&format=1&legs=${legs}&start=${start}`,`Loading casual ${botName(level)} · BO${legs}`);
   });
   window.ONMMonsterLadder={showWelcome,returnToLadder:async(casual)=>{
     window.ONMBotLaunch?.close?.();if(casual)openCasual();else showTab(false);
