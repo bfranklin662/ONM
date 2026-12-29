@@ -26,7 +26,7 @@ body.botCameraActive .scoreKeypadWrap > .keypad { display: none !important }
 }
 .botCameraReadout { display: grid; gap: 6px; justify-items: stretch; }
 .botCameraHits { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 4px; }
-.botCameraHits span {
+.botCameraHits button {
   min-width: 0;
   color: #ffdc79;
   background: #1d3b2b;
@@ -60,3 +60,12 @@ body.botCameraActive #botCameraToggle .botVoiceKeypad { display: block }
 
 #botCameraClear { min-height: 28px; padding: 3px 9px; font-size: .75rem; }
 #botCameraClear[hidden], #botCameraMiss[hidden] { display: none !important; }
+
+.botCameraHits button:enabled { cursor: pointer; }
+#botCameraEditor { width: min(360px, 92vw); margin: auto; padding: 16px; border: 1px solid #375849; border-radius: 12px; color: #f4fff8; background: #102820; }
+#botCameraEditor::backdrop { background: rgb(0 0 0 / .7); }
+#botCameraEditForm { display: grid; gap: 8px; }
+#botCameraEditForm h2, #botCameraEditError { margin: 0; }
+#botCameraEditError:empty { display: none; }
+#botCameraEditValue { width: 100%; min-height: 42px; font-size: 1.25rem; padding: 6px; }
+.botCameraEditActions { display: flex; justify-content: flex-end; gap: 8px; }

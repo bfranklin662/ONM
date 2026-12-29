@@ -332,7 +332,7 @@
     const prior = scan.candidate;
     scan.candidate = dart;
     if (now >= scan.started + 1050) {
-      return { possibleBounce: scan.largestFlight >= Math.max(90, current.length * .00012) && scan.clearFrames >= 3 };
+      return { possibleBounce: scan.largestFlight >= Math.max(90, current.length * .00012) && scan.clearFrames >= 3, nearbyFlight: dart?.centre };
     }
     if (now >= scan.started + 230 && dart?.tip && prior?.tip &&
         Math.hypot(dart.tip[0] - prior.tip[0], dart.tip[1] - prior.tip[1]) < 5) {
@@ -443,6 +443,7 @@
   const context = canvas.getContext("2d", { willReadFrequently: true });
   const status = $("botCameraStatus"), total = $("botCameraTotal");
   const setup = $("botCameraSetup"), miss = $("botCameraMiss"), clear = $("botCameraClear");
+  const hitList = $("botCameraHits"), editor = $("botCameraEditor"), editInput = $("botCameraEditValue");
   const cameraToggle = $("botCameraToggle");
   const impactButton = $("botCameraImpact");
   const settings = $("botCameraSettings"), settingsToggle = $("botCameraSettingsToggle");
@@ -450,6 +451,7 @@
   let active = false, stream, timer, request = 0, transform, mask, dartMask, emptyBoard, baseline, candidate, previousFrame;
   let points = [], hits = [], stableFrames = 0, awaitingClear = false, submissionFailed = false;
   let unclearDart = null, waitingForTurn = false, lastVideoTime, clearFrames = 0;
+  let editIndex = -1, suggestedHit, pendingCorrection = null, submitAt = Infinity, lastAnalysis = -Infinity, moved = false, movementSuspected = false, alignmentFailures = 0, nextAlignmentCheck = 0;
 
   const Audio = window.AudioContext || window.webkitAudioContext;
   const detection = $("botCameraDetection");
@@ -507,8 +509,8 @@
         const rms = Math.sqrt(energy / samples.length);
         const impact = now >= warmup && isImpact(peak, rms, background);
         if (!impact) background += .04 * (rms - background);
-        if (impact && now >= impactReadyAt && baseline && !awaitingClear && !submissionFailed &&
-            hits.length < 3 && scorer.voiceReady() && !impactScan) {
+        if (impact && now >= impactReadyAt && baseline && !awaitingClear && !submissionFailed && pendingCorrection === null &&
+            hits.length < 3 && scorer.voiceReady() && !impactScan && !moved && editIndex < 0) {
           impactScan = { started: now, clearFrames: 0 };
           impactHeard = true;
           showDetection(`Dart ${hits.length + 1} · Sharp sound detected. Checking for a dart…`);
@@ -571,11 +573,18 @@
   }
 
   function renderHits() {
-    $("botCameraHits").innerHTML = Array.from({ length: 3 }, (_, i) => `<span>${hits[i]?.label ?? "–"}</span>`).join("");
+    hitList.innerHTML = Array.from({ length: 3 }, (_, i) => {
+      const hit = hits[i];
+      const canRecord = baseline && !awaitingClear && !waitingForTurn && i <= hits.length;
+      const canCorrect = hit && awaitingClear && !scorer.voiceCheckoutPending();
+      const editable = Boolean(stream && !submissionFailed && !moved && (canRecord || canCorrect));
+      const label = hit ? (hit.estimated ? "~" : "") + hit.label : "–";
+      return `<button type="button" data-camera-dart="${i}" aria-label="${hit ? "Edit" : "Enter"} dart ${i + 1}: ${label}" ${editable ? "" : "disabled"}>${label}</button>`;
+    }).join("");
     total.textContent = hits.reduce((sum, hit) => sum + hit.value, 0);
-    clear.hidden = !awaitingClear || submissionFailed || !stream;
+    clear.hidden = !awaitingClear || submissionFailed || moved || !stream;
     miss.hidden = !clear.hidden;
-    miss.disabled = !baseline || awaitingClear || submissionFailed || hits.length >= 3 || waitingForTurn;
+    miss.disabled = !baseline || awaitingClear || submissionFailed || hits.length >= 3 || waitingForTurn || moved;
   }
 
   function calibrateBoard() {
@@ -618,7 +627,8 @@
     impactScan = null;
     impactReadyAt = performance.now() + 350;
     unclearDart = null;
-    if (hit.flightPoints) hit.flightPoints = hit.flightPoints.filter((_, i) => i % 10 === 0);
+    if (hit.flightPoints && !hit.estimated) hit.flightPoints = hit.flightPoints.filter((_, i) => i % 10 === 0);
+    suggestedHit = null;
     hits.push(hit);
     if (frame) baseline = frame;
     renderHits();
@@ -627,11 +637,8 @@
       return;
     }
     candidate = null;
-    if (!scorer.voiceReady()) {
-      setStatus("Waiting for your turn to submit…");
-      return;
-    }
-    submitVisit();
+    submitAt = performance.now() + 1600;
+    setStatus("Visit ready. Tap a dart score to correct it.");
   }
 
   function submitVisit() {
@@ -653,22 +660,26 @@
   function boardCleared(current) {
     const change = changedPixels(emptyBoard, current);
     const scored = hits.filter(hit => hit.value);
-    if (!scored.length || scored.some(hit => !hit.flightPoints)) {
+    const tracked = scored.filter(hit => hit.flightPoints);
+    if (!tracked.length) {
       return change < Math.max(14, mask.length * .0015);
     }
     // Compare the flights we actually scored. Shadows and exposure can alter
     // the rest of the image after retrieval without leaving a dart behind.
     return change < mask.length * .13 &&
-      scored.every(hit => flightRemoved(hit.flightPoints, current, canvas.width));
+      tracked.every(hit => flightRemoved(hit.flightPoints, current, canvas.width)) &&
+      (tracked.length === scored.length || !newFlight(emptyBoard, current, canvas.width));
   }
 
   function armClearedBoard(frame) {
     awaitingClear = false;
     clearFrames = 0;
+    submitAt = Infinity;
+    suggestedHit = null;
     hits = [];
     emptyBoard = baseline = frame;
     candidate = null;
-    waitingForTurn = !scorer.voiceReady();
+    waitingForTurn = pendingCorrection !== null || !scorer.voiceReady();
     renderHits();
     if (waitingForTurn) {
       setStatus("Board clear. Waiting for your turn…");
@@ -679,6 +690,113 @@
     }
   }
 
+  function frameStill(before, current) {
+    let changes = 0, samples = 0;
+    for (let i = 0; i < current.length; i += 157) {
+      if (Math.abs(before[i] - current[i]) > 24) changes++;
+      samples++;
+    }
+    return changes < samples * .025;
+  }
+
+  function readOutline() {
+    return analyseBoard(context.getImageData(0, 0, canvas.width, canvas.height).data, canvas.width, canvas.height);
+  }
+
+  function bullLocation(frame) {
+    const width = canvas.width;
+    const cx = Math.round(points.reduce((sum, point) => sum + point[0], 0) / 4);
+    const cy = Math.round(points.reduce((sum, point) => sum + point[1], 0) / 4);
+    const radius = Math.max(8, Math.round(Math.hypot(points[1][0] - points[3][0], points[1][1] - points[3][1]) * .075));
+    let sx = 0, sy = 0, count = 0;
+    for (let y = cy - radius; y <= cy + radius; y += 2) {
+      for (let x = cx - radius; x <= cx + radius; x += 2) {
+        if (x >= 0 && x < width && y >= 0 && frame.ringColour[y * width + x] === 1) {
+          sx += x;
+          sy += y;
+          count++;
+        }
+      }
+    }
+    return count >= 5 ? [sx / count, sy / count] : null;
+  }
+
+  function checkAlignment(current, now) {
+    if (moved || impactScan || now < nextAlignmentCheck || now - lastAnalysis < 900 ||
+        !previousFrame || !frameStill(previousFrame, current)) return;
+    nextAlignmentCheck = now + 650;
+    if (transform) {
+      if (!emptyBoard) return;
+      const expected = bullLocation(emptyBoard), observed = bullLocation(current);
+      const bullShift = expected && observed ? Math.hypot(expected[0] - observed[0], expected[1] - observed[1]) : 0;
+      if (!movementSuspected && bullShift < canvas.width * .015 &&
+          changedPixels(emptyBoard, current) < mask.length * .19) return;
+    }
+    lastAnalysis = now;
+    const outline = readOutline();
+    if (!transform) {
+      if (outline) {
+        points = outline;
+        calibrateBoard();
+      }
+      return;
+    }
+    if (outline) {
+      alignmentFailures = 0;
+      movementSuspected = false;
+      const movedPoints = outline.filter(([x, y], i) => Math.hypot(x - points[i][0], y - points[i][1]) > canvas.width * .028).length;
+      if (movedPoints < 3) return;
+    } else if (++alignmentFailures < 2) return;
+    moved = true;
+    impactScan = null;
+    setup.textContent = "Recalibrate";
+    renderHits();
+    showDetection("Board position changed. Remove your darts and tap Recalibrate.");
+  }
+
+  function closeEditor() {
+    if (editIndex < 0) return;
+    editIndex = -1;
+    if (editor.open) editor.close();
+    if (hits.length === 3 && !awaitingClear) submitAt = performance.now() + 1600;
+  }
+
+  const legalDartScores = new Set([0, 25, 50, ...Array.from({ length: 20 }, (_, i) =>
+    [i + 1, 2 * (i + 1), 3 * (i + 1)]).flat()]);
+
+  hitList.addEventListener("click", event => {
+    const button = event.target.closest("button[data-camera-dart]");
+    if (!button || button.disabled || (!awaitingClear && !scorer.voiceReady())) return;
+    editIndex = Number(button.dataset.cameraDart);
+    $("botCameraEditTitle").textContent = `Dart ${editIndex + 1} score`;
+    editInput.value = String(hits[editIndex]?.value ?? suggestedHit?.value ?? "");
+    $("botCameraEditError").textContent = "";
+    editor.showModal();
+  });
+  $("botCameraEditCancel").addEventListener("click", closeEditor);
+  editor.addEventListener("close", closeEditor);
+  $("botCameraEditForm").addEventListener("submit", event => {
+    event.preventDefault();
+    if (editIndex < 0) return;
+    const value = Number(editInput.value);
+    if (editInput.value === "" || !legalDartScores.has(value)) {
+      $("botCameraEditError").textContent = "Enter a valid score for one dart.";
+      return;
+    }
+    const index = editIndex;
+    closeEditor();
+    const hit = { value, label: value ? String(value) : "Miss" };
+    if (index === hits.length) registerDart(hit, readFrame(), "Entered");
+    else {
+      hits[index] = { ...hits[index], ...hit, estimated: false };
+      if (awaitingClear) {
+        pendingCorrection = hits.reduce((sum, dart) => sum + dart.value, 0);
+        showDetection("Correction queued until the bot finishes its turn.");
+      } else showDetection(`Dart ${index + 1} · Corrected to ${hit.label}.`);
+      renderHits();
+    }
+  });
+
   function capture() {
     if (!stream || video.readyState < 2) return;
     if (Number.isFinite(video.currentTime) && video.currentTime === lastVideoTime) return;
@@ -686,19 +804,40 @@
     const now = performance.now();
     lastCameraFrame = now;
     const current = readFrame();
-    if (transform && !submissionFailed) {
+    checkAlignment(current, now);
+    if (editIndex < 0 && pendingCorrection !== null && scorer.voiceReady()) {
+      const error = scorer.voiceVisit?.().editable ? scorer.voiceScore(pendingCorrection, true) :
+        "The previous visit can no longer be edited.";
+      if (error && !scorer.voiceCheckoutPending()) {
+        showDetection(error);
+      } else {
+        showDetection("Visit score corrected.");
+      }
+      pendingCorrection = null;
+    }
+    if (transform && !submissionFailed && !moved && editIndex < 0) {
       const visibleChange = previousFrame ? changedPixels(previousFrame, current) : mask.length;
       stableFrames = visibleChange <= Math.max(8, mask.length * .002) ? stableFrames + 1 : 0;
       if (!emptyBoard && stableFrames >= 3) emptyBoard = current;
+      if (emptyBoard && visibleChange > mask.length * .14) movementSuspected = true;
       if (awaitingClear && emptyBoard) {
         // Live video varies more between frames than a recording. Require
         // repeated evidence of removal and tolerate low-level camera noise.
         const quiet = visibleChange <= Math.max(12, mask.length * .015);
         clearFrames = quiet && boardCleared(current) ? clearFrames + 1 : 0;
         if (clearFrames >= 4) armClearedBoard(current);
-      } else if (!awaitingClear && hits.length === 3 && scorer.voiceReady()) {
-        submitVisit();
-      } else if (!awaitingClear && emptyBoard && scorer.voiceReady()) {
+      } else if (hits.length === 3) {
+        if (now >= submitAt && scorer.voiceReady()) submitVisit();
+      } else if (!awaitingClear && emptyBoard && pendingCorrection === null && scorer.voiceReady()) {
+        const partialClear = hits.length > 0 && hits.some(hit => hit.flightPoints) &&
+          visibleChange <= Math.max(12, mask.length * .015) && boardCleared(current);
+        clearFrames = partialClear ? clearFrames + 1 : 0;
+        if (clearFrames >= 4) {
+          armClearedBoard(current);
+          showDetection("Board clear. Enter the unfinished visit with the keypad if needed.");
+          previousFrame = current;
+          return;
+        }
         if (waitingForTurn) {
           waitingForTurn = false;
           renderHits();
@@ -719,9 +858,16 @@
             if (hit.value) registerDart({ ...hit, tip: result.tip, flightPoints: result.flightPoints }, current);
           } else if (result) {
             impactScan = null;
-            showDetection(result.possibleBounce
-              ? `Dart ${hits.length + 1} · Possible bounce-out. Use Miss to confirm zero.`
-              : `Dart ${hits.length + 1} · No dart tip was located. Use Miss for a bounce-out or switch to keypad to score the visit.`);
+            const overlap = result.nearbyFlight && hits.find(hit => hit.flightPoints?.some(([x, y]) =>
+              Math.hypot(x - result.nearbyFlight[0], y - result.nearbyFlight[1]) < 14));
+            if (!result.possibleBounce && overlap) {
+              registerDart({ ...overlap, estimated: true }, current, "Estimated");
+            } else {
+              suggestedHit = result.possibleBounce ? null : hits.at(-1);
+              showDetection(result.possibleBounce
+                ? `Dart ${hits.length + 1} · Possible bounce-out. Use Miss to confirm zero.`
+                : `Dart ${hits.length + 1} · Impact heard. Tap the empty slot to enter the hidden dart.`);
+            }
           }
         } else if (baseline && hits.length < 3 && previousFrame && !impactStream) {
           const dart = findDart(baseline, current, dartMask, canvas.width, previousFrame);
@@ -765,6 +911,7 @@
 
   function stopStream() {
     request++;
+    closeEditor();
     stopImpact();
     clearInterval(timer);
     stream?.getTracks().forEach(track => track.stop());
@@ -816,7 +963,7 @@
       }
       setup.disabled = false;
       renderHits();
-      setStatus(transform ? "Waiting for the board to clear…" : "Frame the whole empty board with 20 at the top, then tap Analyse dartboard.");
+      setStatus(transform ? "Waiting for the board to clear…" : "Keep the whole empty board in view, with 20 at the top. Analysing automatically…");
       capture();
       timer = setInterval(capture, 150);
       if (useImpact) startImpact(captureStream.getAudioTracks());
@@ -841,6 +988,9 @@
       if (active) return;
       active = true;
       submissionFailed = waitingForTurn = false;
+      submitAt = Infinity;
+      suggestedHit = null;
+      pendingCorrection = null;
       awaitingClear = Boolean(emptyBoard);
       hits = [];
       showSettings(false);
@@ -874,6 +1024,12 @@
   }
 
   function resetAlignment() {
+    closeEditor();
+    moved = movementSuspected = false;
+    alignmentFailures = 0;
+    setup.textContent = "Analyse dartboard";
+    suggestedHit = null;
+    submitAt = Infinity;
     impactReadyAt = Infinity;
     impactHeard = false;
     showDetection("");
@@ -893,8 +1049,7 @@
     if (!stream || video.readyState < 2) return;
     resetAlignment();
     context.drawImage(video, 0, 0, canvas.width, canvas.height);
-    const image = context.getImageData(0, 0, canvas.width, canvas.height);
-    const outline = analyseBoard(image.data, canvas.width, canvas.height);
+    const outline = readOutline();
     if (!outline) {
       setStatus("Couldn’t find the board. Keep the entire double ring in view, with 20 at the top, and try again.");
       return;
@@ -911,7 +1066,7 @@
     if (hit.value) registerDart({ ...hit, tip: point }, readFrame(), "Confirmed by tap");
   });
   clear.addEventListener("click", () => {
-    if (stream && transform && awaitingClear && !submissionFailed && video.readyState >= 2) {
+    if (stream && transform && awaitingClear && !submissionFailed && !moved && video.readyState >= 2) {
       armClearedBoard(readFrame());
     }
   });
