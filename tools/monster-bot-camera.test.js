@@ -1,6 +1,6 @@
 const test = require("node:test");
 const assert = require("node:assert/strict");
-const { analyseBoard, calibrate, scorePoint, findDart, isImpact } = require("../scripts/monster-bot-camera");
+const { analyseBoard, calibrate, scorePoint, findDart, isImpact, cameraFrame, findFlightDart } = require("../scripts/monster-bot-camera");
 
 test("board calibration maps an angled board to its four reference points", () => {
   const points = [[145, 18], [270, 100], [162, 204], [53, 120]];
@@ -36,6 +36,45 @@ test("board analysis locates the coloured double ring and rejects an empty frame
   assert.ok(Math.abs(outline[0][1] - 35) < 5);
   assert.ok(Math.abs(outline[1][0] - 298) < 5);
   assert.equal(analyseBoard(new Uint8ClampedArray(image.length), width, height), null);
+});
+
+test("automatic alignment fits a tilted board around its bull and scoring wires", () => {
+  const width = 360, height = 300;
+  const image = new Uint8ClampedArray(width * height * 4);
+  const anchors = [[191, 51], [301, 163], [166, 251], [64, 140]];
+  const reference = calibrate(anchors);
+  for (let y = 0; y < height; y++) for (let x = 0; x < width; x++) {
+    const [u, v] = reference(x, y);
+    const radius = Math.hypot(u, v);
+    const sector = (Math.round(Math.atan2(u, -v) / (Math.PI / 10)) + 20) % 20;
+    if (radius < .037 || (radius >= .947 && radius <= 1) || (radius >= .582 && radius <= .629)) {
+      const channel = radius >= .037 && sector % 2 ? 1 : 0;
+      image[(y * width + x) * 4 + channel] = 165;
+    }
+  }
+  const fit = analyseBoard(image, width, height);
+  assert.ok(fit);
+  for (const [i, [x, y]] of anchors.entries()) {
+    assert.ok(Math.hypot(fit[i][0] - x, fit[i][1] - y) < 6);
+  }
+});
+
+test("a high-visibility flight leads to the narrow shaft tip despite unrelated noise", () => {
+  const width = 150, height = 120;
+  const before = new Uint8ClampedArray(width * height * 4).fill(130);
+  const after = before.slice();
+  for (let x = 20; x <= 68; x++) {
+    const radius = x <= 38 ? 8 : 2;
+    for (let y = 65 - radius; y <= 65 + radius; y++) after.set([240, 245, 12, 255], (y * width + x) * 4);
+  }
+  for (let x = 69; x <= 110; x++) {
+    for (let y = 64; y <= 66; y++) after.set([55, 55, 55, 255], (y * width + x) * 4);
+  }
+  after.fill(205, 280, 520);
+  const baseline = cameraFrame(before), next = cameraFrame(after);
+  const hit = findFlightDart(baseline, next, Array.from(baseline.keys()), width);
+  assert.ok(hit.tip[0] >= 106 && hit.tip[0] <= 111);
+  assert.ok(Math.abs(hit.tip[1] - 65) < 2);
 });
 
 test("frame comparison infers which end is the tip and rejects ambiguous or broad motion", () => {
@@ -175,7 +214,23 @@ test("camera mode is Casual-only and submits a three-dart visit exactly once", a
   assert.deepEqual(submitted, []);
   now += 1100;
   tick();
-  assert.match(detection.textContent, /no dart tip was located/);
+  assert.match(detection.textContent, /No dart tip was located/);
+  now += 100;
+  audioFrame(now);
+  for (let y = 90; y < 105; y++) for (let x = 200; x < 215; x++) {
+    const i = (y * 640 + x) * 4;
+    pixels[i] = pixels[i + 1] = 240;
+  }
+  now += 100;
+  tick();
+  pixels.set(empty);
+  for (let i = 0; i < 3; i++) { now += 80; tick(); }
+  now += 800;
+  tick();
+  assert.match(detection.textContent, /Possible bounce-out/);
+  assert.equal(elements.get("botCameraTotal").textContent, 0);
+  assert.deepEqual(submitted, []);
+  await elements.get("botCameraImpact").event_click();
   pixels.set(empty);
   const miss = elements.get("botCameraMiss");
   assert.equal(miss.disabled, false);
@@ -188,7 +243,7 @@ test("camera mode is Casual-only and submits a three-dart visit exactly once", a
   }
   for (let i = 0; i < 6; i++) tick();
   assert.equal(elements.get("botCameraTotal").textContent, 12);
-  assert.match(detection.textContent, /Dart 1 · Sound cue. Camera: 12/);
+  assert.match(detection.textContent, /Dart 1 · Camera: 12/);
   miss.event_click();
   assert.deepEqual(submitted, []);
   miss.event_click();
