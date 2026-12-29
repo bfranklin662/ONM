@@ -65,7 +65,7 @@
 
   let pendingDisplay, sharedMeterAudio, editingWithKeypad = false;
   let micRelease = null, originalAudioSessionType;
-  let cameraPaused = false, pagePaused = false, lastTurnCheck = 0, recovering = false;
+  let pagePaused = false, lastTurnCheck = 0, recovering = false;
   function showPreview(score) {
     preview.hidden = !Number.isInteger(score);
     preview.textContent = preview.hidden ? "" : String(score);
@@ -73,17 +73,6 @@
   }
 
   window.ONMMonsterVoice = {
-    pauseForCamera() {
-      cameraPaused = true;
-      clearTimeout(checkTimer);
-      stop();
-      if (!pendingDisplay) showPreview();
-      if (enabled) setAudioSession("playback");
-    },
-    resumeAfterCamera() {
-      cameraPaused = false;
-      queueCheck();
-    },
     preferred: () => Boolean(Recognition) && prefersVoice(),
     isActive: () => enabled && !blocked,
     keypadVisitSubmitted() {
@@ -228,7 +217,7 @@
 
   function queueCheck(delay = 200) {
     clearTimeout(checkTimer);
-    if (enabled && !blocked && !cameraPaused && !pagePaused && !document.hidden) checkTimer = setTimeout(checkTurn, delay);
+    if (enabled && !blocked && !pagePaused && !document.hidden) checkTimer = setTimeout(checkTurn, delay);
   }
 
   function updateLastVisit() {
@@ -251,7 +240,7 @@
   }
 
   function checkTurn() {
-    if (!enabled || blocked || cameraPaused || pagePaused || document.hidden) return;
+    if (!enabled || blocked || pagePaused || document.hidden) return;
     const now = Date.now();
     if (listening && now - lastTurnCheck > 2500) {
       // Safari can suspend the timer without delivering a visibility event.
@@ -457,7 +446,23 @@
     }
   }
   toggle.addEventListener("click", () => {
-    setEnabled(!enabled);
+    const camera = window.ONMMonsterCamera;
+    if (camera?.isActive()) {
+      camera.disable();
+      setEnabled(false);
+    } else if (enabled && camera?.available()) {
+      setEnabled(false);
+      camera.enable();
+      toggle.setAttribute("aria-label", "Use keypad");
+      toggle.setAttribute("title", "Camera scoring · switch to keypad");
+      toggle.setAttribute("aria-pressed", "true");
+    } else {
+      setEnabled(!enabled);
+      if (enabled && camera?.available()) {
+        toggle.setAttribute("aria-label", "Use camera scoring");
+        toggle.setAttribute("title", "Voice scoring · switch to camera");
+      }
+    }
     try { window.localStorage.setItem(preferenceKey, enabled ? "1" : "0"); } catch {}
   });
   if (window.ONMMonsterVoice.preferred()) setEnabled(true);

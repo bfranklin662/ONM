@@ -9,7 +9,7 @@
   <link rel="stylesheet" href="styles/buttons.css">
   <link rel="stylesheet" href="styles/dart-scorer.css?v=20261204-tournament-match-controls" />
   <link rel="stylesheet" href="styles/versus.css?v=20261202-versus-history" />
-  <link rel="stylesheet" href="styles/monster-bot-camera.css?v=1" />
+  <link rel="stylesheet" href="styles/monster-bot-camera.css?v=20261229-inline-camera" />
   <link rel="stylesheet" href="styles/monster-bot-scorer.css?v=20261222-voice-and-restart" />
   <link rel="stylesheet" href="styles/monster-bot-splash.css?v=20261023-branded-splash" />
   <link rel="stylesheet" href="styles/profile.css?v=20261127-auth-spinner" />
@@ -339,9 +339,6 @@
         <button id="quitGameBtn" type="button" class="pillBtn" title="Quit game">×</button>
         <div id="gameTitleText" class="gameTitleText">501 · Best of 3 · Straight in</div>
         <div class="gameBarActions">
-          <button id="botCameraOpen" type="button" class="pillBtn" title="Camera scoring beta" aria-label="Camera scoring beta" hidden>
-            <svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="1.8" aria-hidden="true"><path d="M3 7h4l2-3h6l2 3h4v13H3z"/><circle cx="12" cy="13" r="3.5"/></svg>
-          </button>
           <button id="statsBtn" type="button" class="pillBtn" title="Stats">📊</button>
           <button id="gameSettingsBtn" type="button" class="pillBtn" title="Settings">⚙</button>
           <button id="fullscreenBtn" type="button" class="pillBtn" title="Fullscreen">⛶</button>
@@ -421,12 +418,30 @@
           </button>
           <button id="botVoiceToggle" class="btn botVoiceToggle" type="button" aria-pressed="false" aria-label="Use voice scoring" title="Use voice scoring" hidden>
             <svg class="botVoiceMic" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" aria-hidden="true"><rect x="9" y="3" width="6" height="12" rx="3"/><path d="M5 11v1a7 7 0 0 0 14 0v-1m-7 8v3m-3 0h6"/></svg>
+            <svg class="botInputCamera" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" aria-hidden="true"><path d="M3 7h4l2-3h6l2 3h4v13H3z"/><circle cx="12" cy="13" r="3.5"/></svg>
             <svg class="botVoiceKeypad" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" aria-hidden="true"><rect x="4" y="3" width="16" height="18" rx="3"/><path stroke-linecap="round" d="M8 8h1m6 0h1m-8 4h1m6 0h1m-8 4h1m6 0h1"/></svg>
           </button>
         </div>
 
 
         <div class="scoreKeypadWrap">
+          <section id="botCameraPanel" class="botCameraPanel" aria-label="Camera scoring" hidden>
+            <div class="botCameraPreview">
+              <video id="botCameraVideo" muted playsinline aria-hidden="true"></video>
+              <canvas id="botCameraCanvas" aria-label="Dartboard preview"></canvas>
+            </div>
+            <div class="botCameraReadout">
+              <div id="botCameraHits" class="botCameraHits" aria-label="Darts detected" aria-live="polite"></div>
+              <div class="botCameraTotal">Total <strong id="botCameraTotal">0</strong></div>
+              <button id="botCameraMiss" class="btn btnGhost" type="button" disabled>Miss</button>
+            </div>
+            <p id="botCameraStatus" role="status"></p>
+            <details class="botCameraSettings">
+              <summary>Camera setup</summary>
+              <label>Flights point <select id="botCameraDirection"><option value="left">Left in the preview</option><option value="right">Right in the preview</option></select></label>
+              <button id="botCameraSetup" class="btn btnGhost" type="button" disabled>Recalibrate</button>
+            </details>
+          </section>
           <div class="keypad" aria-label="Score keypad">
             <button type="button" data-key="1">1</button>
             <button type="button" data-key="2">2</button>
@@ -881,29 +896,8 @@
 <script defer src="scripts/dart-scorer.js?v=20261222-mic-audio-handoff"></script>
   <script defer src="scripts/monster-bot-launch.js?v=20261229-casual-camera"></script>
   <script defer src="scripts/monster-bot-scorer.js?v=20261223-bull-tier-scores"></script>
-  <dialog id="botCameraDialog" class="botCameraDialog" aria-labelledby="botCameraTitle">
-    <div class="botCameraHeading"><h2 id="botCameraTitle">Camera scoring beta</h2><button id="botCameraClose" class="btn btnGhost" type="button">Back to scorer</button></div>
-    <p>Mount the phone slightly to one side and frame the whole board. Camera frames stay on this device.</p>
-    <div class="botCameraPreview">
-      <video id="botCameraVideo" muted playsinline aria-hidden="true"></video>
-      <canvas id="botCameraCanvas" aria-label="Dartboard preview"></canvas>
-    </div>
-    <p id="botCameraStatus" role="status"></p>
-    <div class="botCameraControls">
-      <label>Flights point <select id="botCameraDirection"><option value="left">Left in the preview</option><option value="right">Right in the preview</option></select></label>
-      <button id="botCameraSetup" class="btn btnGhost" type="button" disabled>Recalibrate</button>
-      <button id="botCameraStartVisit" class="btn btnGhost" type="button" disabled>Start visit</button>
-      <button id="botCameraMiss" class="btn btnGhost" type="button" disabled>Miss</button>
-      <button id="botCameraUndo" class="btn btnGhost" type="button" disabled>Undo detection</button>
-    </div>
-    <div id="botCameraHits" aria-live="polite">Waiting for darts</div>
-    <div class="botCameraControls">
-      <label>Visit total <input id="botCameraTotal" inputmode="numeric" maxlength="3" autocomplete="off"></label>
-      <button id="botCameraSubmit" class="btn btnPrimary" type="button">Submit score</button>
-    </div>
-  </dialog>
-  <script defer src="scripts/monster-bot-voice.js?v=20261229-camera-pause"></script>
-  <script defer src="scripts/monster-bot-camera.js?v=1"></script>
+  <script defer src="scripts/monster-bot-voice.js?v=20261229-inline-camera"></script>
+  <script defer src="scripts/monster-bot-camera.js?v=20261229-inline-camera"></script>
   <script>
     function toggleSidebar() {
       const sidebar = document.getElementById("sidebar");

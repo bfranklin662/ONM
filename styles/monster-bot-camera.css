@@ -1,47 +1,47 @@
-#botCameraOpen[hidden] { display: none }
-#botCameraOpen svg { vertical-align: middle }
-.botCameraDialog {
-  width: min(560px, calc(100vw - 20px));
-  max-height: calc(100dvh - 20px);
-  box-sizing: border-box;
-  padding: 14px;
-  color: #ecf7ee;
-  background: #142a20;
-  border: 1px solid #5d8270;
-  border-radius: 14px;
-  overflow: auto;
-}
-.botCameraDialog::backdrop { background: #08150fe0 }
-.botCameraDialog p { margin: 8px 0; font-size: .86rem }
-.botCameraHeading, .botCameraControls {
-  display: flex;
-  flex-wrap: wrap;
+#botCameraPanel[hidden], .botInputCamera { display: none }
+body.botCameraActive .botInputCamera { display: block }
+body.botCameraActive .botVoiceMic, body.botCameraActive .botVoiceKeypad,
+body.botCameraActive .scoreEntry > :not(#botVoiceToggle),
+body.botCameraActive .scoreKeypadWrap > .keypad { display: none !important }
+.botCameraPanel {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
   align-items: center;
-  gap: 7px;
+  gap: 6px 10px;
+  padding: 5px 8px;
+  border: 1px solid #375849;
+  border-radius: 12px;
+  background: #102820;
 }
-.botCameraHeading { justify-content: space-between }
-.botCameraHeading h2 { margin: 0; font-size: 1.05rem }
-.botCameraControls label { display: inline-flex; align-items: center; gap: 5px; font-size: .82rem }
-.botCameraControls .btn { min-height: 34px; padding: 6px 9px; font-size: .78rem }
-.botCameraControls input, .botCameraControls select {
-  padding: 6px;
-  color: #ecf7ee;
-  background: #0b1d14;
-  border: 1px solid #5d8270;
-  border-radius: 6px;
-}
-.botCameraControls input { width: 4ch }
-.botCameraPreview { position: relative; }
+.botCameraPreview { position: relative; min-width: 0; }
 #botCameraVideo { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: contain; }
 #botCameraCanvas {
   position: relative;
   display: block;
   width: auto;
   max-width: 100%;
-  max-height: 48dvh;
+  max-height: clamp(78px, 19dvh, 158px);
   margin-inline: auto;
   background: #0b1d14;
-  border-radius: 7px;
+  border-radius: 6px;
   cursor: crosshair;
 }
-#botCameraHits { margin: 8px 0; color: #ffdc79; font-weight: 700 }
+.botCameraReadout { display: grid; gap: 6px; justify-items: stretch; }
+.botCameraHits { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 4px; }
+.botCameraHits span {
+  min-width: 0;
+  color: #ffdc79;
+  background: #1d3b2b;
+  border: 1px solid #3a5b49;
+  border-radius: 6px;
+  padding: 4px 2px;
+  text-align: center;
+  font-weight: 750;
+  font-variant-numeric: tabular-nums;
+}
+.botCameraTotal { color: #bbd8c9; font-size: .82rem; }
+.botCameraTotal strong { color: #f4fff8; font-size: 1.25rem; padding-inline-start: 3px; }
+#botCameraMiss, #botCameraSetup { min-height: 28px; padding: 3px 9px; font-size: .75rem; }
+#botCameraStatus, .botCameraSettings { grid-column: 1 / -1; margin: 0; font-size: .73rem; }
+.botCameraSettings label { display: inline-flex; align-items: center; gap: 4px; }
+.botCameraSettings select { color: #ecf7ee; background: #0b1d14; border: 1px solid #5d8270; border-radius: 5px; }

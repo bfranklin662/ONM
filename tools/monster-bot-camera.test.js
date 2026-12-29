@@ -31,22 +31,37 @@ test("frame comparison picks the end opposite the flights and ignores broad moti
   assert.equal(findTip(before, after.fill(180), mask, width, "left"), null);
 });
 
-test("the camera is Casual-only and sending a score uses the existing scorer", () => {
+test("camera mode is Casual-only and submits a three-dart visit exactly once", async () => {
   const fs = require("node:fs");
   const vm = require("node:vm");
   const source = fs.readFileSync(require.resolve("../scripts/monster-bot-camera"), "utf8");
-  const active = [];
+  const submitted = [];
   const elements = new Map();
+  let tick, ready = true;
+  const pixels = new Uint8ClampedArray(480 * 400 * 4);
   const ctx = {
-    window: { ONMMonsterScorer: { voiceScore(value) { active.push(value); return ""; } }, addEventListener() {} },
+    window: {
+      ONMMonsterScorer: { voiceReady: () => ready, voiceCheckoutPending: () => false, voiceScore(value) { submitted.push(value); ready = false; return ""; } },
+      addEventListener() {}
+    },
+    navigator: { mediaDevices: { async getUserMedia() { return { getTracks: () => [] }; } } },
     location: { search: "?mode=bot" },
     URLSearchParams,
-    clearInterval,
+    setInterval(fn) { tick = fn; return 1; },
+    clearInterval() {},
     document: {
+      body: { classList: { add() {}, remove() {} } },
       addEventListener() {},
       getElementById(id) {
         if (!elements.has(id)) elements.set(id, {
-          hidden: true, value: "", getContext: () => ({}), close() { this.closed = true; },
+          hidden: true, readyState: 4, videoWidth: 480, videoHeight: 400,
+          play: async () => {},
+          querySelector: () => ({}),
+          getBoundingClientRect: () => ({ left: 0, top: 0, width: 480, height: 400 }),
+          getContext: () => ({
+            clearRect() {}, drawImage() {}, getImageData: () => ({ data: pixels }),
+            beginPath() {}, arc() {}, fill() {}
+          }),
           addEventListener(name, handler) { this["event_" + name] = handler; }
         });
         return elements.get(id);
@@ -57,9 +72,25 @@ test("the camera is Casual-only and sending a score uses the existing scorer", (
   assert.equal(elements.size, 0);
   ctx.location.search = "?mode=bot&casual=1";
   vm.runInNewContext(source, ctx);
-  assert.equal(elements.get("botCameraOpen").hidden, false);
-  elements.get("botCameraTotal").value = "85";
-  elements.get("botCameraSubmit").event_click();
-  assert.deepEqual(active, [85]);
-  assert.equal(elements.get("botCameraDialog").closed, true);
+  ctx.window.ONMMonsterCamera.enable();
+  await new Promise(resolve => setImmediate(resolve));
+  const canvas = elements.get("botCameraCanvas");
+  for (const [clientX, clientY] of [[240, 40], [400, 200], [240, 360], [80, 200]]) {
+    canvas.event_click({ clientX, clientY });
+  }
+  for (let i = 0; i < 4; i++) tick();
+  const miss = elements.get("botCameraMiss");
+  assert.equal(miss.disabled, false);
+  miss.event_click();
+  miss.event_click();
+  assert.deepEqual(submitted, []);
+  miss.event_click();
+  assert.deepEqual(submitted, [0]);
+  assert.equal(miss.disabled, true);
+  for (let i = 0; i < 4; i++) tick();
+  assert.deepEqual(submitted, [0]);
+  ready = true;
+  for (let i = 0; i < 4; i++) tick();
+  assert.equal(miss.disabled, false);
+  assert.deepEqual(submitted, [0]);
 });
