@@ -1,7 +1,7 @@
 #botCameraPanel[hidden], .botInputCamera { display: none }
 body.botCameraActive .botInputCamera { display: block }
 body.botCameraActive .botVoiceMic, body.botCameraActive .botVoiceKeypad,
-body.botCameraActive .scoreEntry > :not(#botVoiceToggle),
+body.botCameraActive .scoreEntry > :not(#botVoiceToggle, #botCameraSettingsToggle),
 body.botCameraActive .scoreKeypadWrap > .keypad { display: none !important }
 .botCameraPanel {
   display: grid;
@@ -41,5 +41,9 @@ body.botCameraActive .scoreKeypadWrap > .keypad { display: none !important }
 }
 .botCameraTotal { color: #bbd8c9; font-size: .82rem; }
 .botCameraTotal strong { color: #f4fff8; font-size: 1.25rem; padding-inline-start: 3px; }
-#botCameraMiss, #botCameraSetup, #botCameraManual { min-height: 28px; padding: 3px 9px; font-size: .75rem; }
+#botCameraMiss, #botCameraSetup, #botCameraManual, #botCameraImpact, #botCameraSettingsToggle { min-height: 28px; padding: 3px 9px; font-size: .75rem; }
 #botCameraStatus, .botCameraSettings { grid-column: 1 / -1; margin: 0; font-size: .73rem; }
+#botCameraSettingsToggle { margin-inline-end: auto; }
+body:not(.botCameraActive) #botCameraSettingsToggle,
+.botCameraPanel > [hidden] { display: none !important; }
+.botCameraSettings { display: grid; gap: 6px; }

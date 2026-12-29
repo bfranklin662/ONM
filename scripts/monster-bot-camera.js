@@ -194,7 +194,8 @@
   const status = $("botCameraStatus"), total = $("botCameraTotal");
   const setup = $("botCameraSetup"), manual = $("botCameraManual"), miss = $("botCameraMiss");
   const impactButton = $("botCameraImpact");
-  const settings = panel.querySelector("details");
+  const settings = $("botCameraSettings"), settingsToggle = $("botCameraSettingsToggle");
+  const preview = $("botCameraPreview"), readout = $("botCameraReadout");
   const marks = ["double 20 at the top", "double 6 at the right", "double 3 at the bottom", "double 11 at the left"];
   let active = false, stream, timer, request = 0, transform, mask, dartMask, emptyBoard, baseline, candidate, previousFrame;
   let points = [], hits = [], stableFrames = 0, awaitingClear = false, submissionFailed = false;
@@ -272,6 +273,13 @@
       stopImpact();
       setStatus("Microphone unavailable. Camera detection is still running.");
     }
+  }
+
+  function showSettings(open) {
+    settings.hidden = !open;
+    preview.hidden = readout.hidden = open;
+    settingsToggle.textContent = open ? "Back to camera" : "Camera setup";
+    settingsToggle.setAttribute("aria-expanded", String(open));
   }
 
   function setStatus(message) {
@@ -481,6 +489,7 @@
       submissionFailed = false;
       awaitingClear = Boolean(emptyBoard);
       hits = [];
+      showSettings(false);
       panel.hidden = false;
       document.body.classList.add("botCameraActive");
       renderHits();
@@ -509,6 +518,7 @@
     hits = [];
     renderHits();
   }
+  settingsToggle.addEventListener("click", () => showSettings(settings.hidden));
   impactButton.addEventListener("click", toggleImpact);
   setup.addEventListener("click", () => {
     if (!stream || video.readyState < 2) return;
@@ -518,18 +528,18 @@
     const image = context.getImageData(0, 0, canvas.width, canvas.height);
     const outline = analyseBoard(image.data, canvas.width, canvas.height);
     if (!outline) {
-      settings.open = true;
       setStatus("Couldn’t find the board. Fill the frame and try again, or choose Align manually.");
       return;
     }
     points = outline;
     calibrateBoard();
-    settings.open = false;
   });
   manual.addEventListener("click", () => {
     if (!stream) return;
     resetAlignment();
     manualAlignment = true;
+    showSettings(false);
+    canvas.focus();
     setStatus("With the board empty, tap the centre of double 20 on its outer wire.");
   });
   canvas.addEventListener("click", event => {
@@ -546,7 +556,7 @@
     points.push(point);
     if (points.length === 4) {
       calibrateBoard();
-      if (transform) { settings.open = false; manualAlignment = false; }
+      if (transform) manualAlignment = false;
     } else setStatus("Tap the centre of " + marks[points.length] + " on its outer wire.");
   });
   miss.addEventListener("click", () => {
