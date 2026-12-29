@@ -76,16 +76,24 @@ test("camera mode is Casual-only and submits a three-dart visit exactly once", a
   const fs = require("node:fs");
   const vm = require("node:vm");
   const source = fs.readFileSync(require.resolve("../scripts/monster-bot-camera"), "utf8");
-  const submitted = [];
+  const submitted = [], audioRequests = [];
   const elements = new Map();
   let tick, ready = true;
   const pixels = new Uint8ClampedArray(640 * 400 * 4);
   const ctx = {
     window: {
+      AudioContext: class {
+        async resume() {}
+        async close() {}
+      },
       ONMMonsterScorer: { voiceReady: () => ready, voiceCheckoutPending: () => false, voiceScore(value) { submitted.push(value); ready = false; return ""; } },
       addEventListener() {}
     },
-    navigator: { mediaDevices: { async getUserMedia() { return { getTracks: () => [] }; } } },
+    navigator: { mediaDevices: { async getUserMedia({ audio }) {
+      audioRequests.push(audio);
+      if (audio) throw new Error("Microphone denied");
+      return { getTracks: () => [], getAudioTracks: () => [] };
+    } } },
     location: { search: "?mode=bot" },
     URLSearchParams,
     setInterval(fn) { tick = fn; return 1; },
@@ -115,6 +123,8 @@ test("camera mode is Casual-only and submits a three-dart visit exactly once", a
   vm.runInNewContext(source, ctx);
   ctx.window.ONMMonsterCamera.enable();
   await new Promise(resolve => setImmediate(resolve));
+  assert.deepEqual(audioRequests, [true, false]);
+  assert.match(elements.get("botCameraImpactStatus").textContent, /Microphone access is unavailable/);
   const settingsToggle = elements.get("botCameraSettingsToggle");
   const settings = elements.get("botCameraSettings");
   const preview = elements.get("botCameraPreview");
@@ -123,19 +133,20 @@ test("camera mode is Casual-only and submits a three-dart visit exactly once", a
   assert.deepEqual([settings.hidden, preview.hidden, readout.hidden], [false, true, true]);
   settingsToggle.event_click();
   assert.deepEqual([settings.hidden, preview.hidden, readout.hidden], [true, false, false]);
-  settingsToggle.event_click();
-  elements.get("botCameraManual").event_click();
-  assert.deepEqual([settings.hidden, preview.hidden, readout.hidden], [true, false, false]);
-  const canvas = elements.get("botCameraCanvas");
-  for (const [clientX, clientY] of [[320, 40], [480, 200], [320, 360], [160, 200]]) {
-    canvas.event_click({ clientX, clientY });
+  for (let y = 40; y <= 360; y++) for (let x = 160; x <= 480; x++) {
+    const nx = (x - 320) / 160, ny = (y - 200) / 160;
+    const radius = Math.hypot(nx, ny);
+    const sector = (Math.round(Math.atan2(nx, -ny) / (Math.PI / 10)) + 20) % 20;
+    if (sector % 2 && ((radius >= .947 && radius <= 1) || (radius >= .58 && radius <= .63))) pixels[(y * 640 + x) * 4 + 1] = 120;
   }
+  const empty = pixels.slice();
+  elements.get("botCameraSetup").event_click();
   for (let i = 0; i < 4; i++) tick();
   assert.match(elements.get("botCameraStatus").textContent, /^Ready/);
   for (let i = 0; i < 30; i++) pixels[(1000 + i * 409) * 4 + 1] = 65;
   for (let i = 0; i < 5; i++) tick();
   assert.match(elements.get("botCameraStatus").textContent, /^Ready/);
-  pixels.fill(0);
+  pixels.set(empty);
   const miss = elements.get("botCameraMiss");
   assert.equal(miss.disabled, false);
   for (let x = 185; x <= 240; x++) {
@@ -155,7 +166,7 @@ test("camera mode is Casual-only and submits a three-dart visit exactly once", a
   for (let i = 0; i < 4; i++) tick();
   assert.deepEqual(submitted, [12]);
   ready = true;
-  pixels.fill(0);
+  pixels.set(empty);
   for (let i = 0; i < 4; i++) tick();
   assert.equal(miss.disabled, false);
   assert.deepEqual(submitted, [12]);

@@ -9,7 +9,7 @@
   <link rel="stylesheet" href="styles/buttons.css">
   <link rel="stylesheet" href="styles/dart-scorer.css?v=20261204-tournament-match-controls" />
   <link rel="stylesheet" href="styles/versus.css?v=20261202-versus-history" />
-  <link rel="stylesheet" href="styles/monster-bot-camera.css?v=20261229-camera-setup-view" />
+  <link rel="stylesheet" href="styles/monster-bot-camera.css?v=20261229-default-impact" />
   <link rel="stylesheet" href="styles/monster-bot-scorer.css?v=20261222-voice-and-restart" />
   <link rel="stylesheet" href="styles/monster-bot-splash.css?v=20261023-branded-splash" />
   <link rel="stylesheet" href="styles/profile.css?v=20261127-auth-spinner" />
@@ -429,7 +429,7 @@
           <section id="botCameraPanel" class="botCameraPanel" aria-label="Camera scoring" hidden>
             <div id="botCameraPreview" class="botCameraPreview">
               <video id="botCameraVideo" muted playsinline aria-hidden="true"></video>
-              <canvas id="botCameraCanvas" tabindex="-1" aria-label="Dartboard preview. Tap a dart tip to score it manually."></canvas>
+              <canvas id="botCameraCanvas" aria-label="Dartboard preview. Tap a dart tip to score it manually."></canvas>
             </div>
             <div id="botCameraReadout" class="botCameraReadout">
               <div id="botCameraHits" class="botCameraHits" aria-label="Darts detected" aria-live="polite"></div>
@@ -440,7 +440,7 @@
             <p id="botCameraStatus" role="status"></p>
             <div id="botCameraSettings" class="botCameraSettings" aria-label="Camera setup" hidden>
               <button type="button" id="botCameraImpact" class="btn btnGhost" aria-pressed="false">Enable impact detection</button>
-              <button id="botCameraManual" class="btn btnGhost" type="button" disabled>Align manually</button>
+              <div id="botCameraImpactStatus" role="status"></div>
             </div>
           </section>
           <div class="keypad" aria-label="Score keypad">
@@ -898,7 +898,7 @@
   <script defer src="scripts/monster-bot-launch.js?v=20261229-casual-camera"></script>
   <script defer src="scripts/monster-bot-scorer.js?v=20261223-bull-tier-scores"></script>
   <script defer src="scripts/monster-bot-voice.js?v=20261229-analyse-board"></script>
-  <script defer src="scripts/monster-bot-camera.js?v=20261229-camera-setup-view"></script>
+  <script defer src="scripts/monster-bot-camera.js?v=20261229-default-impact"></script>
   <script>
     function toggleSidebar() {
       const sidebar = document.getElementById("sidebar");

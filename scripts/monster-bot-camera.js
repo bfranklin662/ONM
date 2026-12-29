@@ -192,15 +192,17 @@
   const panel = $("botCameraPanel"), video = $("botCameraVideo"), canvas = $("botCameraCanvas");
   const context = canvas.getContext("2d", { willReadFrequently: true });
   const status = $("botCameraStatus"), total = $("botCameraTotal");
-  const setup = $("botCameraSetup"), manual = $("botCameraManual"), miss = $("botCameraMiss");
+  const setup = $("botCameraSetup"), miss = $("botCameraMiss");
   const impactButton = $("botCameraImpact");
   const settings = $("botCameraSettings"), settingsToggle = $("botCameraSettingsToggle");
   const preview = $("botCameraPreview"), readout = $("botCameraReadout");
-  const marks = ["double 20 at the top", "double 6 at the right", "double 3 at the bottom", "double 11 at the left"];
   let active = false, stream, timer, request = 0, transform, mask, dartMask, emptyBoard, baseline, candidate, previousFrame;
   let points = [], hits = [], stableFrames = 0, awaitingClear = false, submissionFailed = false;
-  let manualAlignment = false, unclearDart = null;
+  let unclearDart = null;
 
+  const Audio = window.AudioContext || window.webkitAudioContext;
+  const impactStatus = $("botCameraImpactStatus");
+  let impactPreferred = true;
   let impactStream, impactContext, impactLoop, impactRequest = 0, impactUntil = 0;
 
   function stopImpact() {
@@ -211,37 +213,27 @@
     impactContext?.close().catch(() => {});
     impactStream = impactContext = null;
     impactUntil = 0;
+    impactStatus.textContent = "";
     impactButton.disabled = false;
     impactButton.textContent = "Enable impact detection";
     impactButton.setAttribute("aria-pressed", "false");
   }
 
-  async function toggleImpact() {
-    if (impactStream) {
+  function prepareAudio() {
+    if (!Audio) return;
+    impactContext = new Audio();
+    impactContext.resume().catch(() => {});
+  }
+
+  function startImpact(tracks) {
+    if (!tracks.length || !impactContext) {
       stopImpact();
+      impactStatus.textContent = "Microphone access is unavailable. Check Safari’s microphone permission for this site, then try again.";
       return;
     }
-    const Audio = window.AudioContext || window.webkitAudioContext;
-    if (!stream || !Audio) {
-      setStatus("Open the camera first. Impact detection needs microphone support.");
-      return;
-    }
-    const id = ++impactRequest;
-    impactButton.disabled = true;
     try {
-      impactContext = new Audio();
+      impactStream = new MediaStream(tracks);
       const audio = impactContext;
-      const resumed = audio.resume().catch(() => {});
-      const microphone = await navigator.mediaDevices.getUserMedia({
-        audio: { echoCancellation: true, autoGainControl: false, noiseSuppression: false }, video: false
-      });
-      if (id !== impactRequest) {
-        microphone.getTracks().forEach(track => track.stop());
-        return;
-      }
-      impactStream = microphone;
-      await resumed;
-      if (id !== impactRequest) return;
       const analyser = audio.createAnalyser();
       analyser.fftSize = 2048;
       audio.createMediaStreamSource(microphone).connect(analyser);
@@ -269,9 +261,33 @@
       }
       impactLoop = requestAnimationFrame(listen);
     } catch {
-      if (id !== impactRequest) return;
+      tracks.forEach(track => track.stop());
       stopImpact();
-      setStatus("Microphone unavailable. Camera detection is still running.");
+      impactStatus.textContent = "Couldn’t start impact detection. Try enabling it again.";
+    }
+  }
+
+  async function toggleImpact() {
+    if (impactStream) {
+      impactPreferred = false;
+      stopImpact();
+      return;
+    }
+    if (!stream || !Audio) return;
+    impactPreferred = true;
+    const id = ++impactRequest;
+    impactButton.disabled = true;
+    try {
+      prepareAudio();
+      const microphone = await navigator.mediaDevices.getUserMedia({ audio: true });
+      if (id !== impactRequest) {
+        microphone.getTracks().forEach(track => track.stop());
+        return;
+      }
+      impactStatus.textContent = "";
+      startImpact(microphone.getAudioTracks());
+    } catch {
+      if (id === impactRequest) startImpact([]);
     }
   }
 
@@ -438,7 +454,7 @@
     stream?.getTracks().forEach(track => track.stop());
     stream = null;
     video.srcObject = null;
-    setup.disabled = manual.disabled = true;
+    setup.disabled = true;
     baseline = candidate = previousFrame = null;
     stableFrames = 0;
     miss.disabled = true;
@@ -453,9 +469,19 @@
     setStatus("Opening the rear camera…");
     const id = ++request;
     try {
-      const captureStream = await navigator.mediaDevices.getUserMedia({
-        audio: false, video: { facingMode: { ideal: "environment" }, width: { ideal: 1280 } }
-      });
+      const videoConstraints = { facingMode: { ideal: "environment" }, width: { ideal: 1280 } };
+      const useImpact = impactPreferred && Boolean(Audio);
+      let captureStream;
+      if (useImpact) {
+        impactButton.disabled = true;
+        try {
+          prepareAudio();
+          captureStream = await navigator.mediaDevices.getUserMedia({ audio: true, video: videoConstraints });
+        } catch {
+          if (id !== request) return;
+        }
+      }
+      captureStream ??= await navigator.mediaDevices.getUserMedia({ audio: false, video: videoConstraints });
       if (id !== request) { captureStream.getTracks().forEach(track => track.stop()); return; }
       stream = captureStream;
       video.srcObject = stream;
@@ -469,10 +495,11 @@
         canvas.width = width;
         canvas.height = height;
       }
-      setup.disabled = manual.disabled = false;
+      setup.disabled = false;
       setStatus(transform ? "Waiting for the board to clear…" : "Frame the whole empty board with 20 at the top, then tap Analyse dartboard.");
       capture();
       timer = setInterval(capture, 150);
+      if (useImpact) startImpact(captureStream.getAudioTracks());
     } catch {
       if (id !== request) return;
       stopStream();
@@ -523,41 +550,23 @@
   setup.addEventListener("click", () => {
     if (!stream || video.readyState < 2) return;
     resetAlignment();
-    manualAlignment = false;
     context.drawImage(video, 0, 0, canvas.width, canvas.height);
     const image = context.getImageData(0, 0, canvas.width, canvas.height);
     const outline = analyseBoard(image.data, canvas.width, canvas.height);
     if (!outline) {
-      setStatus("Couldn’t find the board. Fill the frame and try again, or choose Align manually.");
+      setStatus("Couldn’t find the board. Keep the entire double ring in view, with 20 at the top, and try again.");
       return;
     }
     points = outline;
     calibrateBoard();
   });
-  manual.addEventListener("click", () => {
-    if (!stream) return;
-    resetAlignment();
-    manualAlignment = true;
-    showSettings(false);
-    canvas.focus();
-    setStatus("With the board empty, tap the centre of double 20 on its outer wire.");
-  });
   canvas.addEventListener("click", event => {
-    if (!stream) return;
+    if (!stream || !transform || !baseline || awaitingClear || submissionFailed ||
+        hits.length >= 3 || !scorer.voiceReady()) return;
     const rect = canvas.getBoundingClientRect();
     const point = [(event.clientX - rect.left) * canvas.width / rect.width, (event.clientY - rect.top) * canvas.height / rect.height];
-    if (transform) {
-      if (!baseline || awaitingClear || submissionFailed || hits.length >= 3 || !scorer.voiceReady()) return;
-      const hit = scorePoint(...transform(...point));
-      if (hit.value) registerDart({ ...hit, tip: point }, readFrame());
-      return;
-    }
-    if (!manualAlignment) return;
-    points.push(point);
-    if (points.length === 4) {
-      calibrateBoard();
-      if (transform) manualAlignment = false;
-    } else setStatus("Tap the centre of " + marks[points.length] + " on its outer wire.");
+    const hit = scorePoint(...transform(...point));
+    if (hit.value) registerDart({ ...hit, tip: point }, readFrame());
   });
   miss.addEventListener("click", () => {
     if (!miss.disabled) registerDart({ value: 0, label: "Miss" });
