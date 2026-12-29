@@ -193,6 +193,7 @@
   const context = canvas.getContext("2d", { willReadFrequently: true });
   const status = $("botCameraStatus"), total = $("botCameraTotal");
   const setup = $("botCameraSetup"), miss = $("botCameraMiss");
+  const cameraToggle = $("botCameraToggle");
   const impactButton = $("botCameraImpact");
   const settings = $("botCameraSettings"), settingsToggle = $("botCameraSettingsToggle");
   const preview = $("botCameraPreview"), readout = $("botCameraReadout");
@@ -507,6 +508,13 @@
     }
   }
 
+  function renderCameraToggle() {
+    const label = active ? "Use keypad" : "Use camera scoring";
+    cameraToggle.setAttribute("aria-label", label);
+    cameraToggle.setAttribute("aria-pressed", String(active));
+    cameraToggle.title = label;
+  }
+
   window.ONMMonsterCamera = {
     available: () => Boolean(context && navigator.mediaDevices?.getUserMedia),
     isActive: () => active,
@@ -520,19 +528,29 @@
       panel.hidden = false;
       document.body.classList.add("botCameraActive");
       renderHits();
-      startCamera();
+      renderCameraToggle();
+      const release = window.ONMMonsterVoice?.releaseForCamera();
+      const id = request;
+      if (release) {
+        release.then(() => { if (active && id === request) startCamera(); });
+      } else startCamera();
     },
     disable() {
       active = false;
+      renderCameraToggle();
       stopStream();
       panel.hidden = true;
       document.body.classList.remove("botCameraActive");
     }
   };
 
-  if (window.ONMMonsterCamera.available() && window.ONMMonsterVoice?.isActive()) {
-    $("botVoiceToggle").setAttribute("aria-label", "Use camera scoring");
-    $("botVoiceToggle").title = "Voice scoring · switch to camera";
+  if (window.ONMMonsterCamera.available()) {
+    cameraToggle.hidden = false;
+    cameraToggle.closest(".scoreEntry").classList.add("botCameraAvailable");
+    cameraToggle.addEventListener("click", () => {
+      if (active) window.ONMMonsterCamera.disable();
+      else window.ONMMonsterCamera.enable();
+    });
   }
 
   function resetAlignment() {

@@ -75,6 +75,14 @@
   window.ONMMonsterVoice = {
     preferred: () => Boolean(Recognition) && prefersVoice(),
     isActive: () => enabled && !blocked,
+    releaseForCamera() {
+      const wait = Boolean(listening || micRelease);
+      if (enabled || editingWithKeypad) {
+        setEnabled(false);
+        try { window.localStorage.setItem(preferenceKey, "0"); } catch {}
+      }
+      return wait ? new Promise(resolve => setTimeout(resolve, 320)) : null;
+    },
     keypadVisitSubmitted() {
       if (editingWithKeypad) setEnabled(true);
     },
@@ -447,22 +455,8 @@
   }
   toggle.addEventListener("click", () => {
     const camera = window.ONMMonsterCamera;
-    if (camera?.isActive()) {
-      camera.disable();
-      setEnabled(false);
-    } else if (enabled && camera?.available()) {
-      setEnabled(false);
-      camera.enable();
-      toggle.setAttribute("aria-label", "Use keypad");
-      toggle.setAttribute("title", "Camera scoring · switch to keypad");
-      toggle.setAttribute("aria-pressed", "true");
-    } else {
-      setEnabled(!enabled);
-      if (enabled && camera?.available()) {
-        toggle.setAttribute("aria-label", "Use camera scoring");
-        toggle.setAttribute("title", "Voice scoring · switch to camera");
-      }
-    }
+    if (camera?.isActive()) camera.disable();
+    setEnabled(!enabled);
     try { window.localStorage.setItem(preferenceKey, enabled ? "1" : "0"); } catch {}
   });
   if (window.ONMMonsterVoice.preferred()) setEnabled(true);
