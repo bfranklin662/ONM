@@ -252,7 +252,25 @@
     const points = newFlight(before, after, width);
     if (!points) return null;
     const [x, y] = axisOf(points);
-    return { centre: [x, y], size: points.length, tip: traceFlightTip(points, before, after, width, previous, mask) };
+    return { centre: [x, y], size: points.length, flightPoints: points, tip: traceFlightTip(points, before, after, width, previous, mask) };
+  }
+
+  function flightRemoved(reference, current, width) {
+    let visible = 0;
+    for (const [x, y] of reference) {
+      let found = false;
+      for (let dy = -4; dy <= 4 && !found; dy += 2) {
+        for (let dx = -4; dx <= 4; dx += 2) {
+          const px = x + dx, py = y + dy;
+          if (px >= 0 && px < width && py >= 0 && current.flight[py * width + px] > 48) {
+            found = true;
+            break;
+          }
+        }
+      }
+      if (found) visible++;
+    }
+    return visible < reference.length * .2;
   }
 
   function inspectImpact(scan, baseline, current, previous, mask, width, now) {
@@ -269,7 +287,7 @@
     }
     if (now >= scan.started + 230 && dart?.tip && prior?.tip &&
         Math.hypot(dart.tip[0] - prior.tip[0], dart.tip[1] - prior.tip[1]) < 5) {
-      return { tip: dart.tip };
+      return { tip: dart.tip, flightPoints: dart.flightPoints };
     }
     return null;
   }
@@ -365,7 +383,7 @@
   }
 
   if (typeof module === "object" && module.exports) {
-    module.exports = { analyseBoard, calibrate, scorePoint, findDart, isImpact, cameraFrame, findFlightDart, inspectImpact };
+    module.exports = { analyseBoard, calibrate, scorePoint, findDart, isImpact, cameraFrame, findFlightDart, inspectImpact, flightRemoved };
     return;
   }
 
@@ -382,7 +400,7 @@
   const preview = $("botCameraPreview"), readout = $("botCameraReadout");
   let active = false, stream, timer, request = 0, transform, mask, dartMask, emptyBoard, baseline, candidate, previousFrame;
   let points = [], hits = [], stableFrames = 0, awaitingClear = false, submissionFailed = false;
-  let unclearDart = null, trackedVisit = false, lastVideoTime;
+  let unclearDart = null, waitingForTurn = false, lastVideoTime;
 
   const Audio = window.AudioContext || window.webkitAudioContext;
   const detection = $("botCameraDetection");
@@ -506,7 +524,7 @@
   function renderHits() {
     $("botCameraHits").innerHTML = Array.from({ length: 3 }, (_, i) => `<span>${hits[i]?.label ?? "–"}</span>`).join("");
     total.textContent = hits.reduce((sum, hit) => sum + hit.value, 0);
-    miss.disabled = !baseline || awaitingClear || submissionFailed || hits.length >= 3;
+    miss.disabled = !baseline || awaitingClear || submissionFailed || hits.length >= 3 || waitingForTurn;
   }
 
   function calibrateBoard() {
@@ -549,6 +567,7 @@
     impactScan = null;
     impactReadyAt = performance.now() + 350;
     unclearDart = null;
+    if (hit.flightPoints) hit.flightPoints = hit.flightPoints.filter((_, i) => i % 10 === 0);
     hits.push(hit);
     if (frame) baseline = frame;
     renderHits();
@@ -567,7 +586,6 @@
   function submitVisit() {
     // Stop collecting before calling the scorer, so a frame cannot submit twice.
     awaitingClear = true;
-    trackedVisit = hits.some(hit => hit.flightTracked) && hits.every(hit => !hit.value || hit.flightTracked);
     stableFrames = 0;
     baseline = null;
     renderHits();
@@ -582,10 +600,14 @@
 
   function boardCleared(current) {
     const change = changedPixels(emptyBoard, current);
-    if (change < Math.max(14, mask.length * .0015)) return true;
-    // With tracked high-visibility flights, the board may have changed exposure
-    // during retrieval. Require a close match and the absence of a new flight.
-    return trackedVisit && change < mask.length * .035 && !newFlight(emptyBoard, current, canvas.width);
+    const scored = hits.filter(hit => hit.value);
+    if (!scored.length || scored.some(hit => !hit.flightPoints)) {
+      return change < Math.max(14, mask.length * .0015);
+    }
+    // Compare the flights we actually scored. Shadows and exposure can alter
+    // the rest of the image after retrieval without leaving a dart behind.
+    return change < mask.length * .13 &&
+      scored.every(hit => flightRemoved(hit.flightPoints, current, canvas.width));
   }
 
   function capture() {
@@ -599,18 +621,30 @@
       const visibleChange = previousFrame ? changedPixels(previousFrame, current) : mask.length;
       stableFrames = visibleChange <= Math.max(8, mask.length * .002) ? stableFrames + 1 : 0;
       if (!emptyBoard && stableFrames >= 3) emptyBoard = current;
-      if (awaitingClear && scorer.voiceReady() && emptyBoard && stableFrames >= 3 &&
+      if (awaitingClear && emptyBoard && stableFrames >= 3 &&
           boardCleared(current)) {
         awaitingClear = false;
         hits = [];
-        baseline = current;
+        emptyBoard = baseline = current;
         candidate = null;
+        waitingForTurn = !scorer.voiceReady();
         renderHits();
-        setStatus("Ready. Throw a dart.");
-        readyForImpact();
+        if (waitingForTurn) {
+          setStatus("Board clear. Waiting for your turn…");
+          showDetection("");
+        } else {
+          setStatus("Ready. Throw a dart.");
+          readyForImpact();
+        }
       } else if (!awaitingClear && hits.length === 3 && scorer.voiceReady()) {
         submitVisit();
       } else if (!awaitingClear && emptyBoard && scorer.voiceReady()) {
+        if (waitingForTurn) {
+          waitingForTurn = false;
+          renderHits();
+          setStatus("Ready. Throw a dart.");
+          readyForImpact();
+        }
         if (!baseline && stableFrames >= 3 &&
             changedPixels(emptyBoard, current) < Math.max(14, mask.length * .0015)) {
           baseline = current;
@@ -622,7 +656,7 @@
           const result = inspectImpact(impactScan, baseline, current, previousFrame, dartMask, canvas.width, now);
           if (result?.tip) {
             const hit = scorePoint(...transform(...result.tip));
-            if (hit.value) registerDart({ ...hit, tip: result.tip, flightTracked: true }, current);
+            if (hit.value) registerDart({ ...hit, tip: result.tip, flightPoints: result.flightPoints }, current);
           } else if (result) {
             impactScan = null;
             showDetection(result.possibleBounce
@@ -636,7 +670,7 @@
           if (sameDart && dart.tip && candidate.tip &&
               Math.hypot(dart.tip[0] - candidate.tip[0], dart.tip[1] - candidate.tip[1]) < 5) {
             const hit = scorePoint(...transform(...dart.tip));
-            if (hit.value) registerDart({ ...hit, tip: dart.tip }, current);
+            if (hit.value) registerDart({ ...hit, tip: dart.tip, flightPoints: dart.flightPoints }, current);
             candidate = null;
           } else {
             candidate = dart;
@@ -743,7 +777,7 @@
     enable() {
       if (active) return;
       active = true;
-      submissionFailed = false;
+      submissionFailed = waitingForTurn = false;
       awaitingClear = Boolean(emptyBoard);
       hits = [];
       showSettings(false);
@@ -784,7 +818,7 @@
     points = [];
     transform = emptyBoard = baseline = candidate = null;
     stableFrames = 0;
-    awaitingClear = submissionFailed = false;
+    awaitingClear = submissionFailed = waitingForTurn = false;
     unclearDart = null;
     hits = [];
     renderHits();
