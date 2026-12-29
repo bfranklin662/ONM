@@ -170,9 +170,25 @@ test("camera mode is Casual-only and submits a three-dart visit exactly once", a
   const elements = new Map();
   let tick, audioFrame, now = 100, ready = true, allowMic = false;
   const track = { stop() {} };
+  const downloads = [];
+  let recorder;
   const pixels = new Uint8ClampedArray(640 * 400 * 4);
   const ctx = {
     window: {
+      MediaRecorder: class {
+        constructor(stream) {
+          this.stream = stream;
+          this.mimeType = "video/mp4";
+          recorder = this;
+        }
+        addEventListener(name, handler) { this[name === "stop" ? "stopEvent" : name] = handler; }
+        start() { this.state = "recording"; }
+        stop() {
+          this.state = "inactive";
+          this.dataavailable({ data: new Blob(["test clip"], { type: this.mimeType }) });
+          this["stopEvent"]?.();
+        }
+      },
       AudioContext: class {
         async resume() {}
         async close() {}
@@ -191,11 +207,19 @@ test("camera mode is Casual-only and submits a three-dart visit exactly once", a
       audioRequests.push(audio);
       if (audio && !allowMic) throw new Error("Microphone denied");
       if (audio) return { getTracks: () => [track], getAudioTracks: () => [track] };
-      return { getTracks: () => [], getAudioTracks: () => [] };
+      return { getTracks: () => [track], getAudioTracks: () => [], getVideoTracks: () => [track] };
     } } },
     location: { search: "?mode=bot" },
     URLSearchParams,
-    MediaStream: class { getTracks() { return [track]; } },
+    MediaStream: class {
+      constructor(tracks) { this.tracks = tracks; }
+      getTracks() { return this.tracks; }
+      getAudioTracks() { return this.tracks; }
+    },
+    Blob,
+    URL: { createObjectURL(blob) { downloads.push(blob); return "blob:test-" + downloads.length; }, revokeObjectURL() {} },
+    setTimeout() { return 1; },
+    clearTimeout() {},
     performance: { now: () => now },
     requestAnimationFrame(fn) { audioFrame = fn; return 1; },
     cancelAnimationFrame() {},
@@ -360,5 +384,16 @@ test("camera mode is Casual-only and submits a three-dart visit exactly once", a
   tick();
   assert.match(elements.get("botCameraStatus").textContent, /^Ready/);
   assert.equal(miss.disabled, false);
+  const record = elements.get("botCameraRecordTest");
+  record.event_click();
+  assert.equal(recorder.state, "recording");
+  assert.equal(recorder.stream.getTracks().length, 2);
+  record.event_click();
+  assert.equal(recorder.state, "inactive");
+  assert.equal(elements.get("botCameraTestVideo").download, "casual-camera-test.mp4");
+  assert.equal(elements.get("botCameraTestLog").hidden, false);
+  const log = JSON.parse(await downloads[1].text());
+  assert.equal(log.microphone, true);
+  assert.equal(log.events[0].event, "start");
   assert.deepEqual(submitted, [16]);
 });
