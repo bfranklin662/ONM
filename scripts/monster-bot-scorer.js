@@ -11,7 +11,7 @@
   const casualLegs = Number(params.get("legs"));
   const casualStart=Number(params.get("start")||501);
   const formatLabel = survival ? `Survival · Round ${survivalRound}/10` : casual ? `Casual · BO${casualLegs}` : E.modeLabel(format);
-  const gameUrl = survival?"monster-survival.html":`dart-scorer.html?mode=bot&level=${level}&format=${format}${casual?`&casual=1&legs=${casualLegs}&start=${casualStart}&scorer=20261229-camera-live-test`:""}`;
+  const gameUrl = survival?"monster-survival.html":`dart-scorer.html?mode=bot&level=${level}&format=${format}${casual?`&casual=1&legs=${casualLegs}&start=${casualStart}&scorer=20261229-camera-three-darts`:""}`;
   const profile = E.ALL_LEVELS.find(p => p.level === level);
   let ladderSurvivalBest=0;
   const avatars = ["billy","croft","venton","istan","nick","ricky","aussie","andre","bailey","filip"];
@@ -257,6 +257,15 @@
     if (pendingCheckoutPrompt) return "Score heard. Confirm the checkout details to continue.";
     return "";
   }
+  function cameraScore(visit, correction = false) {
+    if (!casual || !voiceReady()) return "Wait until it’s your turn.";
+    const previousScore = voiceVisit(correction).remaining;
+    if (previousScore !== visit.previousScore) return "The remaining score changed. Check the visit.";
+    if (correction) undo();
+    humanVisit({ playerIndex: 0, ...visit });
+    return "";
+  }
+
   function confirmCheckout() {
     if (!active || !pendingCheckoutPrompt?.monsterBot || state.currentPlayer !== 0) return;
     const visit = pendingCheckoutPrompt;
@@ -454,7 +463,7 @@
   $("closeBotUnlocked").addEventListener("click",()=>$("botUnlockedDialog").close());
   $("continueGuestLadder").addEventListener("click", exit);
   $("botRestartGame").addEventListener("click",rematch);
-  window.ONMMonsterScorer = {init,submit,undo,voiceVisit,voiceReady,voiceScore,voiceCheckoutPending:()=>Boolean(pendingCheckoutPrompt),preloadVoiceScore:(score,gameShot)=>preloadDartCallout(dartCalloutSource(gameShot ? "game-shot.mp3" : `score-${score}.mp3`)),confirmCheckout,afterVisit,onRender,showResult,showUnlock,exit,rematch,photo,tracksCheckouts:()=>casual,cancelCheckout:()=>{if(bullMode && pendingCheckoutPrompt?.legWon){lose("Bull checkout was not confirmed.");return true;}return false;},canPlay:()=>active && state.currentPlayer === 0 && state.winnerIndex === null};
+  window.ONMMonsterScorer = {init,submit,undo,voiceVisit,voiceReady,voiceScore,cameraScore,voiceCheckoutPending:()=>Boolean(pendingCheckoutPrompt),preloadVoiceScore:(score,gameShot)=>preloadDartCallout(dartCalloutSource(gameShot ? "game-shot.mp3" : `score-${score}.mp3`)),confirmCheckout,afterVisit,onRender,showResult,showUnlock,exit,rematch,photo,tracksCheckouts:()=>casual,cancelCheckout:()=>{if(bullMode && pendingCheckoutPrompt?.legWon){lose("Bull checkout was not confirmed.");return true;}return false;},canPlay:()=>active && state.currentPlayer === 0 && state.winnerIndex === null};
   window.addEventListener("pagehide",()=>{exited=true;active=false;clearTimeout(timer);clearTimeout(lossVoiceTimer);window.speechSynthesis?.cancel();});
   init();
 })();
