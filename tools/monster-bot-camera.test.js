@@ -277,10 +277,12 @@ test("camera mode is Casual-only and submits a three-dart visit exactly once", a
   miss.event_click();
   assert.deepEqual(submitted, [12]);
   assert.equal(miss.disabled, true);
+  assert.equal(elements.get("botCameraClear").hidden, false);
   for (let i = 0; i < 4; i++) tick();
   assert.deepEqual(submitted, [12]);
   pixels.set(empty);
-  for (let i = 0; i < 4; i++) tick();
+  elements.get("botCameraClear").event_click();
+  assert.equal(elements.get("botCameraClear").hidden, true);
   assert.equal(elements.get("botCameraTotal").textContent, 0);
   assert.match(elements.get("botCameraStatus").textContent, /Board clear. Waiting for your turn/);
   assert.equal(miss.disabled, true);

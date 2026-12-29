@@ -9,7 +9,7 @@
   <link rel="stylesheet" href="styles/buttons.css">
   <link rel="stylesheet" href="styles/dart-scorer.css?v=20261204-tournament-match-controls" />
   <link rel="stylesheet" href="styles/versus.css?v=20261202-versus-history" />
-  <link rel="stylesheet" href="styles/monster-bot-camera.css?v=20261229-camera-rings" />
+  <link rel="stylesheet" href="styles/monster-bot-camera.css?v=20261229-camera-reset" />
   <link rel="stylesheet" href="styles/monster-bot-scorer.css?v=20261222-voice-and-restart" />
   <link rel="stylesheet" href="styles/monster-bot-splash.css?v=20261023-branded-splash" />
   <link rel="stylesheet" href="styles/profile.css?v=20261127-auth-spinner" />
@@ -438,6 +438,7 @@
               <div id="botCameraHits" class="botCameraHits" aria-label="Darts detected" aria-live="polite"></div>
               <div class="botCameraTotal">Total <strong id="botCameraTotal">0</strong></div>
               <button id="botCameraMiss" class="btn btnGhost" type="button" disabled>Miss</button>
+              <button id="botCameraClear" class="btn btnGhost" type="button" hidden>Board is clear</button>
               <button id="botCameraSetup" class="btn btnGhost" type="button" disabled>Analyse dartboard</button>
             </div>
             <p id="botCameraStatus" role="status"></p>
@@ -900,9 +901,9 @@
 <script defer src="scripts/tournament-scorer-layout.js?v=20261204"></script>
 <script defer src="scripts/dart-scorer.js?v=20261222-mic-audio-handoff"></script>
   <script defer src="scripts/monster-bot-launch.js?v=20261229-casual-camera"></script>
-  <script defer src="scripts/monster-bot-scorer.js?v=20261229-camera-rings"></script>
-  <script defer src="scripts/monster-bot-voice.js?v=20261229-camera-rings"></script>
-  <script defer src="scripts/monster-bot-camera.js?v=20261229-camera-rings"></script>
+  <script defer src="scripts/monster-bot-scorer.js?v=20261229-camera-reset"></script>
+  <script defer src="scripts/monster-bot-voice.js?v=20261229-camera-reset"></script>
+  <script defer src="scripts/monster-bot-camera.js?v=20261229-camera-reset"></script>
   <script>
     function toggleSidebar() {
       const sidebar = document.getElementById("sidebar");
