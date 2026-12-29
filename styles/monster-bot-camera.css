@@ -41,7 +41,5 @@ body.botCameraActive .scoreKeypadWrap > .keypad { display: none !important }
 }
 .botCameraTotal { color: #bbd8c9; font-size: .82rem; }
 .botCameraTotal strong { color: #f4fff8; font-size: 1.25rem; padding-inline-start: 3px; }
-#botCameraMiss, #botCameraSetup { min-height: 28px; padding: 3px 9px; font-size: .75rem; }
+#botCameraMiss, #botCameraSetup, #botCameraManual { min-height: 28px; padding: 3px 9px; font-size: .75rem; }
 #botCameraStatus, .botCameraSettings { grid-column: 1 / -1; margin: 0; font-size: .73rem; }
-.botCameraSettings label { display: inline-flex; align-items: center; gap: 4px; }
-.botCameraSettings select { color: #ecf7ee; background: #0b1d14; border: 1px solid #5d8270; border-radius: 5px; }

@@ -51,7 +51,39 @@
     return { value: segment * multiplier, label: (multiplier === 2 ? "D" : multiplier === 3 ? "T" : "") + segment };
   }
 
-  function findTip(before, after, mask, width, shaftSide) {
+  function analyseBoard(data, width, height) {
+    const green = [];
+    for (let y = 3; y < height - 3; y++) {
+      for (let x = 3; x < width - 3; x++) {
+        const i = (y * width + x) * 4, r = data[i], g = data[i + 1], b = data[i + 2];
+        if (g >= 38 && g > Math.max(r * 1.18, b * 1.12)) green.push([x, y]);
+      }
+    }
+    if (green.length < width * height * .002) return null;
+    const bound = axis => {
+      const values = green.map(point => point[axis]).sort((a, b) => a - b);
+      return [values[Math.floor(values.length * .002)], values[Math.floor(values.length * .998)]];
+    };
+    const [left, right] = bound(0), [top, bottom] = bound(1);
+    const cx = (left + right) / 2, cy = (top + bottom) / 2;
+    const rx = (right - left) * .505, ry = (bottom - top) * .505;
+    if (Math.min(rx, ry) < Math.min(width, height) * .16 || rx / ry < .5 || rx / ry > 2 ||
+        cx - rx < 4 || cx + rx > width - 4 || cy - ry < 4 || cy + ry > height - 4) return null;
+    const sectors = new Set();
+    let inner = 0, outer = 0;
+    for (const [x, y] of green) {
+      const nx = (x - cx) / rx, ny = (y - cy) / ry, radius = Math.hypot(nx, ny);
+      if (radius > .9 && radius < 1.075) {
+        sectors.add(Math.floor(Math.atan2(ny, nx) * 10 / Math.PI));
+        outer++;
+      }
+      if (radius > .53 && radius < .69) inner++;
+    }
+    if (sectors.size < 8 || outer < green.length * .2 || inner < outer * .17) return null;
+    return [[cx, cy - ry], [cx + rx, cy], [cx, cy + ry], [cx - rx, cy]];
+  }
+
+  function findTip(before, after, mask, width) {
     const changed = [];
     for (const i of mask) {
       if (Math.abs(after[i] - before[i]) >= 28) changed.push([i % width, Math.floor(i / width)]);
@@ -70,17 +102,33 @@
     if (spread < .65 * (xx + yy)) return null;
     const angle = Math.atan2(2 * xy, xx - yy) / 2;
     const dx = Math.cos(angle), dy = Math.sin(angle);
-    if (dx < .25) return null;
-    const projected = changed.map(([x, y]) => (x - mx) * dx + (y - my) * dy).sort((a, b) => a - b);
-    if (projected.at(-1) - projected[0] < 8) return null;
-    // The tip is at the end opposite the flights. Trim isolated edge pixels.
-    const end = shaftSide === "left" ? .98 : .02;
-    const offset = projected[Math.round((projected.length - 1) * end)];
-    return [mx + dx * offset, my + dy * offset];
+    const projected = changed.map(([x, y]) => ({
+      axis: (x - mx) * dx + (y - my) * dy,
+      across: (y - my) * dx - (x - mx) * dy
+    })).sort((a, b) => a.axis - b.axis);
+    const location = fraction => projected[Math.round((projected.length - 1) * fraction)].axis;
+    const low = location(.02), high = location(.98), length = high - low;
+    if (length < 8) return null;
+    const left = projected.filter(point => point.axis <= low + length * .3);
+    const right = projected.filter(point => point.axis >= high - length * .3);
+    if (left.length < 4 || right.length < 4) return null;
+    const widthOf = end => {
+      const spread = end.map(point => point.across).sort((a, b) => a - b);
+      return spread[Math.floor(spread.length * .9)] - spread[Math.floor(spread.length * .1)];
+    };
+    const leftWidth = widthOf(left), rightWidth = widthOf(right);
+    // The wider end contains the flights. Leave ambiguous throws for manual review.
+    if (Math.abs(leftWidth - rightWidth) < 1.4 ||
+        Math.max(leftWidth, rightWidth) < 1.4 * Math.min(leftWidth, rightWidth)) return null;
+    const tipAtRight = leftWidth > rightWidth;
+    const tipGroup = tipAtRight ? right : left;
+    const lateral = tipGroup.reduce((sum, point) => sum + point.across, 0) / tipGroup.length;
+    const offset = tipAtRight ? high : low;
+    return [mx + dx * offset - dy * lateral, my + dy * offset + dx * lateral];
   }
 
   if (typeof module === "object" && module.exports) {
-    module.exports = { calibrate, scorePoint, findTip };
+    module.exports = { analyseBoard, calibrate, scorePoint, findTip };
     return;
   }
 
@@ -90,11 +138,12 @@
   const panel = $("botCameraPanel"), video = $("botCameraVideo"), canvas = $("botCameraCanvas");
   const context = canvas.getContext("2d", { willReadFrequently: true });
   const status = $("botCameraStatus"), total = $("botCameraTotal");
-  const setup = $("botCameraSetup"), direction = $("botCameraDirection"), miss = $("botCameraMiss");
+  const setup = $("botCameraSetup"), manual = $("botCameraManual"), miss = $("botCameraMiss");
   const settings = panel.querySelector("details");
   const marks = ["double 20 at the top", "double 6 at the right", "double 3 at the bottom", "double 11 at the left"];
   let active = false, stream, timer, request = 0, transform, mask, emptyBoard, baseline, candidate, previousFrame;
   let points = [], hits = [], stableFrames = 0, awaitingClear = false, submissionFailed = false;
+  let manualAlignment = false, unclearDart = false;
 
   function setStatus(message) {
     if (status.textContent !== message) status.textContent = message;
@@ -140,6 +189,7 @@
   }
 
   function registerDart(hit, frame) {
+    unclearDart = false;
     hits.push(hit);
     if (frame) baseline = frame;
     renderHits();
@@ -184,7 +234,7 @@
         baseline = current;
         candidate = null;
         renderHits();
-        setStatus("Board clear. Throw your first dart.");
+        setStatus("Ready. Throw your first dart.");
       } else if (!awaitingClear && hits.length === 3 && scorer.voiceReady()) {
         submitVisit();
       } else if (!awaitingClear && emptyBoard && scorer.voiceReady()) {
@@ -192,16 +242,22 @@
             changedPixels(emptyBoard, current) < Math.max(14, mask.length * .0015)) {
           baseline = current;
           renderHits();
-          setStatus("Board clear. Throw your first dart.");
+          setStatus("Ready. Throw your first dart.");
         }
         if (baseline && hits.length < 3 && stableFrames >= 3) {
-          const tip = findTip(baseline, current, mask, canvas.width, direction.value);
+          const tip = findTip(baseline, current, mask, canvas.width);
           if (tip && candidate && Math.hypot(tip[0] - candidate[0], tip[1] - candidate[1]) < 5) {
             const hit = scorePoint(...transform(...tip));
             if (hit.value) registerDart({ ...hit, tip }, current);
             candidate = null;
-          } else candidate = tip;
-        } else candidate = null;
+          } else {
+            candidate = tip;
+            unclearDart = !tip && changedPixels(baseline, current) >= 22;
+            if (unclearDart) {
+              setStatus("Dart unclear. Tap its tip in the preview or use Miss.");
+            }
+          }
+        } else { candidate = null; unclearDart = false; }
       }
     }
     previousFrame = current;
@@ -219,7 +275,7 @@
     stream?.getTracks().forEach(track => track.stop());
     stream = null;
     video.srcObject = null;
-    setup.disabled = true;
+    setup.disabled = manual.disabled = true;
     baseline = candidate = previousFrame = null;
     stableFrames = 0;
     miss.disabled = true;
@@ -250,9 +306,8 @@
         canvas.width = width;
         canvas.height = height;
       }
-      setup.disabled = false;
-      if (!transform) settings.open = true;
-      setStatus(transform ? "Waiting for the board to clear…" : "With the board empty, tap the centre of double 20 on its outer wire.");
+      setup.disabled = manual.disabled = false;
+      setStatus(transform ? "Waiting for the board to clear…" : "Frame the whole empty board with 20 at the top, then tap Analyse dartboard.");
       capture();
       timer = setInterval(capture, 150);
     } catch {
@@ -289,25 +344,53 @@
     $("botVoiceToggle").title = "Voice scoring · switch to camera";
   }
 
-  setup.addEventListener("click", () => {
+  function resetAlignment() {
     points = [];
     transform = emptyBoard = baseline = candidate = null;
     stableFrames = 0;
-    awaitingClear = submissionFailed = false;
+    awaitingClear = submissionFailed = unclearDart = false;
     hits = [];
     renderHits();
+  }
+  setup.addEventListener("click", () => {
+    if (!stream || video.readyState < 2) return;
+    resetAlignment();
+    manualAlignment = false;
+    context.drawImage(video, 0, 0, canvas.width, canvas.height);
+    const image = context.getImageData(0, 0, canvas.width, canvas.height);
+    const outline = analyseBoard(image.data, canvas.width, canvas.height);
+    if (!outline) {
+      settings.open = true;
+      setStatus("Couldn’t find the board. Fill the frame and try again, or choose Align manually.");
+      return;
+    }
+    points = outline;
+    calibrateBoard();
+    settings.open = false;
+  });
+  manual.addEventListener("click", () => {
+    if (!stream) return;
+    resetAlignment();
+    manualAlignment = true;
     setStatus("With the board empty, tap the centre of double 20 on its outer wire.");
   });
   canvas.addEventListener("click", event => {
-    if (!stream || transform) return;
+    if (!stream) return;
     const rect = canvas.getBoundingClientRect();
-    points.push([(event.clientX - rect.left) * canvas.width / rect.width, (event.clientY - rect.top) * canvas.height / rect.height]);
+    const point = [(event.clientX - rect.left) * canvas.width / rect.width, (event.clientY - rect.top) * canvas.height / rect.height];
+    if (transform) {
+      if (!unclearDart || !baseline || awaitingClear || submissionFailed || hits.length >= 3 || !scorer.voiceReady()) return;
+      const hit = scorePoint(...transform(...point));
+      if (hit.value) registerDart({ ...hit, tip: point }, readFrame());
+      return;
+    }
+    if (!manualAlignment) return;
+    points.push(point);
     if (points.length === 4) {
       calibrateBoard();
-      if (transform) settings.open = false;
+      if (transform) { settings.open = false; manualAlignment = false; }
     } else setStatus("Tap the centre of " + marks[points.length] + " on its outer wire.");
   });
-  direction.addEventListener("change", () => { candidate = null; stableFrames = 0; });
   miss.addEventListener("click", () => {
     if (!miss.disabled) registerDart({ value: 0, label: "Miss" });
   });
