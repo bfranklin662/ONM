@@ -97,7 +97,7 @@ test("camera mode is Casual-only and submits a three-dart visit exactly once", a
         if (!elements.has(id)) elements.set(id, {
           hidden: true, readyState: 4, videoWidth: 640, videoHeight: 400,
           play: async () => {},
-          querySelector: () => ({}),
+          focus() {}, setAttribute() {},
           getBoundingClientRect: () => ({ left: 0, top: 0, width: 640, height: 400 }),
           getContext: () => ({
             clearRect() {}, drawImage() {}, getImageData: () => ({ data: pixels }),
@@ -115,7 +115,17 @@ test("camera mode is Casual-only and submits a three-dart visit exactly once", a
   vm.runInNewContext(source, ctx);
   ctx.window.ONMMonsterCamera.enable();
   await new Promise(resolve => setImmediate(resolve));
+  const settingsToggle = elements.get("botCameraSettingsToggle");
+  const settings = elements.get("botCameraSettings");
+  const preview = elements.get("botCameraPreview");
+  const readout = elements.get("botCameraReadout");
+  settingsToggle.event_click();
+  assert.deepEqual([settings.hidden, preview.hidden, readout.hidden], [false, true, true]);
+  settingsToggle.event_click();
+  assert.deepEqual([settings.hidden, preview.hidden, readout.hidden], [true, false, false]);
+  settingsToggle.event_click();
   elements.get("botCameraManual").event_click();
+  assert.deepEqual([settings.hidden, preview.hidden, readout.hidden], [true, false, false]);
   const canvas = elements.get("botCameraCanvas");
   for (const [clientX, clientY] of [[320, 40], [480, 200], [320, 360], [160, 200]]) {
     canvas.event_click({ clientX, clientY });
