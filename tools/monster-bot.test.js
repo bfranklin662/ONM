@@ -892,13 +892,13 @@ test("the personal leaderboard summary combines all tiers", async () => {
   g.click("leaderboardTab");
   assert.equal(g.element("ladderTierTabs").hidden, true);
   assert.equal(g.element("playerSummaryBots").hidden, false);
-  assert.match(g.element("playerSummaryBots").innerHTML, /summaryBotIcon.*aria-hidden="true">\d+\/24<\/span>/);
+  assert.match(g.element("playerSummaryBots").innerHTML, /summaryBotIcon.*aria-hidden="true">\d+<\/span>/);
   assert.equal(g.element("ladderPlayerIdentity").hidden, false);
   assert.equal(g.element("playerSummaryCompletion").hidden, false);
   assert.equal(g.element("playerSummaryBar").max, 120);
   assert.equal(g.element("playerSummaryBar").value, 15);
   assert.equal(g.element("playerSummaryPercent").textContent, "13% all time");
-  assert.match(g.element("playerSummaryBeaten").innerHTML, /✓<\/span><span aria-hidden="true">15\/120<\/span>/);
+  assert.match(g.element("playerSummaryBeaten").innerHTML, /✓<\/span><span aria-hidden="true">15<\/span>/);
   assert.match(g.element("playerSummaryFlawless").innerHTML, /★<\/span><span aria-hidden="true">15<\/span>/);
   assert.match(g.element("playerSummaryTrophies").innerHTML, /platinumTrophy.*aria-hidden="true">3<\/span>/);
   g.click("ladderTab");
@@ -929,7 +929,7 @@ test("a guest winner can claim the Billy trial once on the account return", asyn
   g.element("billyTrialLeaderboard").listeners.click({preventDefault(){}});
   assert.equal(g.element("billyTrialWalkthrough").open, false);
   assert.equal(g.location.hash, "#leaderboard");
-  assert.match(g.element("playerSummaryBeaten").innerHTML, />2\/120<\/span>/);
+  assert.match(g.element("playerSummaryBeaten").innerHTML, />2<\/span>/);
   assert.equal(g.writes.length, 1);
   assert.equal(g.writes[0].path, "users/member");
   assert.equal(g.writes[0].data.monsterBotBestScores["1-1"].lost, 0);
