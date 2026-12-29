@@ -51,6 +51,36 @@
     return { value: segment * multiplier, label: (multiplier === 2 ? "D" : multiplier === 3 ? "T" : "") + segment };
   }
 
+  function boardColour(r, g, b) {
+    if (r >= 45 && r > 1.23 * g && r > 1.14 * b) return 1;
+    if (g >= 38 && g > Math.max(r * 1.18, b * 1.12)) return -1;
+    return 0;
+  }
+
+  function scoreCameraTip(point, transform, empty, width) {
+    const [boardX, boardY] = transform(...point);
+    const score = scorePoint(boardX, boardY);
+    const radius = Math.hypot(boardX, boardY) * 170;
+    const nearTreble = radius >= 94 && radius <= 112;
+    const nearDouble = radius >= 157 && radius <= 175;
+    if ((!nearTreble && !nearDouble) || !empty?.ringColour) return score;
+    const angle = Math.atan2(boardX, -boardY);
+    const wedge = (Math.round(angle / (Math.PI / 10)) + 20) % 20;
+    const colour = wedge % 2 ? -1 : 1;
+    const [x, y] = point.map(Math.round);
+    let matches = 0;
+    for (let dy = -1; dy <= 1; dy++) {
+      for (let dx = -1; dx <= 1; dx++) {
+        if (x + dx >= 0 && x + dx < width && y + dy >= 0 &&
+            empty.ringColour[(y + dy) * width + x + dx] === colour) matches++;
+      }
+    }
+    const centreMatches = empty.ringColour[y * width + x] === colour;
+    if (matches < 6 && !(centreMatches && matches >= 4)) return score;
+    const multiplier = nearTreble ? 3 : 2;
+    return { value: wedges[wedge] * multiplier, label: (nearTreble ? "T" : "D") + wedges[wedge] };
+  }
+
   function analyseBoard(data, width, height) {
     const green = [];
     for (let y = 3; y < height - 3; y++) {
@@ -87,18 +117,17 @@
     for (let y = Math.floor(cy - ry); y <= cy + ry; y++) {
       for (let x = Math.floor(cx - rx); x <= cx + rx; x++) {
         const k = (y * width + x) * 4, r = data[k], g = data[k + 1], b = data[k + 2];
-        const red = r >= 45 && r > 1.23 * g && r > 1.14 * b;
-        const isGreen = g >= 38 && g > Math.max(r * 1.18, b * 1.12);
-        colours[y * width + x] = red ? 1 : isGreen ? -1 : 0;
-        if (red && Math.hypot((x - cx) / rx, (y - cy) / ry) < .19) {
+        const colour = boardColour(r, g, b);
+        colours[y * width + x] = colour;
+        if (colour === 1 && Math.hypot((x - cx) / rx, (y - cy) / ry) < .19) {
           bullX += x;
           bullY += y;
           bullPixels++;
         }
       }
     }
-    const model = [bullPixels >= 9 ? bullX / bullPixels : cx,
-      bullPixels >= 9 ? bullY / bullPixels : cy, rx, 0, 0, ry, 0, 0];
+    const centre = [bullPixels >= 9 ? bullX / bullPixels : cx,
+      bullPixels >= 9 ? bullY / bullPixels : cy];
     const probes = [];
     for (let sector = 0; sector < 20; sector++) {
       for (const fraction of [-.43, -.22, 0, .22, .43]) {
@@ -123,21 +152,28 @@
       }
       return score;
     }
-    let best = evidence(model);
-    for (const scale of [1, .6, .3, .15, .075]) {
-      const steps = [rx * .026, ry * .026, rx * .038, ry * .06, rx * .06, ry * .038, .042, .042];
-      for (let pass = 0; pass < 4; pass++) {
-        for (let i = 0; i < model.length; i++) {
-          const value = model[i], step = steps[i] * scale;
-          let winner = value;
-          for (const direction of [-1, 1]) {
-            model[i] = value + direction * step;
-            const score = evidence(model);
-            if (score > best) { best = score; winner = model[i]; }
+    let model, best = -Infinity;
+    const steps = [rx * .026, ry * .026, rx * .038, ry * .06, rx * .06, ry * .038, .042, .042];
+    // Several perspective seeds keep the fit from locking on to one ring
+    // quadrant when the opposite edge is foreshortened.
+    for (const [pitch, roll] of [[0, 0], [-.08, .09], [.08, -.09], [-.08, -.09], [.08, .09]]) {
+      const trial = [...centre, rx, ry * roll, -rx * roll, ry, 0, pitch];
+      let fit = evidence(trial);
+      for (const scale of [1, .6, .3, .15, .075]) {
+        for (let pass = 0; pass < 4; pass++) {
+          for (let i = 0; i < trial.length; i++) {
+            const value = trial[i], step = steps[i] * scale;
+            let winner = value;
+            for (const direction of [-1, 1]) {
+              trial[i] = value + direction * step;
+              const score = evidence(trial);
+              if (score > fit) { fit = score; winner = trial[i]; }
+            }
+            trial[i] = winner;
           }
-          model[i] = winner;
         }
       }
+      if (fit > best) { best = fit; model = trial; }
     }
     const [x0, y0, ax, ay, bx, by, px, py] = model;
     return boardAnchors.map(([x, y]) => {
@@ -160,11 +196,13 @@
     const grey = new Uint8Array(data.length / 4);
     grey.colour = new Uint8Array(grey.length);
     grey.flight = new Uint8Array(grey.length);
+    grey.ringColour = new Int8Array(grey.length);
     for (let i = 0; i < grey.length; i++) {
       const r = data[4 * i], g = data[4 * i + 1], b = data[4 * i + 2];
       grey[i] = (3 * r + 6 * g + b) / 10;
       grey.colour[i] = Math.max(r, g, b) - Math.min(r, g, b);
       grey.flight[i] = Math.max(0, Math.min(r, g) - b);
+      grey.ringColour[i] = boardColour(r, g, b);
     }
     return grey;
   }
@@ -231,21 +269,32 @@
     sy += end * vy;
 
     const offset = exposureShift(before, after, mask), earlierOffset = exposureShift(before, previous, mask);
-    let last = 0, supported = 0;
+    let last = 0, supported = 0, lastEvidence = 0, obscured = false, exposedRows = 0;
     for (let along = 2; along <= (high - low) * .9; along += 2) {
       const x = sx + along * vx, y = sy + along * vy;
-      let votes = 0;
+      let votes = 0, occlusionVotes = 0;
       for (let across = -3; across <= 3; across++) {
         const px = Math.round(x - vy * across), py = Math.round(y + vx * across);
         if (px < 0 || px >= width || py < 0 || py * width >= after.length) continue;
         const i = py * width + px;
+        if (before.flight[i] > 48 && after.flight[i] > 48) occlusionVotes++;
         const change = after[i] - before[i] - offset, earlier = previous[i] - before[i] - earlierOffset;
         if (change * earlier > 0 && Math.min(Math.abs(change), Math.abs(earlier)) >= 15) votes++;
       }
-      if (votes >= 3) { last = along; supported++; }
-      else if (along - last >= 12) break;
+      if (occlusionVotes >= 3) {
+        // Another dart can hide the middle of the shaft. Follow its axis
+        // through that gap and require visible evidence on the far side.
+        obscured = true;
+        exposedRows = 0;
+        lastEvidence = along;
+      } else if (votes >= 3) {
+        last = lastEvidence = along;
+        supported++;
+        exposedRows++;
+      } else if (along - lastEvidence >= 12) break;
     }
-    return supported >= 8 && last >= 22 ? [sx + vx * last, sy + vy * last] : null;
+    const visibleTip = obscured ? exposedRows >= 3 : supported >= 8;
+    return visibleTip && last >= 22 ? [sx + vx * last, sy + vy * last] : null;
   }
 
   function findFlightDart(before, after, mask, width, previous = after) {
@@ -383,7 +432,7 @@
   }
 
   if (typeof module === "object" && module.exports) {
-    module.exports = { analyseBoard, calibrate, scorePoint, findDart, isImpact, cameraFrame, findFlightDart, inspectImpact, flightRemoved };
+    module.exports = { analyseBoard, calibrate, scorePoint, findDart, isImpact, cameraFrame, findFlightDart, inspectImpact, flightRemoved, scoreCameraTip };
     return;
   }
 
@@ -655,7 +704,7 @@
         if (baseline && previousFrame && impactScan) {
           const result = inspectImpact(impactScan, baseline, current, previousFrame, dartMask, canvas.width, now);
           if (result?.tip) {
-            const hit = scorePoint(...transform(...result.tip));
+            const hit = scoreCameraTip(result.tip, transform, emptyBoard, canvas.width);
             if (hit.value) registerDart({ ...hit, tip: result.tip, flightPoints: result.flightPoints }, current);
           } else if (result) {
             impactScan = null;
@@ -669,7 +718,7 @@
             Math.hypot(dart.centre[0] - candidate.centre[0], dart.centre[1] - candidate.centre[1]) < 5;
           if (sameDart && dart.tip && candidate.tip &&
               Math.hypot(dart.tip[0] - candidate.tip[0], dart.tip[1] - candidate.tip[1]) < 5) {
-            const hit = scorePoint(...transform(...dart.tip));
+            const hit = scoreCameraTip(dart.tip, transform, emptyBoard, canvas.width);
             if (hit.value) registerDart({ ...hit, tip: dart.tip, flightPoints: dart.flightPoints }, current);
             candidate = null;
           } else {

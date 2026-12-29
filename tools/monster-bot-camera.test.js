@@ -1,6 +1,6 @@
 const test = require("node:test");
 const assert = require("node:assert/strict");
-const { analyseBoard, calibrate, scorePoint, findDart, isImpact, cameraFrame, findFlightDart, flightRemoved } = require("../scripts/monster-bot-camera");
+const { analyseBoard, calibrate, scorePoint, findDart, isImpact, cameraFrame, findFlightDart, flightRemoved, scoreCameraTip } = require("../scripts/monster-bot-camera");
 
 test("board calibration maps an angled board to its four reference points", () => {
   const points = [[145, 18], [270, 100], [162, 204], [53, 120]];
@@ -75,6 +75,19 @@ test("a high-visibility flight leads to the narrow shaft tip despite unrelated n
   const hit = findFlightDart(baseline, next, Array.from(baseline.keys()), width);
   assert.ok(hit.tip[0] >= 106 && hit.tip[0] <= 111);
   assert.ok(Math.abs(hit.tip[1] - 65) < 2);
+});
+
+test("the empty-board colour resolves a tip on the treble wire", () => {
+  const width = 20;
+  const empty = { ringColour: new Int8Array(width * width) };
+  const angle = -Math.PI / 10;
+  const transform = () => [Math.sin(angle) * .575, -Math.cos(angle) * .575];
+  assert.equal(scoreCameraTip([10, 10], transform, empty, width).label, "5");
+  for (const [x, y] of [[9, 9], [10, 9], [9, 10], [10, 10]]) {
+    empty.ringColour[y * width + x] = -1;
+  }
+  assert.equal(scoreCameraTip([10, 10], transform, empty, width).label, "T5");
+  assert.equal(scoreCameraTip([11, 10], transform, empty, width).label, "5");
 });
 
 test("board clearance checks the recorded flight even after it shifts slightly", () => {
