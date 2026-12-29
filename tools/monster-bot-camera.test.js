@@ -1,6 +1,6 @@
 const test = require("node:test");
 const assert = require("node:assert/strict");
-const { analyseBoard, calibrate, scorePoint, findDart } = require("../scripts/monster-bot-camera");
+const { analyseBoard, calibrate, scorePoint, findDart, isImpact } = require("../scripts/monster-bot-camera");
 
 test("board calibration maps an angled board to its four reference points", () => {
   const points = [[145, 18], [270, 100], [162, 204], [53, 120]];
@@ -59,6 +59,17 @@ test("frame comparison infers which end is the tip and rejects ambiguous or broa
   const lowContrast = sample("left").map(value => value ? 95 : 78);
   for (const noise of [72, 107, 403, 887, 1051, 5001, 8400, 9991]) lowContrast[noise] = 220;
   assert.ok(findDart(dark, lowContrast, mask, width).tip[0] > 60);
+  const faint = sample("left").map(value => value ? 90 : 78);
+  assert.equal(findDart(dark, faint, mask, width), null);
+  assert.ok(findDart(dark, faint, mask, width, faint, true).tip[0] > 60);
+  assert.equal(findDart(dark, faint, mask, width, dark, true), null);
+});
+
+test("impact detection responds to a transient above the background", () => {
+  assert.equal(isImpact(.16, .02, .003), true);
+  assert.equal(isImpact(.025, .006, .003), false);
+  assert.equal(isImpact(.16, .09, .003), false);
+  assert.equal(isImpact(.16, .02, .04), false);
 });
 
 test("camera mode is Casual-only and submits a three-dart visit exactly once", async () => {
