@@ -1,6 +1,6 @@
 const test = require("node:test");
 const assert = require("node:assert/strict");
-const { analyseBoard, calibrate, scorePoint, findDart, isImpact, cameraFrame, findFlightDart, flightRemoved, scoreCameraTip, boardCrop, repeatsDart } = require("../scripts/monster-bot-camera");
+const { analyseBoard, calibrate, scorePoint, isImpact, cameraFrame, findFlightDart, flightRemoved, scoreCameraTip, boardCrop, repeatsDart } = require("../scripts/monster-bot-camera");
 
 test("board calibration maps an angled board to its four reference points", () => {
   const points = [[145, 18], [270, 100], [162, 204], [53, 120]];
@@ -13,13 +13,12 @@ test("board calibration maps an angled board to its four reference points", () =
   assert.equal(calibrate(points.toReversed()), null);
 });
 
-test("the board crop includes the number ring and is limited to the camera frame", () => {
+test("the board preview uses a circle and keeps room around the number ring", () => {
   const crop = boardCrop([[140, 30], [250, 130], [140, 230], [30, 130]], 280, 260);
-  assert.equal(crop.left, 0);
-  assert.equal(crop.top, 0);
-  assert.equal(crop.width, 280);
-  assert.equal(crop.height, 260);
-  assert.ok(crop.outline.some(([x]) => x < 0));
+  assert.equal(crop.width, crop.height);
+  assert.equal(crop.x, 140);
+  assert.equal(crop.y, 130);
+  assert.ok(crop.radius > 140);
 });
 test("board coordinates score the bull, trebles, doubles, singles and misses", () => {
   const hits = [
@@ -141,33 +140,6 @@ test("board clearance checks the recorded flight even after it shifts slightly",
   assert.equal(flightRemoved(reference, frame, width), true);
 });
 
-test("frame comparison infers which end is the tip and rejects ambiguous or broad motion", () => {
-  const width = 100, before = new Uint8Array(width * width);
-  const mask = Array.from(before.keys());
-  const sample = flightSide => {
-    const after = before.slice();
-    for (let x = 20; x < 65; x++) {
-      const isFlight = flightSide === "left" && x < 30 || flightSide === "right" && x > 55;
-      const radius = isFlight ? 5 : 1;
-      for (let y = 48 - radius; y <= 48 + radius; y++) after[y * width + x] = 180;
-    }
-    return after;
-  };
-  assert.ok(findDart(before, sample("left"), mask, width).tip[0] > 60);
-  assert.ok(findDart(before, sample("right"), mask, width).tip[0] < 24);
-  assert.equal(findDart(before, sample("unclear"), mask, width).tip, null);
-  assert.equal(findDart(before, before, mask, width), null);
-  assert.equal(findDart(before, sample("left").fill(180), mask, width), null);
-  const dark = before.slice().fill(64);
-  const lowContrast = sample("left").map(value => value ? 95 : 78);
-  for (const noise of [72, 107, 403, 887, 1051, 5001, 8400, 9991]) lowContrast[noise] = 220;
-  assert.ok(findDart(dark, lowContrast, mask, width).tip[0] > 60);
-  const faint = sample("left").map(value => value ? 90 : 78);
-  assert.equal(findDart(dark, faint, mask, width), null);
-  assert.ok(findDart(dark, faint, mask, width, faint, true).tip[0] > 60);
-  assert.equal(findDart(dark, faint, mask, width, dark, true), null);
-});
-
 test("impact detection responds to a transient above the background", () => {
   assert.equal(isImpact(.16, .02, .003), true);
   assert.equal(isImpact(.025, .006, .003), false);
@@ -246,7 +218,7 @@ test("camera mode is Casual-only and submits a three-dart visit exactly once", a
   assert.equal(elements.get("botCameraCalibration").hidden, false);
   await new Promise(resolve => setImmediate(resolve));
   assert.deepEqual(audioRequests, [true, false]);
-  assert.match(elements.get("botCameraImpactStatus").textContent, /Microphone access is unavailable/);
+  assert.match(elements.get("botCameraImpactStatus").textContent, /Automatic scoring needs microphone access/);
   const settingsToggle = elements.get("botCameraSettingsToggle");
   const settings = elements.get("botCameraSettings");
   const preview = elements.get("botCameraPreview");
@@ -263,6 +235,13 @@ test("camera mode is Casual-only and submits a three-dart visit exactly once", a
   }
   const empty = pixels.slice();
   const calibrationMessage = elements.get("botCameraCalibrationMessage");
+  for (let y = 105; y < 120; y++) for (let x = 205; x < 220; x++) {
+    const i = (y * 640 + x) * 4;
+    pixels[i] = pixels[i + 1] = 240;
+  }
+  for (let i = 0; i < 6; i++) { now += 150; tick(); }
+  assert.match(calibrationMessage.textContent, /Remove darts/);
+  pixels.set(empty);
   for (let i = 0; i < 9 && calibrationMessage.textContent !== "Board calibrated"; i++) {
     now += 150;
     tick();
@@ -315,21 +294,31 @@ test("camera mode is Casual-only and submits a three-dart visit exactly once", a
   assert.match(detection.textContent, /Possible bounce-out/);
   assert.equal(elements.get("botCameraTotal").textContent, 0);
   assert.deepEqual(submitted, []);
-  await elements.get("botCameraImpact").event_click();
-  now += 800;
-  pixels.set(empty);
   const miss = elements.get("botCameraMiss");
   assert.equal(miss.disabled, false);
-  for (let x = 185; x <= 240; x++) {
-    const radius = x < 196 ? 5 : 1;
-    for (let y = 110 - radius; y <= 110 + radius; y++) {
-      const i = (y * 640 + x) * 4;
-      pixels[i] = pixels[i + 1] = pixels[i + 2] = x < 196 ? 27 : 8;
+  function paintVisibleDart() {
+    for (let x = 148; x <= 196; x++) {
+      const radius = x <= 166 ? 8 : 2;
+      for (let y = 110 - radius; y <= 110 + radius; y++) pixels.set([240, 245, 12, 255], (y * 640 + x) * 4);
+    }
+    for (let x = 197; x <= 238; x++) {
+      for (let y = 109; y <= 111; y++) pixels.set([65, 65, 65, 255], (y * 640 + x) * 4);
     }
   }
-  for (let i = 0; i < 6; i++) tick();
+  paintVisibleDart();
+  for (let i = 0; i < 4; i++) { now += 150; tick(); }
+  assert.equal(elements.get("botCameraTotal").textContent, 0);
+  // A TV sound after the dart was already visible cannot score it.
+  audioFrame(now);
+  for (let i = 0; i < 5; i++) { now += 240; tick(); }
+  assert.equal(elements.get("botCameraTotal").textContent, 0);
+  pixels.set(empty);
+  for (let i = 0; i < 4; i++) { now += 150; tick(); }
+  audioFrame(now);
+  paintVisibleDart();
+  for (let i = 0; i < 6; i++) { now += 70; tick(); }
   assert.equal(elements.get("botCameraTotal").textContent, 12);
-  assert.match(detection.textContent, /Dart 1 · Camera: 12/);
+  assert.match(detection.textContent, /Dart 1 · Sound cue. Camera: 12/);
   elements.get("botCameraHits").event_click({
     target: { closest: () => ({ dataset: { cameraDart: "0" } }) }
   });

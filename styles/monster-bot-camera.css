@@ -22,7 +22,6 @@ body.botCameraActive .scoreKeypadWrap > .keypad { display: none !important }
   margin-inline: auto;
   background: #0b1d14;
   border-radius: 6px;
-  cursor: crosshair;
 }
 .botCameraReadout { display: grid; gap: 6px; justify-items: stretch; }
 .botCameraHits { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 4px; }
@@ -100,6 +99,7 @@ body.botCameraActive #botCameraToggle .botVoiceKeypad { display: block }
   aspect-ratio: var(--camera-board-ratio);
   margin-inline: auto;
   overflow: hidden;
+  background: #102820;
   clip-path: var(--camera-board-clip);
   animation: botCameraPreviewEnter 280ms ease-out both;
 }

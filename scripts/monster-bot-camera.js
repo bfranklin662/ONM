@@ -52,12 +52,12 @@
       return project(1.37 * Math.cos(angle), 1.37 * Math.sin(angle));
     });
     if (outline.some(point => !point.every(Number.isFinite))) return null;
-    const left = Math.max(0, Math.floor(Math.min(...outline.map(([x]) => x))));
-    const top = Math.max(0, Math.floor(Math.min(...outline.map(([, y]) => y))));
-    const right = Math.min(width, Math.ceil(Math.max(...outline.map(([x]) => x))));
-    const bottom = Math.min(height, Math.ceil(Math.max(...outline.map(([, y]) => y))));
-    if (right <= left || bottom <= top) return null;
-    return { left, top, width: right - left, height: bottom - top, outline };
+    const xs = outline.map(([x]) => x), ys = outline.map(([, y]) => y);
+    const x = (Math.min(...xs) + Math.max(...xs)) / 2;
+    const y = (Math.min(...ys) + Math.max(...ys)) / 2;
+    const radius = Math.ceil(Math.max(...outline.map(([px, py]) => Math.hypot(px - x, py - y))));
+    if (!radius || x < 0 || x > width || y < 0 || y > height) return null;
+    return { left: x - radius, top: y - radius, width: radius * 2, height: radius * 2, x, y, radius };
   }
 
   function scorePoint(x, y) {
@@ -229,25 +229,26 @@
 
   function cameraFrame(data) {
     const grey = new Uint8Array(data.length / 4);
-    grey.colour = new Uint8Array(grey.length);
     grey.flight = new Uint8Array(grey.length);
     grey.ringColour = new Int8Array(grey.length);
     for (let i = 0; i < grey.length; i++) {
       const r = data[4 * i], g = data[4 * i + 1], b = data[4 * i + 2];
       grey[i] = (3 * r + 6 * g + b) / 10;
-      grey.colour[i] = Math.max(r, g, b) - Math.min(r, g, b);
       grey.flight[i] = Math.max(0, Math.min(r, g) - b);
       grey.ringColour[i] = boardColour(r, g, b);
     }
     return grey;
   }
 
-  function newFlight(before, after, width) {
-    if (!before.flight || !after.flight) return null;
+  function newFlight(before, after, width, region) {
+    if (!after.flight) return null;
     const bright = new Set();
-    for (let i = 0; i < after.length; i++) {
+    const length = region?.length ?? after.length;
+    for (let index = 0; index < length; index++) {
+      const i = region ? region[index] : index;
       // High-visibility yellow flights stand out from the scoring rings.
-      if (after.flight[i] > 48 && after.flight[i] - before.flight[i] > 30) bright.add(i);
+      const prior = before?.flight?.[i] || 0;
+      if (after.flight[i] > (before ? 48 : 65) && after.flight[i] - prior > 30) bright.add(i);
     }
     if (bright.size < 36 || bright.size > after.length * .035) return null;
 
@@ -375,6 +376,11 @@
     return samples > 0 && overlap >= samples * .72;
   }
 
+  function calibrationHasDart(frame, width, region) {
+    const flight = newFlight(null, frame, width, region);
+    return Boolean(flight && flight.length >= Math.max(80, frame.length * .00012));
+  }
+
   function inspectImpact(scan, baseline, current, previous, mask, width, now) {
     const dart = findFlightDart(baseline, current, mask, width, previous);
     const size = dart?.size || 0;
@@ -389,54 +395,13 @@
     }
     if (now >= scan.started + 230 && dart?.tip && prior?.tip &&
         Math.hypot(dart.tip[0] - prior.tip[0], dart.tip[1] - prior.tip[1]) < 5) {
-      return { tip: dart.tip, flightPoints: dart.flightPoints };
-    }
-    return null;
-  }
-
-  function findDart(before, after, mask, width, previous = after, afterImpact = false) {
-    const flight = findFlightDart(before, after, mask, width, previous);
-    if (flight) return flight;
-    const offset = exposureShift(before, after, mask);
-    const previousOffset = exposureShift(before, previous, mask);
-    const changed = new Set(), strong = new Set();
-    for (const i of mask) {
-      const light = Math.min(Math.abs(after[i] - before[i] - offset),
-        Math.abs(previous[i] - before[i] - previousOffset));
-      const colour = before.colour && after.colour && previous.colour
-        ? Math.min(Math.abs(after.colour[i] - before.colour[i]), Math.abs(previous.colour[i] - before.colour[i]))
-        : 0;
-      if (light >= 6 || colour >= 6) changed.add(i);
-      if (light >= (afterImpact ? 11 : 17) || colour >= (afterImpact ? 10 : 15)) strong.add(i);
-    }
-    if (strong.size < 8 || strong.size > mask.length * .045) return null;
-
-    // Grow strong changes into the fainter shaft and tip, without joining isolated noise.
-    const groups = [], maxGroup = Math.max(100, mask.length * .024);
-    while (strong.size) {
-      const first = strong.values().next().value;
-      const group = [first];
-      changed.delete(first);
-      strong.delete(first);
-      for (let index = 0; index < group.length; index++) {
-        const pixel = group[index], x = pixel % width;
-        for (let dy = -2; dy <= 2; dy++) {
-          for (let dx = -2; dx <= 2; dx++) {
-            if (x + dx < 0 || x + dx >= width) continue;
-            const neighbour = pixel + dy * width + dx;
-            if (changed.delete(neighbour)) {
-              strong.delete(neighbour);
-              group.push(neighbour);
-            }
-          }
+      const fresh = scan.reference && newFlight(scan.reference, current, width);
+      if (fresh && fresh.length >= dart.size * .65) {
+        const [x, y] = axisOf(fresh);
+        if (Math.hypot(x - dart.centre[0], y - dart.centre[1]) <= 20) {
+          return { tip: dart.tip, flightPoints: dart.flightPoints };
         }
       }
-      if (group.length >= 14 && group.length <= maxGroup) groups.push(group);
-    }
-    groups.sort((a, b) => b.length - a.length);
-    for (const group of groups.slice(0, 4)) {
-      const dart = describeDart(group.map(pixel => [pixel % width, Math.floor(pixel / width)]));
-      if (dart) return dart;
     }
     return null;
   }
@@ -446,46 +411,8 @@
       rms >= Math.max(.004, 2 * background) && peak >= 2.5 * rms;
   }
 
-  function describeDart(changed) {
-    const [sumX, sumY] = changed.reduce(([x, y], point) => [x + point[0], y + point[1]], [0, 0]);
-    const mx = sumX / changed.length, my = sumY / changed.length;
-    let xx = 0, yy = 0, xy = 0;
-    for (const [x, y] of changed) {
-      xx += (x - mx) ** 2;
-      yy += (y - my) ** 2;
-      xy += (x - mx) * (y - my);
-    }
-    const spread = Math.hypot(xx - yy, 2 * xy);
-    if (spread < .65 * (xx + yy)) return null;
-    const angle = Math.atan2(2 * xy, xx - yy) / 2;
-    const dx = Math.cos(angle), dy = Math.sin(angle);
-    const projected = changed.map(([x, y]) => ({
-      axis: (x - mx) * dx + (y - my) * dy,
-      across: (y - my) * dx - (x - mx) * dy
-    })).sort((a, b) => a.axis - b.axis);
-    const location = fraction => projected[Math.round((projected.length - 1) * fraction)].axis;
-    const low = location(.004), high = location(.996), length = high - low;
-    if (length < 8) return null;
-    const left = projected.filter(point => point.axis <= low + length * .3);
-    const right = projected.filter(point => point.axis >= high - length * .3);
-    if (left.length < 4 || right.length < 4) return { centre: [mx, my], tip: null };
-    const widthOf = end => {
-      const spread = end.map(point => point.across).sort((a, b) => a - b);
-      return spread[Math.floor(spread.length * .9)] - spread[Math.floor(spread.length * .1)];
-    };
-    const leftWidth = widthOf(left), rightWidth = widthOf(right);
-    // The wider end contains the flights. Leave ambiguous throws for manual review.
-    if (Math.abs(leftWidth - rightWidth) < 1.4 ||
-        Math.max(leftWidth, rightWidth) < 1.4 * Math.min(leftWidth, rightWidth)) return { centre: [mx, my], tip: null };
-    const tipAtRight = leftWidth > rightWidth;
-    const tipGroup = tipAtRight ? right : left;
-    const lateral = tipGroup.reduce((sum, point) => sum + point.across, 0) / tipGroup.length;
-    const offset = tipAtRight ? high : low;
-    return { centre: [mx, my], tip: [mx + dx * offset - dy * lateral, my + dy * offset + dx * lateral] };
-  }
-
   if (typeof module === "object" && module.exports) {
-    module.exports = { analyseBoard, calibrate, scorePoint, findDart, isImpact, cameraFrame, findFlightDart, inspectImpact, flightRemoved, scoreCameraTip, boardCrop, repeatsDart };
+    module.exports = { analyseBoard, calibrate, scorePoint, isImpact, cameraFrame, findFlightDart, inspectImpact, flightRemoved, scoreCameraTip, boardCrop, repeatsDart, calibrationHasDart };
     return;
   }
 
@@ -502,12 +429,13 @@
   const settings = $("botCameraSettings"), settingsToggle = $("botCameraSettingsToggle");
   const calibration = $("botCameraCalibration"), calibrationMessage = $("botCameraCalibrationMessage");
   const preview = $("botCameraPreview"), readout = $("botCameraReadout");
-  let active = false, stream, timer, request = 0, transform, mask, dartMask, emptyBoard, baseline, candidate, previousFrame;
+  let active = false, stream, timer, request = 0, transform, mask, dartMask, emptyBoard, baseline, previousFrame;
   let points = [], hits = [], stableFrames = 0, awaitingClear = false, submissionFailed = false;
-  let unclearDart = null, waitingForTurn = false, lastVideoTime, clearFrames = 0;
+  let waitingForTurn = false, lastVideoTime, clearFrames = 0;
   let editIndex = -1, suggestedHit, pendingCorrection = null, submitAt = Infinity, lastAnalysis = -Infinity, moved = false, movementSuspected = false, alignmentFailures = 0, nextAlignmentCheck = 0;
   let calibrationOpen = false, calibrationEnds = Infinity, nextEmptyRefresh = 0;
-  let calibrationOutline = [], lastOccupied, alignmentFrame, project, shiftedOutline;
+  let calibrationCircle, calibrationMask, lastOccupied, alignmentFrame, project, shiftedOutline;
+  const recentFrames = [];
 
   const Audio = window.AudioContext || window.webkitAudioContext;
   const detection = $("botCameraDetection");
@@ -540,7 +468,7 @@
   function startImpact(tracks) {
     if (!tracks.length || !impactContext) {
       stopImpact();
-      impactStatus.textContent = "Microphone access is unavailable. Check Safari’s microphone permission for this site, then try again.";
+      impactStatus.textContent = "Automatic scoring needs microphone access. Check Safari’s permission or enter each dart manually.";
       return;
     }
     try {
@@ -572,8 +500,9 @@
             baseline && !awaitingClear && !submissionFailed && pendingCorrection === null &&
             hits.length < 3 && scorer.voiceReady() && !moved && editIndex < 0) {
           lastImpact = now;
-          if (impactScan) queuedImpact ??= now;
-          else beginImpact(now);
+          const reference = recentFrames.findLast(frame => frame.time <= now - 85)?.image;
+          if (impactScan) queuedImpact ??= { time: now, reference };
+          else beginImpact(now, reference);
         }
         if (impactScan && now - lastCameraFrame >= 55) capture();
         impactLoop = requestAnimationFrame(listen);
@@ -626,8 +555,8 @@
     detection.hidden = !message;
   }
 
-  function beginImpact(now) {
-    impactScan = { started: now, clearFrames: 0 };
+  function beginImpact(now, reference) {
+    impactScan = { started: now, reference, clearFrames: 0 };
     impactHeard = true;
     showDetection(`Dart ${hits.length + 1} · Sharp sound detected. Checking for a dart…`);
   }
@@ -638,7 +567,7 @@
     queuedImpact = null;
     unresolvedImpact = false;
     impactReadyAt = performance.now() + 700;
-    showDetection(impactStream ? "Listening for a possible dart impact…" : "");
+    showDetection(impactStream ? "Listening for a possible dart impact…" : "Automatic scoring needs the microphone. Enable it in Camera setup or enter each dart.");
   }
 
   function renderHits() {
@@ -667,9 +596,8 @@
   function cropPreview() {
     const crop = boardCrop(points, canvas.width, canvas.height);
     if (!crop) return;
-    calibrationOutline = crop.outline;
-    const polygon = crop.outline.map(([x, y]) => `${100 * (x - crop.left) / crop.width}% ${100 * (y - crop.top) / crop.height}%`).join(",");
-    preview.style.setProperty("--camera-board-clip", `polygon(${polygon})`);
+    calibrationCircle = crop;
+    preview.style.setProperty("--camera-board-clip", "circle(50%)");
     preview.style.setProperty("--camera-board-ratio", String(crop.width / crop.height));
     preview.style.setProperty("--camera-source-width", `${100 * canvas.width / crop.width}%`);
     preview.style.setProperty("--camera-source-height", `${100 * canvas.height / crop.height}%`);
@@ -688,11 +616,13 @@
     project = fitPerspective(boardAnchors, points);
     mask = [];
     dartMask = [];
+    calibrationMask = [];
     for (let y = 0; y < canvas.height; y++) {
       for (let x = 0; x < canvas.width; x++) {
         const radius = Math.hypot(...transform(x, y));
         if (radius <= 1.06) mask.push(y * canvas.width + x);
         if (radius <= 1.22) dartMask.push(y * canvas.width + x);
+        if (radius <= 1.52) calibrationMask.push(y * canvas.width + x);
       }
     }
     stableFrames = 0;
@@ -716,7 +646,7 @@
   function registerDart(hit, frame, source = "Camera") {
     if (source === "Camera" && hits.some(previous => repeatsDart(hit, previous))) {
       if (frame && queuedImpact === null) baseline = frame;
-      impactScan = queuedImpact = candidate = null;
+      impactScan = queuedImpact = null;
       impactHeard = false;
       showDetection("That dart is already counted. Watching for the next dart.");
       return;
@@ -727,7 +657,6 @@
     impactScan = null;
     impactReadyAt = performance.now();
     unresolvedImpact = false;
-    unclearDart = null;
     if (hit.flightPoints && !hit.estimated) hit.flightPoints = hit.flightPoints.filter((_, i) => i % 10 === 0);
     suggestedHit = null;
     hits.push(hit);
@@ -735,11 +664,10 @@
     renderHits();
     if (hits.length < 3) {
       setStatus("Watching for the next dart…");
-      if (queuedImpact !== null && performance.now() - queuedImpact < 900) beginImpact(performance.now());
+      if (queuedImpact && performance.now() - queuedImpact.time < 900) beginImpact(performance.now(), queuedImpact.reference);
       queuedImpact = null;
       return;
     }
-    candidate = null;
     queuedImpact = null;
     submitAt = performance.now() + 1600;
     setStatus("Visit ready. Tap a dart score to correct it.");
@@ -800,7 +728,6 @@
     hits = [];
     lastOccupied = null;
     emptyBoard = baseline = frame;
-    candidate = null;
     waitingForTurn = pendingCorrection !== null || !scorer.voiceReady();
     renderHits();
     if (waitingForTurn) {
@@ -952,10 +879,19 @@
     const now = performance.now();
     lastCameraFrame = now;
     const current = readFrame();
+    recentFrames.push({ time: now, image: current });
+    if (recentFrames.length > 5) recentFrames.shift();
+    const occupiedWhileCalibrating = calibrationOpen && transform && calibrationHasDart(current, canvas.width, calibrationMask);
+    if (occupiedWhileCalibrating) {
+      emptyBoard = alignmentFrame = null;
+      calibrationEnds = Infinity;
+      calibration.setAttribute("data-success", "false");
+      calibrationMessage.textContent = "Remove darts from the board to calibrate";
+    }
     if (calibrationOpen && now >= calibrationEnds) {
       // Discard every candidate and comparison frame from setup.
       emptyBoard = baseline = previousFrame = current;
-      candidate = impactScan = null;
+      impactScan = null;
       hits = [];
       waitingForTurn = !scorer.voiceReady();
       showCalibration(false);
@@ -979,7 +915,7 @@
     if (transform && !submissionFailed && !moved && editIndex < 0) {
       const visibleChange = previousFrame ? changedPixels(previousFrame, current) : mask.length;
       stableFrames = visibleChange <= Math.max(8, mask.length * .002) ? stableFrames + 1 : 0;
-      if (!emptyBoard && stableFrames >= 3) {
+      if (!occupiedWhileCalibrating && !emptyBoard && stableFrames >= 3) {
         alignmentFrame = emptyBoard = current;
         if (calibrationOpen) {
           calibration.setAttribute("data-success", "true");
@@ -989,7 +925,7 @@
       }
       if (emptyBoard && visibleChange > mask.length * .14) movementSuspected = true;
       if (calibrationOpen) {
-        candidate = impactScan = null;
+        impactScan = null;
       } else if (awaitingClear && emptyBoard) {
         // Live video varies more between frames than a recording. Require
         // repeated evidence of removal and tolerate low-level camera noise.
@@ -1048,24 +984,7 @@
               ? `Dart ${hits.length + 1} · Possible bounce-out. Use Miss to confirm zero.`
               : `Dart ${hits.length + 1} · Impact heard but no score found. Tap ? to enter this dart.`);
           }
-        } else if (baseline && hits.length < 3 && previousFrame && !impactStream && now >= impactReadyAt) {
-          const dart = findDart(baseline, current, dartMask, canvas.width, previousFrame);
-          const sameDart = dart && candidate &&
-            Math.hypot(dart.centre[0] - candidate.centre[0], dart.centre[1] - candidate.centre[1]) < 5;
-          if (sameDart && dart.tip && candidate.tip &&
-              Math.hypot(dart.tip[0] - candidate.tip[0], dart.tip[1] - candidate.tip[1]) < 5) {
-            const hit = scoreCameraTip(dart.tip, transform, emptyBoard, canvas.width, project);
-            if (hit.value) registerDart({ ...hit, tip: dart.tip, flightPoints: dart.flightPoints }, current);
-            candidate = null;
-          } else {
-            candidate = dart;
-            unclearDart = sameDart && !dart.tip ? dart.centre : null;
-            if (unclearDart) {
-              const heard = impactHeard ? "Sound cue. " : "";
-              showDetection(`Dart ${hits.length + 1} · ${heard}Camera saw a change but couldn’t locate the tip. Switch to keypad to score the visit.`);
-            }
-          }
-        } else { candidate = null; unclearDart = null; }
+        }
       }
     }
     if (transform && !baseline && !awaitingClear && !submissionFailed && !hits.length) {
@@ -1074,13 +993,11 @@
     }
     previousFrame = current;
     if (calibrationOpen) {
-      if (calibrationOutline.length) {
+      if (calibrationCircle) {
         context.strokeStyle = calibrationEnds === Infinity ? "#ffe069" : "#79edb0";
         context.lineWidth = Math.max(3, canvas.width / 150);
         context.beginPath();
-        context.moveTo(...calibrationOutline[0]);
-        for (const point of calibrationOutline.slice(1)) context.lineTo(...point);
-        context.closePath();
+        context.arc(calibrationCircle.x, calibrationCircle.y, calibrationCircle.radius, 0, Math.PI * 2);
         context.stroke();
       }
       return;
@@ -1091,13 +1008,7 @@
       context.arc(x, y, 3, 0, Math.PI * 2);
       context.fill();
     }
-    if (unclearDart) {
-      context.strokeStyle = "#ffae55";
-      context.lineWidth = 2;
-      context.beginPath();
-      context.arc(...unclearDart, 7, 0, Math.PI * 2);
-      context.stroke();
-    }
+
   }
 
   function stopStream() {
@@ -1110,7 +1021,8 @@
     stream = null;
     video.srcObject = null;
     setup.disabled = true;
-    baseline = candidate = previousFrame = null;
+    baseline = previousFrame = null;
+    recentFrames.length = 0;
     lastVideoTime = undefined;
     stableFrames = 0;
     miss.disabled = true;
@@ -1229,15 +1141,16 @@
     impactHeard = false;
     showDetection("");
     impactScan = null;
-    points = calibrationOutline = [];
+    points = [];
+    calibrationCircle = null;
+    recentFrames.length = 0;
     queuedImpact = project = null;
     unresolvedImpact = false;
     lastOccupied = null;
-    transform = alignmentFrame = emptyBoard = baseline = candidate = null;
+    transform = alignmentFrame = emptyBoard = baseline = null;
     stableFrames = 0;
     clearFrames = 0;
     awaitingClear = submissionFailed = waitingForTurn = false;
-    unclearDart = null;
     hits = [];
     renderHits();
   }
@@ -1256,14 +1169,6 @@
     }
     points = outline;
     calibrateBoard();
-  });
-  canvas.addEventListener("click", event => {
-    if (!stream || calibrationOpen || !transform || !baseline || awaitingClear || submissionFailed ||
-        hits.length >= 3 || !scorer.voiceReady()) return;
-    const rect = canvas.getBoundingClientRect();
-    const point = [(event.clientX - rect.left) * canvas.width / rect.width, (event.clientY - rect.top) * canvas.height / rect.height];
-    const hit = scorePoint(...transform(...point));
-    if (hit.value) registerDart({ ...hit, tip: point }, readFrame(), "Confirmed by tap");
   });
   miss.addEventListener("click", () => {
     if (!miss.disabled) registerDart({ value: 0, label: "Miss" }, null, "Marked");
