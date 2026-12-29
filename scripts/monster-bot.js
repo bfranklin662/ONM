@@ -331,8 +331,8 @@
       ? ladderBots.filter(bot => E.isUnlocked(bot.level, progress, bestScores, survivalBest())).length
       : bots;
     const counters = [
-      ["playerSummaryBots", botIcon, "Bots unlocked", unlocked, onLadder ? botCapacity : totalBots],
-      ["playerSummaryBeaten", '<span aria-hidden="true">✓</span>', "Wins", wins, onLadder ? tierCapacity : totalFormats],
+      ["playerSummaryBots", botIcon, "Bots unlocked", unlocked, onLadder ? botCapacity : null],
+      ["playerSummaryBeaten", '<span aria-hidden="true">✓</span>', "Wins", wins, onLadder ? tierCapacity : null],
       ["playerSummaryFlawless", '<span aria-hidden="true">★</span>', "Flawless wins", stars, onLadder ? tierCapacity : null],
       ["playerSummaryTrophies", trophyIcon, "Trophies", trophies, onLadder ? botCapacity : null]
     ];
