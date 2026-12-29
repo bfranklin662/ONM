@@ -202,8 +202,9 @@
   let unclearDart = null;
 
   const Audio = window.AudioContext || window.webkitAudioContext;
+  const detection = $("botCameraDetection");
   const impactStatus = $("botCameraImpactStatus");
-  let impactPreferred = true;
+  let impactPreferred = true, impactHeard = false;
   let impactStream, impactContext, impactLoop, impactRequest = 0, impactUntil = 0;
 
   function stopImpact() {
@@ -237,10 +238,12 @@
       const audio = impactContext;
       const analyser = audio.createAnalyser();
       analyser.fftSize = 2048;
-      audio.createMediaStreamSource(microphone).connect(analyser);
+      audio.createMediaStreamSource(impactStream).connect(analyser);
       const samples = new Float32Array(analyser.fftSize);
       let background = .003, warmup = performance.now() + 600;
       impactButton.textContent = "Disable impact detection";
+      impactStatus.textContent = "Microphone on. Listening for dart impacts on your turn.";
+      if (baseline && !hits.length) readyForImpact();
       impactButton.setAttribute("aria-pressed", "true");
       impactButton.disabled = false;
       function listen(now) {
@@ -256,7 +259,8 @@
         if (impact && baseline && !awaitingClear && !submissionFailed &&
             hits.length < 3 && scorer.voiceReady() && now > impactUntil) {
           impactUntil = now + 1050;
-          setStatus("Impact heard. Checking the board…");
+          impactHeard = true;
+          showDetection(`Dart ${hits.length + 1} · Impact heard. Looking for the tip…`);
         }
         impactLoop = requestAnimationFrame(listen);
       }
@@ -301,6 +305,16 @@
 
   function setStatus(message) {
     if (status.textContent !== message) status.textContent = message;
+  }
+
+  function showDetection(message) {
+    if (detection.textContent !== message) detection.textContent = message;
+    detection.hidden = !message;
+  }
+
+  function readyForImpact() {
+    impactHeard = false;
+    showDetection(impactStream ? "Listening for the first dart impact…" : "");
   }
 
   function renderHits() {
@@ -349,7 +363,10 @@
     return count;
   }
 
-  function registerDart(hit, frame) {
+  function registerDart(hit, frame, source = "Camera") {
+    const heard = impactHeard ? "Impact heard. " : "";
+    showDetection(`Dart ${hits.length + 1} · ${heard}${source}: ${hit.label}.`);
+    impactHeard = false;
     impactUntil = 0;
     unclearDart = null;
     hits.push(hit);
@@ -397,6 +414,7 @@
         candidate = null;
         renderHits();
         setStatus("Ready. Throw a dart, or tap its tip in the preview if it is missed.");
+        readyForImpact();
       } else if (!awaitingClear && hits.length === 3 && scorer.voiceReady()) {
         submitVisit();
       } else if (!awaitingClear && emptyBoard && scorer.voiceReady()) {
@@ -405,12 +423,13 @@
           baseline = current;
           renderHits();
           setStatus("Ready. Throw a dart, or tap its tip in the preview if it is missed.");
+          readyForImpact();
         }
         if (baseline && hits.length < 3 && previousFrame) {
           const afterImpact = impactUntil > 0 && performance.now() <= impactUntil;
           if (impactUntil && !afterImpact) {
             impactUntil = 0;
-            setStatus("Impact heard. Tap the dart’s tip if the camera missed it.");
+            showDetection(`Dart ${hits.length + 1} · Impact heard. Camera couldn’t locate the tip. Tap it in the preview or use Miss.`);
           }
           const dart = findDart(baseline, current, dartMask, canvas.width, previousFrame, afterImpact);
           const sameDart = dart && candidate &&
@@ -423,7 +442,10 @@
           } else {
             candidate = dart;
             unclearDart = sameDart && !dart.tip ? dart.centre : null;
-            if (unclearDart) setStatus("Dart found. Tap its tip to confirm where it landed.");
+            if (unclearDart) {
+              const heard = impactHeard ? "Impact heard. " : "";
+              showDetection(`Dart ${hits.length + 1} · ${heard}Camera saw a change but couldn’t locate the tip. Tap it in the preview.`);
+            }
           }
         } else { candidate = null; unclearDart = null; }
       }
@@ -525,6 +547,7 @@
       awaitingClear = Boolean(emptyBoard);
       hits = [];
       showSettings(false);
+      showDetection("");
       panel.hidden = false;
       document.body.classList.add("botCameraActive");
       renderHits();
@@ -554,6 +577,8 @@
   }
 
   function resetAlignment() {
+    impactHeard = false;
+    showDetection("");
     impactUntil = 0;
     points = [];
     transform = emptyBoard = baseline = candidate = null;
@@ -584,10 +609,10 @@
     const rect = canvas.getBoundingClientRect();
     const point = [(event.clientX - rect.left) * canvas.width / rect.width, (event.clientY - rect.top) * canvas.height / rect.height];
     const hit = scorePoint(...transform(...point));
-    if (hit.value) registerDart({ ...hit, tip: point }, readFrame());
+    if (hit.value) registerDart({ ...hit, tip: point }, readFrame(), "Confirmed by tap");
   });
   miss.addEventListener("click", () => {
-    if (!miss.disabled) registerDart({ value: 0, label: "Miss" });
+    if (!miss.disabled) registerDart({ value: 0, label: "Miss" }, null, "Marked");
   });
   document.addEventListener("visibilitychange", () => {
     if (!active) return;
