@@ -442,14 +442,14 @@
   const panel = $("botCameraPanel"), video = $("botCameraVideo"), canvas = $("botCameraCanvas");
   const context = canvas.getContext("2d", { willReadFrequently: true });
   const status = $("botCameraStatus"), total = $("botCameraTotal");
-  const setup = $("botCameraSetup"), miss = $("botCameraMiss");
+  const setup = $("botCameraSetup"), miss = $("botCameraMiss"), clear = $("botCameraClear");
   const cameraToggle = $("botCameraToggle");
   const impactButton = $("botCameraImpact");
   const settings = $("botCameraSettings"), settingsToggle = $("botCameraSettingsToggle");
   const preview = $("botCameraPreview"), readout = $("botCameraReadout");
   let active = false, stream, timer, request = 0, transform, mask, dartMask, emptyBoard, baseline, candidate, previousFrame;
   let points = [], hits = [], stableFrames = 0, awaitingClear = false, submissionFailed = false;
-  let unclearDart = null, waitingForTurn = false, lastVideoTime;
+  let unclearDart = null, waitingForTurn = false, lastVideoTime, clearFrames = 0;
 
   const Audio = window.AudioContext || window.webkitAudioContext;
   const detection = $("botCameraDetection");
@@ -573,6 +573,8 @@
   function renderHits() {
     $("botCameraHits").innerHTML = Array.from({ length: 3 }, (_, i) => `<span>${hits[i]?.label ?? "–"}</span>`).join("");
     total.textContent = hits.reduce((sum, hit) => sum + hit.value, 0);
+    clear.hidden = !awaitingClear || submissionFailed || !stream;
+    miss.hidden = !clear.hidden;
     miss.disabled = !baseline || awaitingClear || submissionFailed || hits.length >= 3 || waitingForTurn;
   }
 
@@ -635,12 +637,13 @@
   function submitVisit() {
     // Stop collecting before calling the scorer, so a frame cannot submit twice.
     awaitingClear = true;
-    stableFrames = 0;
+    clearFrames = stableFrames = 0;
     baseline = null;
     renderHits();
     const error = scorer.voiceScore(hits.reduce((sum, hit) => sum + hit.value, 0), false);
     if (error && !scorer.voiceCheckoutPending()) {
       submissionFailed = true;
+      renderHits();
       setStatus(`${error} Switch to keypad to enter the visit.`);
     } else {
       setStatus(scorer.voiceCheckoutPending() ? "Confirm the checkout details." : "Score submitted. Remove your darts.");
@@ -659,6 +662,23 @@
       scored.every(hit => flightRemoved(hit.flightPoints, current, canvas.width));
   }
 
+  function armClearedBoard(frame) {
+    awaitingClear = false;
+    clearFrames = 0;
+    hits = [];
+    emptyBoard = baseline = frame;
+    candidate = null;
+    waitingForTurn = !scorer.voiceReady();
+    renderHits();
+    if (waitingForTurn) {
+      setStatus("Board clear. Waiting for your turn…");
+      showDetection("");
+    } else {
+      setStatus("Ready. Throw a dart.");
+      readyForImpact();
+    }
+  }
+
   function capture() {
     if (!stream || video.readyState < 2) return;
     if (Number.isFinite(video.currentTime) && video.currentTime === lastVideoTime) return;
@@ -670,21 +690,12 @@
       const visibleChange = previousFrame ? changedPixels(previousFrame, current) : mask.length;
       stableFrames = visibleChange <= Math.max(8, mask.length * .002) ? stableFrames + 1 : 0;
       if (!emptyBoard && stableFrames >= 3) emptyBoard = current;
-      if (awaitingClear && emptyBoard && stableFrames >= 3 &&
-          boardCleared(current)) {
-        awaitingClear = false;
-        hits = [];
-        emptyBoard = baseline = current;
-        candidate = null;
-        waitingForTurn = !scorer.voiceReady();
-        renderHits();
-        if (waitingForTurn) {
-          setStatus("Board clear. Waiting for your turn…");
-          showDetection("");
-        } else {
-          setStatus("Ready. Throw a dart.");
-          readyForImpact();
-        }
+      if (awaitingClear && emptyBoard) {
+        // Live video varies more between frames than a recording. Require
+        // repeated evidence of removal and tolerate low-level camera noise.
+        const quiet = visibleChange <= Math.max(12, mask.length * .015);
+        clearFrames = quiet && boardCleared(current) ? clearFrames + 1 : 0;
+        if (clearFrames >= 4) armClearedBoard(current);
       } else if (!awaitingClear && hits.length === 3 && scorer.voiceReady()) {
         submitVisit();
       } else if (!awaitingClear && emptyBoard && scorer.voiceReady()) {
@@ -763,6 +774,8 @@
     baseline = candidate = previousFrame = null;
     lastVideoTime = undefined;
     stableFrames = 0;
+    clear.hidden = true;
+    miss.hidden = false;
     miss.disabled = true;
     context?.clearRect(0, 0, canvas.width, canvas.height);
   }
@@ -802,6 +815,7 @@
         canvas.height = height;
       }
       setup.disabled = false;
+      renderHits();
       setStatus(transform ? "Waiting for the board to clear…" : "Frame the whole empty board with 20 at the top, then tap Analyse dartboard.");
       capture();
       timer = setInterval(capture, 150);
@@ -867,6 +881,7 @@
     points = [];
     transform = emptyBoard = baseline = candidate = null;
     stableFrames = 0;
+    clearFrames = 0;
     awaitingClear = submissionFailed = waitingForTurn = false;
     unclearDart = null;
     hits = [];
@@ -894,6 +909,11 @@
     const point = [(event.clientX - rect.left) * canvas.width / rect.width, (event.clientY - rect.top) * canvas.height / rect.height];
     const hit = scorePoint(...transform(...point));
     if (hit.value) registerDart({ ...hit, tip: point }, readFrame(), "Confirmed by tap");
+  });
+  clear.addEventListener("click", () => {
+    if (stream && transform && awaitingClear && !submissionFailed && video.readyState >= 2) {
+      armClearedBoard(readFrame());
+    }
   });
   miss.addEventListener("click", () => {
     if (!miss.disabled) registerDart({ value: 0, label: "Miss" }, null, "Marked");
