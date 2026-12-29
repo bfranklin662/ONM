@@ -325,17 +325,24 @@
     const trophies = E.trophies(progress,bestScores,onLeaderboard ? 0 : selectedTier);
     const botCapacity = E.BOTS_PER_TIER;
     $("playerSummaryBots").hidden = !onLadder && !onLeaderboard;
+    const totalBots = ladderBots.length;
+    const totalFormats = totalBots * E.MODES.length;
+    const unlocked = onLeaderboard
+      ? ladderBots.filter(bot => E.isUnlocked(bot.level, progress, bestScores, survivalBest())).length
+      : bots;
+    const counters = [
+      ["playerSummaryBots", botIcon, "Bots unlocked", unlocked, onLadder ? botCapacity : totalBots],
+      ["playerSummaryBeaten", '<span aria-hidden="true">✓</span>', "Wins", wins, onLadder ? tierCapacity : totalFormats],
+      ["playerSummaryFlawless", '<span aria-hidden="true">★</span>', "Flawless wins", stars, onLadder ? tierCapacity : null],
+      ["playerSummaryTrophies", trophyIcon, "Trophies", trophies, onLadder ? botCapacity : null]
+    ];
+    for (const [id, icon, label, count, total] of counters) {
+      const value = total === null ? String(count) : `${count}/${total}`;
+      const spoken = total === null ? String(count) : `${count} of ${total}`;
+      $(id).innerHTML = `${icon}<span aria-hidden="true">${value}</span><span class="srOnly">${label}: ${spoken}</span>`;
+      $(id).title = `${label}: ${value}`;
+    }
     if (onLadder) {
-      const counters = [
-        ["playerSummaryBots", botIcon, "Bots unlocked", bots, botCapacity],
-        ["playerSummaryBeaten", '<span aria-hidden="true">✓</span>', "Wins", wins, tierCapacity],
-        ["playerSummaryFlawless", '<span aria-hidden="true">★</span>', "Flawless wins", stars, tierCapacity],
-        ["playerSummaryTrophies", trophyIcon, "Trophies", trophies, botCapacity]
-      ];
-      for (const [id, icon, label, count, total] of counters) {
-        $(id).innerHTML = `${icon}<span aria-hidden="true">${count}/${total}</span><span class="srOnly">${label}: ${count} of ${total}</span>`;
-        $(id).title = `${label}: ${count}/${total}`;
-      }
       const completion = bots + wins + stars + trophies;
       const capacity = (tierCapacity + botCapacity) * 2;
       $("playerSummaryPercent").textContent = `${Math.round(completion / capacity * 100)}% complete`;
@@ -344,19 +351,11 @@
       $("playerSummaryBar").setAttribute("aria-label", "Tier completion");
       $("playerSummaryBar").setAttribute("aria-valuetext", `${completion} of ${capacity}`);
     } else {
-      for (const id of ["playerSummaryBots", "playerSummaryBeaten", "playerSummaryFlawless", "playerSummaryTrophies"]) $(id).title = "";
-      const unlocked = ladderBots.filter(bot => E.isUnlocked(bot.level, progress, bestScores, survivalBest())).length;
-      const totalBots = ladderBots.length;
-      const totalFormats = totalBots * E.MODES.length;
-      $("playerSummaryBots").innerHTML = `${botIcon}<span>Unlocked ${unlocked}/${totalBots}</span>`;
-      $("playerSummaryBeaten").textContent = `✓ Wins ${wins}/${totalFormats}`;
       $("playerSummaryBar").max = totalFormats;
       $("playerSummaryBar").value = wins;
       $("playerSummaryBar").setAttribute("aria-label", "All-time formats won");
       $("playerSummaryBar").setAttribute("aria-valuetext", `${wins} of ${totalFormats}`);
       $("playerSummaryPercent").textContent = `${Math.round(wins / totalFormats * 100)}% all time`;
-      $("playerSummaryFlawless").textContent = `★ Flawless ${stars}`;
-      $("playerSummaryTrophies").innerHTML = `${trophyIcon}<span>Trophy ${trophies}</span>`;
     }
     $("ladderBotStrips").innerHTML = tierBots.map(bot => {
       const { unlocked } = bot;
