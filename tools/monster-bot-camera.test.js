@@ -1,6 +1,6 @@
 const test = require("node:test");
 const assert = require("node:assert/strict");
-const { analyseBoard, calibrate, scorePoint, findDart, isImpact, cameraFrame, findFlightDart } = require("../scripts/monster-bot-camera");
+const { analyseBoard, calibrate, scorePoint, findDart, isImpact, cameraFrame, findFlightDart, flightRemoved } = require("../scripts/monster-bot-camera");
 
 test("board calibration maps an angled board to its four reference points", () => {
   const points = [[145, 18], [270, 100], [162, 204], [53, 120]];
@@ -75,6 +75,21 @@ test("a high-visibility flight leads to the narrow shaft tip despite unrelated n
   const hit = findFlightDart(baseline, next, Array.from(baseline.keys()), width);
   assert.ok(hit.tip[0] >= 106 && hit.tip[0] <= 111);
   assert.ok(Math.abs(hit.tip[1] - 65) < 2);
+});
+
+test("board clearance checks the recorded flight even after it shifts slightly", () => {
+  const width = 80;
+  const frame = new Uint8Array(width * 80);
+  frame.flight = new Uint8Array(frame.length);
+  const reference = [];
+  for (let y = 15; y < 25; y++) for (let x = 22; x < 32; x++) {
+    reference.push([x, y]);
+    frame.flight[y * width + x + 3] = 190;
+  }
+  assert.equal(flightRemoved(reference, frame, width), false);
+  frame.flight.fill(0);
+  frame.flight.fill(200, 3000, 3100);
+  assert.equal(flightRemoved(reference, frame, width), true);
 });
 
 test("frame comparison infers which end is the tip and rejects ambiguous or broad motion", () => {
@@ -251,9 +266,14 @@ test("camera mode is Casual-only and submits a three-dart visit exactly once", a
   assert.equal(miss.disabled, true);
   for (let i = 0; i < 4; i++) tick();
   assert.deepEqual(submitted, [12]);
-  ready = true;
   pixels.set(empty);
   for (let i = 0; i < 4; i++) tick();
+  assert.equal(elements.get("botCameraTotal").textContent, 0);
+  assert.match(elements.get("botCameraStatus").textContent, /Board clear. Waiting for your turn/);
+  assert.equal(miss.disabled, true);
+  ready = true;
+  tick();
+  assert.match(elements.get("botCameraStatus").textContent, /^Ready/);
   assert.equal(miss.disabled, false);
   assert.deepEqual(submitted, [12]);
 });
