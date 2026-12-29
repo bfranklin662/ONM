@@ -93,7 +93,7 @@
     return samples[Math.floor(samples.length / 2)] || 0;
   }
 
-  function findDart(before, after, mask, width, previous = after) {
+  function findDart(before, after, mask, width, previous = after, afterImpact = false) {
     const offset = exposureShift(before, after, mask);
     const previousOffset = exposureShift(before, previous, mask);
     const changed = new Set(), strong = new Set();
@@ -104,7 +104,7 @@
         ? Math.min(Math.abs(after.colour[i] - before.colour[i]), Math.abs(previous.colour[i] - before.colour[i]))
         : 0;
       if (light >= 6 || colour >= 6) changed.add(i);
-      if (light >= 17 || colour >= 15) strong.add(i);
+      if (light >= (afterImpact ? 11 : 17) || colour >= (afterImpact ? 10 : 15)) strong.add(i);
     }
     if (strong.size < 8 || strong.size > mask.length * .045) return null;
 
@@ -136,6 +136,11 @@
       if (dart) return dart;
     }
     return null;
+  }
+
+  function isImpact(peak, rms, background) {
+    return peak >= Math.max(.035, 5 * background) &&
+      rms >= Math.max(.004, 2 * background) && peak >= 2.5 * rms;
   }
 
   function describeDart(changed) {
@@ -177,7 +182,7 @@
   }
 
   if (typeof module === "object" && module.exports) {
-    module.exports = { analyseBoard, calibrate, scorePoint, findDart };
+    module.exports = { analyseBoard, calibrate, scorePoint, findDart, isImpact };
     return;
   }
 
@@ -188,11 +193,86 @@
   const context = canvas.getContext("2d", { willReadFrequently: true });
   const status = $("botCameraStatus"), total = $("botCameraTotal");
   const setup = $("botCameraSetup"), manual = $("botCameraManual"), miss = $("botCameraMiss");
+  const impactButton = $("botCameraImpact");
   const settings = panel.querySelector("details");
   const marks = ["double 20 at the top", "double 6 at the right", "double 3 at the bottom", "double 11 at the left"];
   let active = false, stream, timer, request = 0, transform, mask, dartMask, emptyBoard, baseline, candidate, previousFrame;
   let points = [], hits = [], stableFrames = 0, awaitingClear = false, submissionFailed = false;
   let manualAlignment = false, unclearDart = null;
+
+  let impactStream, impactContext, impactLoop, impactRequest = 0, impactUntil = 0;
+
+  function stopImpact() {
+    impactRequest++;
+    if (impactLoop != null) cancelAnimationFrame(impactLoop);
+    impactLoop = null;
+    impactStream?.getTracks().forEach(track => track.stop());
+    impactContext?.close().catch(() => {});
+    impactStream = impactContext = null;
+    impactUntil = 0;
+    impactButton.disabled = false;
+    impactButton.textContent = "Enable impact detection";
+    impactButton.setAttribute("aria-pressed", "false");
+  }
+
+  async function toggleImpact() {
+    if (impactStream) {
+      stopImpact();
+      return;
+    }
+    const Audio = window.AudioContext || window.webkitAudioContext;
+    if (!stream || !Audio) {
+      setStatus("Open the camera first. Impact detection needs microphone support.");
+      return;
+    }
+    const id = ++impactRequest;
+    impactButton.disabled = true;
+    try {
+      impactContext = new Audio();
+      const audio = impactContext;
+      const resumed = audio.resume().catch(() => {});
+      const microphone = await navigator.mediaDevices.getUserMedia({
+        audio: { echoCancellation: true, autoGainControl: false, noiseSuppression: false }, video: false
+      });
+      if (id !== impactRequest) {
+        microphone.getTracks().forEach(track => track.stop());
+        return;
+      }
+      impactStream = microphone;
+      await resumed;
+      if (id !== impactRequest) return;
+      const analyser = audio.createAnalyser();
+      analyser.fftSize = 2048;
+      audio.createMediaStreamSource(microphone).connect(analyser);
+      const samples = new Float32Array(analyser.fftSize);
+      let background = .003, warmup = performance.now() + 600;
+      impactButton.textContent = "Disable impact detection";
+      impactButton.setAttribute("aria-pressed", "true");
+      impactButton.disabled = false;
+      function listen(now) {
+        analyser.getFloatTimeDomainData(samples);
+        let peak = 0, energy = 0;
+        for (const sample of samples) {
+          peak = Math.max(peak, Math.abs(sample));
+          energy += sample * sample;
+        }
+        const rms = Math.sqrt(energy / samples.length);
+        const impact = now >= warmup && isImpact(peak, rms, background);
+        if (!impact) background += .04 * (rms - background);
+        if (impact && baseline && !awaitingClear && !submissionFailed &&
+            hits.length < 3 && scorer.voiceReady() && now > impactUntil) {
+          impactUntil = now + 1050;
+          setStatus("Impact heard. Checking the board…");
+        }
+        impactLoop = requestAnimationFrame(listen);
+      }
+      impactLoop = requestAnimationFrame(listen);
+    } catch {
+      if (id !== impactRequest) return;
+      stopImpact();
+      setStatus("Microphone unavailable. Camera detection is still running.");
+    }
+  }
 
   function setStatus(message) {
     if (status.textContent !== message) status.textContent = message;
@@ -245,6 +325,7 @@
   }
 
   function registerDart(hit, frame) {
+    impactUntil = 0;
     unclearDart = null;
     hits.push(hit);
     if (frame) baseline = frame;
@@ -301,7 +382,12 @@
           setStatus("Ready. Throw a dart, or tap its tip in the preview if it is missed.");
         }
         if (baseline && hits.length < 3 && previousFrame) {
-          const dart = findDart(baseline, current, dartMask, canvas.width, previousFrame);
+          const afterImpact = impactUntil > 0 && performance.now() <= impactUntil;
+          if (impactUntil && !afterImpact) {
+            impactUntil = 0;
+            setStatus("Impact heard. Tap the dart’s tip if the camera missed it.");
+          }
+          const dart = findDart(baseline, current, dartMask, canvas.width, previousFrame, afterImpact);
           const sameDart = dart && candidate &&
             Math.hypot(dart.centre[0] - candidate.centre[0], dart.centre[1] - candidate.centre[1]) < 5;
           if (sameDart && dart.tip && candidate.tip &&
@@ -339,6 +425,7 @@
 
   function stopStream() {
     request++;
+    stopImpact();
     clearInterval(timer);
     stream?.getTracks().forEach(track => track.stop());
     stream = null;
@@ -413,6 +500,7 @@
   }
 
   function resetAlignment() {
+    impactUntil = 0;
     points = [];
     transform = emptyBoard = baseline = candidate = null;
     stableFrames = 0;
@@ -421,6 +509,7 @@
     hits = [];
     renderHits();
   }
+  impactButton.addEventListener("click", toggleImpact);
   setup.addEventListener("click", () => {
     if (!stream || video.readyState < 2) return;
     resetAlignment();

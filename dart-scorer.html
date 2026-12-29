@@ -439,6 +439,7 @@
             <p id="botCameraStatus" role="status"></p>
             <details class="botCameraSettings">
               <summary>Camera setup</summary>
+              <button type="button" id="botCameraImpact" aria-pressed="false">Enable impact detection</button>
               <button id="botCameraManual" class="btn btnGhost" type="button" disabled>Align manually</button>
             </details>
           </section>
@@ -897,7 +898,7 @@
   <script defer src="scripts/monster-bot-launch.js?v=20261229-casual-camera"></script>
   <script defer src="scripts/monster-bot-scorer.js?v=20261223-bull-tier-scores"></script>
   <script defer src="scripts/monster-bot-voice.js?v=20261229-analyse-board"></script>
-  <script defer src="scripts/monster-bot-camera.js?v=20261229-persistent-dart-detection"></script>
+  <script defer src="scripts/monster-bot-camera.js?v=20261229-impact-assisted-camera"></script>
   <script>
     function toggleSidebar() {
       const sidebar = document.getElementById("sidebar");
