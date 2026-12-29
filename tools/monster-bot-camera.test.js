@@ -1,6 +1,6 @@
 const test = require("node:test");
 const assert = require("node:assert/strict");
-const { calibrate, scorePoint, findTip } = require("../scripts/monster-bot-camera");
+const { analyseBoard, calibrate, scorePoint, findTip } = require("../scripts/monster-bot-camera");
 
 test("board calibration maps an angled board to its four reference points", () => {
   const points = [[145, 18], [270, 100], [162, 204], [53, 120]];
@@ -21,14 +21,40 @@ test("board coordinates score the bull, trebles, doubles, singles and misses", (
   for (const [position, value, label] of hits) assert.deepEqual(scorePoint(...position), { value, label });
 });
 
-test("frame comparison picks the end opposite the flights and ignores broad motion", () => {
-  const width = 100, before = new Uint8Array(width * width), after = before.slice();
+test("board analysis locates the coloured double ring and rejects an empty frame", () => {
+  const width = 360, height = 270, image = new Uint8ClampedArray(width * height * 4);
+  for (let y = 0; y < height; y++) for (let x = 0; x < width; x++) {
+    const nx = (x - 175) / 123, ny = (y - 135) / 100;
+    const radius = Math.hypot(nx, ny);
+    const sector = (Math.round(Math.atan2(nx, -ny) / (Math.PI / 10)) + 20) % 20;
+    if (sector % 2 && ((radius >= .947 && radius <= 1) || (radius >= .58 && radius <= .63))) {
+      image[(y * width + x) * 4 + 1] = 120;
+    }
+  }
+  const outline = analyseBoard(image, width, height);
+  assert.ok(outline);
+  assert.ok(Math.abs(outline[0][1] - 35) < 5);
+  assert.ok(Math.abs(outline[1][0] - 298) < 5);
+  assert.equal(analyseBoard(new Uint8ClampedArray(image.length), width, height), null);
+});
+
+test("frame comparison infers which end is the tip and rejects ambiguous or broad motion", () => {
+  const width = 100, before = new Uint8Array(width * width);
   const mask = Array.from(before.keys());
-  for (let x = 20; x < 65; x++) for (let y = 47; y < 50; y++) after[y * width + x] = 180;
-  assert.ok(findTip(before, after, mask, width, "left")[0] > 60);
-  assert.ok(findTip(before, after, mask, width, "right")[0] < 24);
-  assert.equal(findTip(before, before, mask, width, "left"), null);
-  assert.equal(findTip(before, after.fill(180), mask, width, "left"), null);
+  const sample = flightSide => {
+    const after = before.slice();
+    for (let x = 20; x < 65; x++) {
+      const isFlight = flightSide === "left" && x < 30 || flightSide === "right" && x > 55;
+      const radius = isFlight ? 5 : 1;
+      for (let y = 48 - radius; y <= 48 + radius; y++) after[y * width + x] = 180;
+    }
+    return after;
+  };
+  assert.ok(findTip(before, sample("left"), mask, width)[0] > 60);
+  assert.ok(findTip(before, sample("right"), mask, width)[0] < 24);
+  assert.equal(findTip(before, sample("unclear"), mask, width), null);
+  assert.equal(findTip(before, before, mask, width), null);
+  assert.equal(findTip(before, sample("left").fill(180), mask, width), null);
 });
 
 test("camera mode is Casual-only and submits a three-dart visit exactly once", async () => {
@@ -74,6 +100,7 @@ test("camera mode is Casual-only and submits a three-dart visit exactly once", a
   vm.runInNewContext(source, ctx);
   ctx.window.ONMMonsterCamera.enable();
   await new Promise(resolve => setImmediate(resolve));
+  elements.get("botCameraManual").event_click();
   const canvas = elements.get("botCameraCanvas");
   for (const [clientX, clientY] of [[240, 40], [400, 200], [240, 360], [80, 200]]) {
     canvas.event_click({ clientX, clientY });
