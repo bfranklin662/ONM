@@ -432,6 +432,12 @@ test("camera mode is Casual-only and submits a three-dart visit exactly once", a
   assert.equal(recorder.state, "inactive");
   assert.equal(elements.get("botCameraTestVideo").download, "casual-camera-test.mp4");
   assert.equal(elements.get("botCameraTestLog").hidden, false);
+  assert.equal(elements.get("botCameraDownloads").open, true);
+  elements.get("botCameraDownloadsDone").event_click();
+  assert.equal(elements.get("botCameraDownloads").open, false);
+  elements.get("botCameraOpenDownloads").event_click();
+  assert.equal(elements.get("botCameraDownloads").open, true);
+  elements.get("botCameraDownloadsDone").event_click();
   const log = JSON.parse(await downloads[1].text());
   assert.equal(log.microphone, true);
   assert.equal(log.events[0].event, "start");

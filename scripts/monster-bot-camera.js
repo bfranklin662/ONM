@@ -621,11 +621,21 @@
   }
 
   const recordButton = $("botCameraRecordTest");
+  const testDownloads = $("botCameraDownloads");
+  const openDownloads = $("botCameraOpenDownloads");
   const recordingStatus = $("botCameraRecordingStatus");
   const videoDownload = $("botCameraTestVideo");
   const logDownload = $("botCameraTestLog");
   const shareVideo = $("botCameraShareVideo");
   let recording, videoURL, logURL, shareFile;
+
+  function showDownloads() {
+    if (active && videoURL && !testDownloads.open && !editor.open && !review.open && !checkoutDialog.open) {
+      testDownloads.showModal();
+    }
+  }
+  openDownloads.addEventListener("click", showDownloads);
+  $("botCameraDownloadsDone").addEventListener("click", () => testDownloads.close());
   shareVideo.addEventListener("click", async () => {
     if (!shareFile) return;
     try { await navigator.share({ files: [shareFile] }); }
@@ -693,7 +703,9 @@
         shareVideo.hidden = !shareFile || !navigator.canShare({ files: [shareFile] });
         logDownload.href = logURL;
         videoDownload.hidden = logDownload.hidden = false;
-        recordingStatus.textContent = session.failed ? "Partial test saved on this device." : "Test recorded on this device.";
+        recordingStatus.textContent = session.failed ? "Partial test ready to save." : "Test ready to save.";
+        openDownloads.hidden = false;
+        showDownloads();
       });
       recorder.start();
       session.started = performance.now();
@@ -705,7 +717,7 @@
         aligned: Boolean(transform), awaitingClear, scores: hits.map(hit => hit.label),
         anchors: points, detectorSize: session.dimensions
       });
-      videoDownload.hidden = logDownload.hidden = shareVideo.hidden = true;
+      videoDownload.hidden = logDownload.hidden = shareVideo.hidden = openDownloads.hidden = true;
       recordButton.textContent = "Stop recording";
       recordingStatus.textContent = microphoneTracks.length
         ? "Recording camera and microphone for up to 45 seconds."
