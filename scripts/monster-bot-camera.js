@@ -131,7 +131,16 @@
 
     if (ring && (nearTreble || nearDouble)) {
       const index = closestMatching(ring);
-      if (index !== null) return classified(index, nearTreble ? 3 : 2);
+      if (index !== null) {
+        const hit = classified(index, nearTreble ? 3 : 2);
+        // A solid patch of ring colour can resolve a conservative wire flag
+        // when the centre pixel and fitted segment agree.
+        if (index === fitted && (ring === 1 ? red : green) >= 8 &&
+            empty.ringColour[centre] === ring && Math.abs(angleIndex - fitted) <= .45) {
+          hit.clearRing = true;
+        }
+        return hit;
+      }
       return { ...score, uncertain: true };
     }
 
@@ -147,7 +156,11 @@
         .sort((first, second) => first - second);
       return samples.length ? samples[Math.floor(samples.length / 2)] : NaN;
     };
-    const sample = index => luma(project(Math.sin(index * step) * sampleRadius, -Math.cos(index * step) * sampleRadius));
+    const sample = index => {
+      const samples = [sampleRadius - .025, sampleRadius, sampleRadius + .025].map(distance =>
+        luma(project(Math.sin(index * step) * distance, -Math.cos(index * step) * distance)));
+      return samples.sort((a, b) => a - b)[1];
+    };
     const neighbour = angleIndex >= fitted ? fitted + 1 : fitted - 1;
     const fittedLight = sample(fitted), nearbyLight = sample(neighbour);
     const black = expectedRing(fitted) === 1 ? fittedLight : nearbyLight;
@@ -511,7 +524,7 @@
     const sector = Math.atan2(x, -y) / (Math.PI / 10);
     const nearTreble = radius >= .55 && radius <= .67;
     const nearDouble = radius >= .91 && radius <= 1;
-    return Boolean(hit.uncertain || hit.value && (nearTreble || nearDouble) &&
+    return Boolean(hit.uncertain || !hit.clearRing && hit.value && (nearTreble || nearDouble) &&
       Math.abs(sector - Math.round(sector)) >= .32);
   }
 
