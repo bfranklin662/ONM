@@ -75,6 +75,13 @@
     return { value: segment * multiplier, label: (multiplier === 2 ? "D" : multiplier === 3 ? "T" : "") + segment };
   }
 
+  function visibleMiss(tip, transform) {
+    const radius = Math.hypot(...transform(...tip));
+    // Score a visible miss in the board surround, not an arbitrary change
+    // elsewhere in the room. Sound and new-dart evidence are checked first.
+    return radius > 1 && radius <= 1.52;
+  }
+
   function boardColour(r, g, b) {
     if (r >= 45 && r > 1.23 * g && r > 1.14 * b) return 1;
     if (g >= 38 && g > Math.max(r * 1.18, b * 1.12)) return -1;
@@ -489,7 +496,7 @@
   }
 
   if (typeof module === "object" && module.exports) {
-    module.exports = { analyseBoard, calibrate, scorePoint, isImpact, cameraFrame, findFlightDart, inspectImpact, flightRemoved, scoreCameraTip, boardCrop, repeatsDart, calibrationHasDart, resolveCameraVisit, wireOptions };
+    module.exports = { analyseBoard, calibrate, scorePoint, isImpact, cameraFrame, findFlightDart, inspectImpact, flightRemoved, scoreCameraTip, boardCrop, repeatsDart, calibrationHasDart, resolveCameraVisit, wireOptions, visibleMiss };
     return;
   }
 
@@ -652,7 +659,6 @@
   function stopCameraTest() {
     if (!recording || recording.stopping) return;
     recording.stopping = true;
-    clearTimeout(recording.timer);
     recordButton.disabled = true;
     if (recording.recorder.state !== "inactive") recording.recorder.stop();
   }
@@ -679,7 +685,6 @@
         recordingStatus.textContent = "Camera recording failed.";
       });
       recorder.addEventListener("stop", () => {
-        clearTimeout(session.timer);
         if (recording === session) recording = null;
         recordButton.disabled = !stream;
         recordButton.textContent = "Record camera test";
@@ -711,7 +716,6 @@
       session.started = performance.now();
       session.dimensions = [canvas.width, canvas.height];
       session.microphone = microphoneTracks.length > 0;
-      session.timer = setTimeout(stopCameraTest, 45000);
       recording = session;
       traceCamera("start", {
         aligned: Boolean(transform), awaitingClear, scores: hits.map(hit => hit.label),
@@ -720,7 +724,7 @@
       videoDownload.hidden = logDownload.hidden = shareVideo.hidden = openDownloads.hidden = true;
       recordButton.textContent = "Stop recording";
       recordingStatus.textContent = microphoneTracks.length
-        ? "Recording camera and microphone for up to 45 seconds."
+        ? "Recording camera and microphone until you stop."
         : "Recording camera only. The scorer microphone is off.";
       showSettings(false);
     } catch {
@@ -954,7 +958,7 @@
 
   function boardCleared(current) {
     const change = changedPixels(emptyBoard, current);
-    const scored = hits.filter(hit => hit.value);
+    const scored = hits.filter(hit => hit.value || hit.flightPoints);
     const tracked = scored.filter(hit => hit.flightPoints);
     const boardVisible = ringAgreement(emptyBoard, current) >= .72;
     if (!tracked.length) {
@@ -1212,7 +1216,7 @@
       if (waitingForTurn) setStatus("Board aligned. Waiting for your turn…");
       else setStatus("Ready. Throw a dart.");
       readyForImpact();
-      impactReadyAt = now + 300;
+      impactReadyAt = now;
     }
     checkAlignment(current, now);
     if (editIndex < 0 && pendingCorrection !== null && scorer.voiceReady()) {
@@ -1306,7 +1310,7 @@
               showDetection(`Dart ${hits.length + 1} · Near a wire. Tap ? after your visit.`);
               registerDart({ ...hit, value: null, label: "?", suggestion: hit.value,
                 options: wireOptions(hit, transform(...result.tip)), tip: result.tip, flightPoints: result.flightPoints }, current);
-            } else if (hit.value) {
+            } else if (hit.value || visibleMiss(result.tip, transform)) {
               registerDart({ ...hit, tip: result.tip, flightPoints: result.flightPoints }, current);
             }
           } else if (result && pendingCheckout) {
