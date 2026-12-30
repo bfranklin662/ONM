@@ -456,6 +456,18 @@
       rms >= Math.max(.004, 2 * background) && peak >= 2.5 * rms;
   }
 
+  function wireOptions(hit, [x, y]) {
+    const angle = Math.atan2(x, -y) / (Math.PI / 10);
+    const fitted = Math.round(angle);
+    const near = fitted + (angle < fitted ? -1 : 1);
+    const multiplier = hit.label.startsWith("T") ? 3 : hit.label.startsWith("D") ? 2 : 1;
+    const options = [hit, ...[fitted, near].map(index => {
+      const segment = wedges[(index + 20) % 20];
+      return { value: segment * multiplier, label: (multiplier === 3 ? "T" : multiplier === 2 ? "D" : "") + segment };
+    })];
+    return options.filter((option, index) => options.findIndex(other => other.label === option.label) === index).slice(0, 2);
+  }
+
   function resolveCameraVisit(darts, previousScore) {
     let remaining = previousScore, doublesAttempted = 0;
     for (let index = 0; index < darts.length; index++) {
@@ -477,7 +489,7 @@
   }
 
   if (typeof module === "object" && module.exports) {
-    module.exports = { analyseBoard, calibrate, scorePoint, isImpact, cameraFrame, findFlightDart, inspectImpact, flightRemoved, scoreCameraTip, boardCrop, repeatsDart, calibrationHasDart, resolveCameraVisit };
+    module.exports = { analyseBoard, calibrate, scorePoint, isImpact, cameraFrame, findFlightDart, inspectImpact, flightRemoved, scoreCameraTip, boardCrop, repeatsDart, calibrationHasDart, resolveCameraVisit, wireOptions };
     return;
   }
 
@@ -488,6 +500,8 @@
   const context = canvas.getContext("2d", { willReadFrequently: true });
   const status = $("botCameraStatus"), total = $("botCameraTotal");
   const setup = $("botCameraSetup"), miss = $("botCameraMiss");
+  const review = $("botCameraReview"), reviewChoices = $("botCameraReviewChoices");
+  let reviewIndex = -1;
   const checkoutDialog = $("botCameraCheckout");
   let pendingCheckout = null, unconfirmedStart = false;
   const hitList = $("botCameraHits"), editor = $("botCameraEditor"), editInput = $("botCameraEditValue");
@@ -825,7 +839,8 @@
       setStatus(visit.bust ? "Bust detected." : "Visit ready. Tap a dart score to correct it.");
     } else if (hits.length === 3) {
       submitAt = Infinity;
-      setStatus("Tap ? to complete the visit.");
+      setStatus("Confirm the uncertain dart to complete the visit.");
+      if (editIndex < 0 && reviewIndex < 0) openReview(hits.findIndex(hit => hit.value === null));
     } else {
       submitAt = Infinity;
       setStatus(hits.some(hit => hit.value === null) ? "Keep throwing. Tap ? after your visit." : "Watching for the next dart…");
@@ -1041,15 +1056,57 @@
   const legalDartScores = new Set([0, 25, 50, ...Array.from({ length: 20 }, (_, i) =>
     [i + 1, 2 * (i + 1), 3 * (i + 1)]).flat()]);
 
+  function openEditor(index, clearValue = false) {
+    editIndex = index;
+    $("botCameraEditTitle").textContent = `Dart ${editIndex + 1} score`;
+    $("botCameraEditContext").textContent = hits[editIndex]?.value === null ? "Enter this dart’s score." : "";
+    editInput.value = clearValue ? "" : String(hits[editIndex]?.value ?? hits[editIndex]?.suggestion ?? "");
+    $("botCameraEditError").textContent = "";
+    editor.showModal();
+  }
+
+  function openReview(index) {
+    if (index < 0) return;
+    const options = hits[index]?.options || [];
+    if (!options.length) {
+      openEditor(index, true);
+      return;
+    }
+    reviewIndex = index;
+    $("botCameraReviewTitle").textContent = `Dart ${index + 1}`;
+    reviewChoices.innerHTML = options.map((option, i) =>
+      `<button type="button" class="btn btnGhost" data-review-option="${i}">${option.label}</button>`).join("");
+    review.showModal();
+  }
+
+  function closeReview() {
+    const index = reviewIndex;
+    reviewIndex = -1;
+    if (review.open) review.close();
+    return index;
+  }
+
+  review.addEventListener("close", () => { if (!review.open) reviewIndex = -1; });
+  reviewChoices.addEventListener("click", event => {
+    const button = event.target.closest("button[data-review-option]");
+    if (!button || reviewIndex < 0) return;
+    const option = hits[reviewIndex].options[Number(button.dataset.reviewOption)];
+    if (!option) return;
+    const index = closeReview();
+    hits[index] = { ...hits[index], value: option.value, label: option.label };
+    updateVisit();
+  });
+  $("botCameraReviewNeither").addEventListener("click", () => {
+    const index = closeReview();
+    if (index >= 0) openEditor(index, true);
+  });
+  $("botCameraReviewLater").addEventListener("click", closeReview);
   hitList.addEventListener("click", event => {
     const button = event.target.closest("button[data-camera-dart]");
     if (!button || button.disabled || pendingCheckout || (!awaitingClear && !scorer.voiceReady())) return;
-    editIndex = Number(button.dataset.cameraDart);
-    $("botCameraEditTitle").textContent = `Dart ${editIndex + 1} score`;
-    $("botCameraEditContext").textContent = hits[editIndex]?.value === null ? "Enter this dart’s score." : "";
-    editInput.value = String(hits[editIndex]?.value ?? hits[editIndex]?.suggestion ?? "");
-    $("botCameraEditError").textContent = "";
-    editor.showModal();
+    const index = Number(button.dataset.cameraDart);
+    if (hits.length === 3 && hits[index]?.value === null) openReview(index);
+    else openEditor(index);
   });
   $("botCameraEditCancel").addEventListener("click", closeEditor);
   editor.addEventListener("close", closeEditor);
@@ -1198,7 +1255,7 @@
             } else if (hit.uncertain) {
               showDetection(`Dart ${hits.length + 1} · Near a wire. Tap ? after your visit.`);
               registerDart({ ...hit, value: null, label: "?", suggestion: hit.value,
-                tip: result.tip, flightPoints: result.flightPoints }, current);
+                options: wireOptions(hit, transform(...result.tip)), tip: result.tip, flightPoints: result.flightPoints }, current);
             } else if (hit.value) {
               registerDart({ ...hit, tip: result.tip, flightPoints: result.flightPoints }, current);
             }
@@ -1216,7 +1273,8 @@
             if (!hits.length && !result.possibleBounce && !result.nearbyFlight) {
               unconfirmedStart = true;
               renderHits();
-            } else registerDart({ value: null, label: "?", suggestion }, current);
+            } else registerDart({ value: null, label: "?", suggestion,
+              options: result.possibleBounce ? [{ value: 0, label: "Miss" }] : overlap ? [{ value: overlap.value, label: overlap.label }] : [] }, current);
           }
         }
       }
@@ -1250,6 +1308,7 @@
   function stopStream() {
     request++;
     stopCameraTest();
+    closeReview();
     recordButton.disabled = true;
     closeEditor();
     pendingCheckout = null;
@@ -1412,6 +1471,8 @@
   });
   miss.addEventListener("click", () => {
     if (miss.disabled) return;
+    closeReview();
+    closeEditor();
     const unknown = hits.findIndex(hit => hit.value === null);
     if (unknown >= 0) {
       hits[unknown] = { ...hits[unknown], value: 0, label: "Miss" };
