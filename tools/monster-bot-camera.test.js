@@ -1,6 +1,6 @@
 const test = require("node:test");
 const assert = require("node:assert/strict");
-const { analyseBoard, calibrate, scorePoint, isImpact, cameraFrame, findFlightDart, flightRemoved, scoreCameraTip, boardCrop, repeatsDart, resolveCameraVisit, wireOptions } = require("../scripts/monster-bot-camera");
+const { analyseBoard, calibrate, scorePoint, isImpact, cameraFrame, findFlightDart, flightRemoved, scoreCameraTip, boardCrop, repeatsDart, resolveCameraVisit, wireOptions, visibleMiss } = require("../scripts/monster-bot-camera");
 
 test("board calibration maps an angled board to its four reference points", () => {
   const points = [[145, 18], [270, 100], [162, 204], [53, 120]];
@@ -20,6 +20,12 @@ test("the board preview uses a circle and keeps room around the number ring", ()
   assert.equal(crop.top + crop.height / 2, 130);
   assert.ok(crop.width > 280);
 });
+test("a confirmed tip can score zero in the board surround", () => {
+  assert.equal(visibleMiss([0, 1.15], (x, y) => [x, y]), true);
+  assert.equal(visibleMiss([0, .99], (x, y) => [x, y]), false);
+  assert.equal(visibleMiss([0, 2], (x, y) => [x, y]), false);
+});
+
 test("board coordinates score the bull, trebles, doubles, singles and misses", () => {
   const hits = [
     [[0, 0], 50, "Bull"], [[.07, 0], 25, "25"], [[0, -.6], 60, "T20"],
@@ -187,6 +193,7 @@ test("camera mode is Casual-only and submits a three-dart visit exactly once", a
   let tick, audioFrame, now = 100, ready = true, allowMic = false;
   let remaining = 501, duringBotCallout = false;
   const shares = [];
+  const timerDelays = [];
   const track = { stop() {} };
   const downloads = [];
   let recorder;
@@ -239,7 +246,7 @@ test("camera mode is Casual-only and submits a three-dart visit exactly once", a
     },
     Blob, File,
     URL: { createObjectURL(blob) { downloads.push(blob); return "blob:test-" + downloads.length; }, revokeObjectURL() {} },
-    setTimeout() { return 1; },
+    setTimeout(_fn, delay) { timerDelays.push(delay); return 1; },
     clearTimeout() {},
     performance: { now: () => now },
     requestAnimationFrame(fn) { audioFrame = fn; return 1; },
@@ -427,6 +434,7 @@ test("camera mode is Casual-only and submits a three-dart visit exactly once", a
   const record = elements.get("botCameraRecordTest");
   record.event_click();
   assert.equal(recorder.state, "recording");
+  assert.deepEqual(timerDelays, []);
   assert.equal(recorder.stream.getTracks().length, 2);
   record.event_click();
   assert.equal(recorder.state, "inactive");
