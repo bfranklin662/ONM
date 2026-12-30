@@ -1,6 +1,6 @@
 const test = require("node:test");
 const assert = require("node:assert/strict");
-const { analyseBoard, calibrate, scorePoint, isImpact, cameraFrame, findFlightDart, flightRemoved, scoreCameraTip, boardCrop, repeatsDart, resolveCameraVisit, wireOptions, visibleMiss } = require("../scripts/monster-bot-camera");
+const { analyseBoard, calibrate, scorePoint, isImpact, cameraFrame, findFlightDart, flightRemoved, scoreCameraTip, boardCrop, repeatsDart, resolveCameraVisit, wireOptions, visibleMiss, cameraTipNeedsReview } = require("../scripts/monster-bot-camera");
 
 test("board calibration maps an angled board to its four reference points", () => {
   const points = [[145, 18], [270, 100], [162, 204], [53, 120]];
@@ -49,6 +49,19 @@ test("board analysis locates the coloured double ring and rejects an empty frame
   assert.ok(Math.abs(outline[0][1] - 35) < 5);
   assert.ok(Math.abs(outline[1][0] - 298) < 5);
   assert.equal(analyseBoard(new Uint8ClampedArray(image.length), width, height), null);
+});
+
+test("a visit waits for a near-wire score or missing tip to be confirmed", () => {
+  const point = [.098, -.627];
+  const score = { value: 20, label: "20" };
+  assert.equal(cameraTipNeedsReview(score, point), true);
+  assert.deepEqual(wireOptions(score, point).map(option => option.label), ["T20", "T1"]);
+  const darts = [{ value: null, label: "?" }, score, { value: null, label: "?" }];
+  assert.equal(resolveCameraVisit(darts, 501), null);
+  darts[0] = { value: 60, label: "T20" };
+  assert.equal(resolveCameraVisit(darts, 501), null);
+  darts[2] = score;
+  assert.equal(resolveCameraVisit(darts, 501).visitScore, 100);
 });
 
 test("automatic alignment fits a tilted board around its bull and scoring wires", () => {
@@ -405,9 +418,14 @@ test("camera mode is Casual-only and submits a three-dart visit exactly once", a
   tick();
   assert.match(elements.get("botCameraHits").innerHTML, /data-camera-dart="1"[^>]+>\?<\/button>/);
   assert.equal(elements.get("botCameraEditor").open, false);
+  elements.get("botCameraHits").event_click({
+    target: { closest: () => ({ dataset: { cameraDart: "1" } }) }
+  });
+  assert.equal(elements.get("botCameraEditor").open, false);
+  assert.deepEqual(submitted, []);
   now += 450;
   audioFrame(now);
-  paintVisibleDart(160);
+  paintVisibleDart(140);
   for (let i = 0; i < 6; i++) { now += 70; tick(); }
   assert.match(elements.get("botCameraHits").innerHTML, /data-camera-dart="2"[^>]+>\d+<\/button>/);
   assert.equal(elements.get("botCameraEditor").open, true);

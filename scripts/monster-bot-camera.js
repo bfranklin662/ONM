@@ -49,12 +49,10 @@
     // Include the number ring outside the scoring doubles.
     const outline = Array.from({ length: 64 }, (_, i) => {
       const angle = i * Math.PI / 32;
-      return project(1.37 * Math.cos(angle), 1.37 * Math.sin(angle));
+      return project(1.49 * Math.cos(angle), 1.49 * Math.sin(angle));
     });
     if (outline.some(point => !point.every(Number.isFinite))) return null;
-    const xs = outline.map(([x]) => x), ys = outline.map(([, y]) => y);
-    const x = (Math.min(...xs) + Math.max(...xs)) / 2;
-    const y = (Math.min(...ys) + Math.max(...ys)) / 2;
+    const [x, y] = project(0, 0);
     const radius = Math.ceil(Math.max(...outline.map(([px, py]) => Math.hypot(px - x, py - y))));
     if (!radius || x < 0 || x > width || y < 0 || y > height) return null;
     const guide = Array.from({ length: 64 }, (_, i) => {
@@ -168,7 +166,7 @@
     for (let y = 3; y < height - 3; y++) {
       for (let x = 3; x < width - 3; x++) {
         const i = (y * width + x) * 4, r = data[i], g = data[i + 1], b = data[i + 2];
-        if (boardColour(r, g, b) === -1) green.push([x, y]);
+        if (boardColour(r, g, b) === -1 && g > b * 1.42) green.push([x, y]);
       }
     }
     if (green.length < width * height * .002) return null;
@@ -274,11 +272,22 @@
       if (ix >= 0 && ix < width && iy >= 0 && iy < height && colours[iy * width + ix] === colour) band.hits++;
     }
     // Require evidence from both rings around the board before accepting the fit.
-    if (quadrants.some(({ hits, total }) => hits < total * .24)) return null;
-    return boardAnchors.map(([x, y]) => {
+    if (quadrants.some(({ hits, total }) => hits < total * .40)) return null;
+    const project = (x, y) => {
       const depth = 1 + px * x + py * y;
       return [x0 + (ax * x + bx * y) / depth, y0 + (ay * x + by * y) / depth];
+    };
+    const rim = Array.from({ length: 80 }, (_, i) => {
+      const angle = i * Math.PI / 40;
+      return project(Math.sin(angle), -Math.cos(angle));
     });
+    const columns = rim.map(([x]) => x), rows = rim.map(([, y]) => y);
+    // Compare the projected rim with independently observed ring bounds.
+    if (Math.abs(Math.min(...columns) - left) > rx * .09 ||
+        Math.abs(Math.max(...columns) - right) > rx * .09 ||
+        Math.abs(Math.min(...rows) - top) > ry * .09 ||
+        Math.abs(Math.max(...rows) - bottom) > ry * .09) return null;
+    return boardAnchors.map(([x, y]) => project(x, y));
   }
 
   function exposureShift(before, after, mask) {
@@ -491,23 +500,35 @@
       rms >= Math.max(.004, 2 * background) && peak >= 2.5 * rms;
   }
 
+  function cameraTipNeedsReview(hit, [x, y]) {
+    const radius = Math.hypot(x, y);
+    const sector = Math.atan2(x, -y) / (Math.PI / 10);
+    const nearTreble = radius >= .55 && radius <= .67;
+    const nearDouble = radius >= .91 && radius <= 1;
+    return Boolean(hit.uncertain || hit.value && (nearTreble || nearDouble) &&
+      Math.abs(sector - Math.round(sector)) >= .32);
+  }
+
   function wireOptions(hit, [x, y]) {
     const angle = Math.atan2(x, -y) / (Math.PI / 10);
     const fitted = Math.round(angle);
     const near = fitted + (angle < fitted ? -1 : 1);
-    const multiplier = hit.label.startsWith("T") ? 3 : hit.label.startsWith("D") ? 2 : 1;
-    const options = [hit, ...[fitted, near].map(index => {
+    const radius = Math.hypot(x, y);
+    const multiplier = hit.label.startsWith("T") || radius >= .58 && radius <= .64 ? 3 :
+      hit.label.startsWith("D") ? 2 : 1;
+    const adjacent = [fitted, near].map(index => {
       const segment = wedges[(index + 20) % 20];
       return { value: segment * multiplier, label: (multiplier === 3 ? "T" : multiplier === 2 ? "D" : "") + segment };
-    })];
+    });
+    const options = multiplier === 3 && !hit.label.startsWith("T") ? adjacent : [hit, ...adjacent];
     return options.filter((option, index) => options.findIndex(other => other.label === option.label) === index).slice(0, 2);
   }
 
   function resolveCameraVisit(darts, previousScore) {
+    if (darts.some(dart => !Number.isInteger(dart.value) || dart.label === "?")) return null;
     let remaining = previousScore, doublesAttempted = 0;
     for (let index = 0; index < darts.length; index++) {
       const dart = darts[index];
-      if (dart.value === null) return null;
       const onDouble = remaining === 50 || remaining >= 2 && remaining <= 40 && remaining % 2 === 0;
       if (onDouble) doublesAttempted++;
       remaining -= dart.value;
@@ -524,7 +545,7 @@
   }
 
   if (typeof module === "object" && module.exports) {
-    module.exports = { analyseBoard, calibrate, scorePoint, isImpact, cameraFrame, findFlightDart, inspectImpact, flightRemoved, scoreCameraTip, boardCrop, repeatsDart, calibrationHasDart, resolveCameraVisit, wireOptions, visibleMiss };
+    module.exports = { analyseBoard, calibrate, scorePoint, isImpact, cameraFrame, findFlightDart, inspectImpact, flightRemoved, scoreCameraTip, boardCrop, repeatsDart, calibrationHasDart, resolveCameraVisit, wireOptions, visibleMiss, cameraTipNeedsReview };
     return;
   }
 
@@ -1082,6 +1103,8 @@
       if (outline) {
         points = outline;
         calibrateBoard();
+      } else if (calibrationOpen) {
+        calibrationMessage.textContent = "Keep the whole empty board in view";
       }
       return;
     }
@@ -1129,7 +1152,7 @@
     editIndex = index;
     $("botCameraEditTitle").textContent = `Dart ${editIndex + 1} score`;
     $("botCameraEditContext").textContent = hits[editIndex]?.value === null ? "Enter this dart’s score." : "";
-    editInput.value = clearValue ? "" : String(hits[editIndex]?.value ?? hits[editIndex]?.suggestion ?? "");
+    editInput.value = clearValue ? "" : String(hits[editIndex]?.value ?? "");
     $("botCameraEditError").textContent = "";
     editor.showModal();
   }
@@ -1174,8 +1197,11 @@
     const button = event.target.closest("button[data-camera-dart]");
     if (!button || button.disabled || pendingCheckout || (!awaitingClear && !scorer.voiceReady())) return;
     const index = Number(button.dataset.cameraDart);
-    if (hits.length === 3 && hits[index]?.value === null) openReview(index);
-    else openEditor(index);
+    if (hits[index]?.value === null) {
+      if (hits.length === 3) openReview(index);
+      return;
+    }
+    openEditor(index);
   });
   $("botCameraEditCancel").addEventListener("click", closeEditor);
   editor.addEventListener("close", closeEditor);
@@ -1234,6 +1260,13 @@
       calibrationMessage.textContent = "Remove darts from the board to calibrate";
     }
     if (calibrationOpen && now >= calibrationEnds) {
+      const confirmed = readOutline();
+      if (!confirmed || confirmed.some(([x, y], index) =>
+          Math.hypot(x - points[index][0], y - points[index][1]) > canvas.width * .012)) {
+        resetAlignment();
+        calibrationMessage.textContent = "Hold the whole empty board steady";
+        return;
+      }
       // Discard every candidate and comparison frame from setup.
       emptyBoard = baseline = previousFrame = current;
       impactScan = null;
@@ -1329,15 +1362,17 @@
           const result = inspectImpact(impactScan, baseline, current, previousFrame, dartMask, canvas.width, now);
           if (result?.tip) {
             const hit = scoreCameraTip(result.tip, transform, emptyBoard, canvas.width, project);
+            const boardPoint = transform(...result.tip);
+            hit.uncertain = cameraTipNeedsReview(hit, boardPoint);
             traceCamera("tip", {
-              point: result.tip, boardPoint: transform(...result.tip), label: hit.label, uncertain: Boolean(hit.uncertain)
+              point: result.tip, boardPoint, label: hit.label, uncertain: Boolean(hit.uncertain)
             });
             if (hit.uncertain && pendingCheckout) {
               impactScan = queuedImpact = null;
             } else if (hit.uncertain) {
               showDetection(`Dart ${hits.length + 1} · Near a wire. Tap ? after your visit.`);
-              registerDart({ ...hit, value: null, label: "?", suggestion: hit.value,
-                options: wireOptions(hit, transform(...result.tip)), tip: result.tip, flightPoints: result.flightPoints }, current);
+              registerDart({ ...hit, value: null, label: "?",
+                options: wireOptions(hit, boardPoint), tip: result.tip, flightPoints: result.flightPoints }, current);
             } else if (hit.value || visibleMiss(result.tip, transform)) {
               registerDart({ ...hit, tip: result.tip, flightPoints: result.flightPoints }, current);
             }
@@ -1348,13 +1383,13 @@
             const overlap = result.nearbyFlight && hits.find(hit => hit.flightPoints?.some(([x, y]) =>
               Math.hypot(x - result.nearbyFlight[0], y - result.nearbyFlight[1]) < 14));
             if (result.possibleBounce) queuedImpact = null;
-            const suggestion = result.possibleBounce ? 0 : (overlap || hits.at(-1))?.value;
+
             showDetection(result.possibleBounce
               ? `Dart ${hits.length + 1} · Possible bounce-out. Use Miss to confirm zero.`
               : `Dart ${hits.length + 1} · Impact heard but no score found. Tap ? after your visit.`);
             if (!hits.length && !result.possibleBounce && !result.nearbyFlight) {
               showDetection("Sound heard. No dart seen.");
-            } else registerDart({ value: null, label: "?", suggestion,
+            } else registerDart({ value: null, label: "?",
               options: result.possibleBounce ? [{ value: 0, label: "Miss" }] : overlap ? [{ value: overlap.value, label: overlap.label }] : [] }, current);
           }
         }
@@ -1546,7 +1581,7 @@
     closeReview();
     closeEditor();
     const unknown = hits.findIndex(hit => hit.value === null);
-    if (unknown >= 0) {
+    if (unknown >= 0 && hits.length === 3) {
       hits[unknown] = { ...hits[unknown], value: 0, label: "Miss" };
       updateVisit();
     } else registerDart({ value: 0, label: "Miss" }, null, "Marked");
