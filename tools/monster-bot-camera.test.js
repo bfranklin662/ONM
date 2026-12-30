@@ -185,7 +185,8 @@ test("camera mode is Casual-only and submits a three-dart visit exactly once", a
   const submitted = [], audioRequests = [];
   const elements = new Map();
   let tick, audioFrame, now = 100, ready = true, allowMic = false;
-  let remaining = 501;
+  let remaining = 501, duringBotCallout = false;
+  const shares = [];
   const track = { stop() {} };
   const downloads = [];
   let recorder;
@@ -218,12 +219,12 @@ test("camera mode is Casual-only and submits a three-dart visit exactly once", a
         }
       },
       ONMMonsterScorer: {
-        voiceReady: () => ready, voiceCheckoutPending: () => false, voiceVisit: () => ({ remaining }),
+        voiceReady: () => ready, canPlay: () => ready || duringBotCallout, voiceCheckoutPending: () => false, voiceVisit: () => ({ remaining }),
         cameraScore(visit) { submitted.push(visit.visitScore); ready = false; return ""; }
       },
       addEventListener() {}
     },
-    navigator: { mediaDevices: { async getUserMedia({ audio }) {
+    navigator: { canShare: () => true, async share(data) { shares.push(data); }, mediaDevices: { async getUserMedia({ audio }) {
       audioRequests.push(audio);
       if (audio && !allowMic) throw new Error("Microphone denied");
       if (audio) return { getTracks: () => [track], getAudioTracks: () => [track] };
@@ -236,7 +237,7 @@ test("camera mode is Casual-only and submits a three-dart visit exactly once", a
       getTracks() { return this.tracks; }
       getAudioTracks() { return this.tracks; }
     },
-    Blob,
+    Blob, File,
     URL: { createObjectURL(blob) { downloads.push(blob); return "blob:test-" + downloads.length; }, revokeObjectURL() {} },
     setTimeout() { return 1; },
     clearTimeout() {},
@@ -336,8 +337,8 @@ test("camera mode is Casual-only and submits a three-dart visit exactly once", a
   assert.deepEqual(submitted, []);
   now += 1100;
   tick();
-  assert.match(detection.textContent, /Impact heard but no score found/);
-  assert.match(elements.get("botCameraHits").innerHTML, />\?<\/button>/);
+  assert.match(detection.textContent, /Sound heard. No dart seen/);
+  assert.doesNotMatch(elements.get("botCameraHits").innerHTML, />\?<\/button>/);
   now += 400;
   audioFrame(now);
   for (let y = 90; y < 105; y++) for (let x = 200; x < 215; x++) {
@@ -375,11 +376,15 @@ test("camera mode is Casual-only and submits a three-dart visit exactly once", a
   assert.equal(elements.get("botCameraTotal").textContent, 0);
   pixels.set(empty);
   for (let i = 0; i < 4; i++) { now += 150; tick(); }
+  duringBotCallout = true;
+  ready = false;
   audioFrame(now);
   paintVisibleDart();
   for (let i = 0; i < 6; i++) { now += 70; tick(); }
   assert.equal(elements.get("botCameraTotal").textContent, 12);
   assert.match(detection.textContent, /Dart 1 · Sound cue. Camera: 12/);
+  duringBotCallout = false;
+  ready = true;
   elements.get("botCameraHits").event_click({
     target: { closest: () => ({ dataset: { cameraDart: "0" } }) }
   });
@@ -430,6 +435,8 @@ test("camera mode is Casual-only and submits a three-dart visit exactly once", a
   const log = JSON.parse(await downloads[1].text());
   assert.equal(log.microphone, true);
   assert.equal(log.events[0].event, "start");
+  await elements.get("botCameraShareVideo").event_click();
+  assert.equal(shares[0].files[0].name, "casual-camera-test.mp4");
   remaining = 40;
   const cameraCheckout = elements.get("botCameraCheckout");
   elements.get("botCameraHits").event_click({
