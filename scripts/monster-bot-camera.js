@@ -514,7 +514,7 @@
   let points = [], hits = [], stableFrames = 0, awaitingClear = false, submissionFailed = false;
   let waitingForTurn = false, lastVideoTime, clearFrames = 0;
   let editIndex = -1, pendingCorrection = null, submitAt = Infinity, lastAnalysis = -Infinity, moved = false, movementSuspected = false, alignmentFailures = 0, nextAlignmentCheck = 0;
-  let calibrationOpen = false, calibrationEnds = Infinity, nextEmptyRefresh = 0;
+  let calibrationOpen = false, calibrationEnds = Infinity, nextEmptyRefresh = 0, stillSince = null;
   let calibrationCircle, calibrationMask, lastOccupied, alignmentFrame, project, shiftedOutline;
   const recentFrames = [];
 
@@ -761,6 +761,7 @@
 
   function showCalibration(open) {
     calibrationOpen = open;
+    stillSince = null;
     calibrationEnds = Infinity;
     calibration.hidden = !open;
     preview.setAttribute("data-calibrating", String(open));
@@ -934,6 +935,8 @@
         changedPixels(lastOccupied, current) > change * 1.25 &&
         !newFlight(emptyBoard, current, canvas.width);
     }
+    if (tracked.length === scored.length && boardVisible && change < mask.length * .10 &&
+        !calibrationHasDart(current, canvas.width, calibrationMask)) return true;
     // A visible board and the disappearance of the tracked flights are
     // stronger evidence than matching the old exposure pixel for pixel.
     return (boardVisible && change < mask.length * .30 || change < mask.length * .13) &&
@@ -993,7 +996,7 @@
   }
 
   function checkAlignment(current, now) {
-    if (moved || impactScan || now < nextAlignmentCheck || now - lastAnalysis < 900 ||
+    if (moved || impactScan || calibrationOpen && (stillSince === null || now - stillSince < 1400) || now < nextAlignmentCheck || now - lastAnalysis < 900 ||
         !previousFrame || !frameStill(previousFrame, current)) return;
     nextAlignmentCheck = now + 650;
     let bullShift = Infinity;
@@ -1041,9 +1044,15 @@
     } else if (++alignmentFailures < 2) return;
     moved = true;
     impactScan = null;
-    setup.textContent = "Recalibrate";
+    if ((!hits.length || awaitingClear) && !pendingCheckout && pendingCorrection === null) {
+      resetAlignment();
+      showSettings(false);
+      showCalibration(true);
+      setStatus("Board moved. Recalibrating when the board is empty and steady…");
+      return;
+    }
     renderHits();
-    showDetection("Board position changed. Remove your darts and tap Recalibrate.");
+    showDetection("Board moved during this visit. Tap Recalibrate board once it is empty.");
   }
 
   function closeEditor() {
@@ -1144,6 +1153,19 @@
     const current = readFrame();
     recentFrames.push({ time: now, image: current });
     if (recentFrames.length > 5) recentFrames.shift();
+    if (calibrationOpen) {
+      if (!previousFrame || !frameStill(previousFrame, current)) {
+        stillSince = now;
+        if (transform) {
+          points = [];
+          transform = alignmentFrame = emptyBoard = baseline = null;
+          calibrationCircle = null;
+          calibrationEnds = Infinity;
+          calibration.setAttribute("data-success", "false");
+          calibrationMessage.textContent = "Hold the phone steady to calibrate";
+        }
+      } else stillSince ??= now;
+    }
     const occupiedWhileCalibrating = calibrationOpen && transform && calibrationHasDart(current, canvas.width, calibrationMask);
     if (occupiedWhileCalibrating) {
       emptyBoard = alignmentFrame = null;
@@ -1434,7 +1456,7 @@
     moved = movementSuspected = false;
     shiftedOutline = null;
     alignmentFailures = 0;
-    setup.textContent = "Analyse dartboard";
+    setup.textContent = "Recalibrate board";
     submitAt = Infinity;
     impactReadyAt = Infinity;
     impactHeard = false;
@@ -1460,14 +1482,7 @@
     resetAlignment();
     showSettings(false);
     showCalibration(true);
-    context.drawImage(video, 0, 0, canvas.width, canvas.height);
-    const outline = readOutline();
-    if (!outline) {
-      setStatus("Couldn’t find the board. Keep the entire double ring in view, with 20 at the top, and try again.");
-      return;
-    }
-    points = outline;
-    calibrateBoard();
+    calibrationMessage.textContent = "Hold the phone steady to calibrate";
   });
   miss.addEventListener("click", () => {
     if (miss.disabled) return;
