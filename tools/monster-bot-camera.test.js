@@ -1,6 +1,6 @@
 const test = require("node:test");
 const assert = require("node:assert/strict");
-const { analyseBoard, calibrate, scorePoint, isImpact, cameraFrame, findFlightDart, flightRemoved, scoreCameraTip, boardCrop, repeatsDart, resolveCameraVisit } = require("../scripts/monster-bot-camera");
+const { analyseBoard, calibrate, scorePoint, isImpact, cameraFrame, findFlightDart, flightRemoved, scoreCameraTip, boardCrop, repeatsDart, resolveCameraVisit, wireOptions } = require("../scripts/monster-bot-camera");
 
 test("board calibration maps an angled board to its four reference points", () => {
   const points = [[145, 18], [270, 100], [162, 204], [53, 120]];
@@ -172,6 +172,10 @@ test("camera visits preserve dart order and require a double to check out", () =
   assert.equal(out.doublesAttempted, 2);
   assert.equal(resolveCameraVisit([dart(20, "20"), dart(20, "20")], 40).bust, true);
   assert.equal(resolveCameraVisit([dart(50, "Bull")], 50).bullOut, true);
+});
+
+test("a treble at the 20 and 1 wire offers the two numbered beds", () => {
+  assert.deepEqual(wireOptions({ value: 60, label: "T20" }, [.093, -.59]).map(option => option.label), ["T20", "T1"]);
 });
 
 test("camera mode is Casual-only and submits a three-dart visit exactly once", async () => {
@@ -388,11 +392,14 @@ test("camera mode is Casual-only and submits a three-dart visit exactly once", a
   now += 1100;
   tick();
   assert.match(elements.get("botCameraHits").innerHTML, /data-camera-dart="1"[^>]+>\?<\/button>/);
+  assert.equal(elements.get("botCameraEditor").open, false);
   now += 450;
   audioFrame(now);
   paintVisibleDart(160);
   for (let i = 0; i < 6; i++) { now += 70; tick(); }
   assert.match(elements.get("botCameraHits").innerHTML, /data-camera-dart="2"[^>]+>\d+<\/button>/);
+  assert.equal(elements.get("botCameraEditor").open, true);
+  assert.equal(elements.get("botCameraEditTitle").textContent, "Dart 2 score");
   const totalWithUnknown = elements.get("botCameraTotal").textContent;
   assert.ok(totalWithUnknown > 16);
   assert.deepEqual(submitted, []);

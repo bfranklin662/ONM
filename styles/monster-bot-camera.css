@@ -60,8 +60,8 @@ body.botCameraActive #botCameraToggle .botVoiceKeypad { display: block }
 #botCameraMiss[hidden] { display: none !important; }
 
 .botCameraHits button:enabled { cursor: pointer; }
-#botCameraEditor, #botCameraCheckout { width: min(360px, 92vw); margin: auto; padding: 16px; border: 1px solid #375849; border-radius: 12px; color: #f4fff8; background: #102820; }
-#botCameraEditor::backdrop, #botCameraCheckout::backdrop { background: rgb(0 0 0 / .7); }
+#botCameraEditor, #botCameraCheckout, #botCameraReview { width: min(360px, 92vw); margin: auto; padding: 16px; border: 1px solid #375849; border-radius: 12px; color: #f4fff8; background: #102820; }
+#botCameraEditor::backdrop, #botCameraCheckout::backdrop, #botCameraReview::backdrop { background: rgb(0 0 0 / .7); }
 #botCameraEditForm { display: grid; gap: 8px; }
 #botCameraEditForm h2, #botCameraEditError { margin: 0; }
 #botCameraEditError:empty { display: none; }
@@ -166,3 +166,8 @@ body.botCameraActive #botCameraToggle .botVoiceKeypad { display: block }
 
 #botCameraCheckout h2 { margin: 0; }
 #botCameraCheckout p { margin: 8px 0 12px; }
+
+#botCameraReview h2 { margin: 0; }
+#botCameraReview p { margin: 8px 0; }
+.botCameraReviewChoices { display: flex; gap: 8px; margin-bottom: 12px; }
+.botCameraReviewChoices button { flex: 1; }
