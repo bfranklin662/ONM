@@ -84,7 +84,7 @@
 
   function boardColour(r, g, b) {
     if (r >= 45 && r > 1.23 * g && r > 1.14 * b) return 1;
-    if (g >= 38 && g > Math.max(r * 1.18, b * 1.12)) return -1;
+    if (g >= 38 && g > Math.max(r * 1.18, b * 1.12) && Math.min(r, g) - b < 48) return -1;
     return 0;
   }
 
@@ -168,7 +168,7 @@
     for (let y = 3; y < height - 3; y++) {
       for (let x = 3; x < width - 3; x++) {
         const i = (y * width + x) * 4, r = data[i], g = data[i + 1], b = data[i + 2];
-        if (g >= 38 && g > Math.max(r * 1.18, b * 1.12)) green.push([x, y]);
+        if (boardColour(r, g, b) === -1) green.push([x, y]);
       }
     }
     if (green.length < width * height * .002) return null;
@@ -223,22 +223,26 @@
     function evidence(params) {
       const [x0, y0, ax, ay, bx, by, px, py] = params;
       let score = 0;
+      const support = [0, 0, 0, 0];
       for (const [x, y, colour, inside] of probes) {
         const depth = 1 + px * x + py * y;
         const ix = Math.round(x0 + (ax * x + bx * y) / depth);
         const iy = Math.round(y0 + (ay * x + by * y) / depth);
         if (ix < 0 || ix >= width || iy < 0 || iy >= height) continue;
         const found = colours[iy * width + ix];
-        if (inside) score += found === colour ? 3 : found ? -3 : 0;
+        if (inside) {
+          score += found === colour ? 3 : found ? -3 : 0;
+          if (found === colour) support[(x >= 0 ? 1 : 0) + (y >= 0 ? 2 : 0)]++;
+        }
         else if (found) score -= 1;
       }
-      return score;
+      return score + 8 * Math.min(...support);
     }
     let model, best = -Infinity;
     const steps = [rx * .026, ry * .026, rx * .038, ry * .06, rx * .06, ry * .038, .042, .042];
     // Several perspective seeds keep the fit from locking on to one ring
     // quadrant when the opposite edge is foreshortened.
-    for (const [pitch, roll] of [[0, 0], [-.08, .09], [.08, -.09], [-.08, -.09], [.08, .09]]) {
+    for (const [pitch, roll] of [[0, 0], [-.08, .09], [.08, -.09], [-.08, -.09], [.08, .09], [-.12, 0], [.12, 0]]) {
       const trial = [...centre, rx, ry * roll, -rx * roll, ry, 0, pitch];
       let fit = evidence(trial);
       for (const scale of [1, .6, .3, .15, .075]) {
@@ -258,6 +262,19 @@
       if (fit > best) { best = fit; model = trial; }
     }
     const [x0, y0, ax, ay, bx, by, px, py] = model;
+    const quadrants = Array.from({ length: 8 }, () => ({ hits: 0, total: 0 }));
+    for (const [x, y, colour, inside] of probes) {
+      if (!inside || colour !== -1) continue;
+      const quadrant = (x >= 0 ? 1 : 0) + (y >= 0 ? 2 : 0);
+      const band = quadrants[quadrant + (Math.hypot(x, y) > .8 ? 4 : 0)];
+      const depth = 1 + px * x + py * y;
+      const ix = Math.round(x0 + (ax * x + bx * y) / depth);
+      const iy = Math.round(y0 + (ay * x + by * y) / depth);
+      band.total++;
+      if (ix >= 0 && ix < width && iy >= 0 && iy < height && colours[iy * width + ix] === colour) band.hits++;
+    }
+    // Require evidence from both rings around the board before accepting the fit.
+    if (quadrants.some(({ hits, total }) => hits < total * .24)) return null;
     return boardAnchors.map(([x, y]) => {
       const depth = 1 + px * x + py * y;
       return [x0 + (ax * x + bx * y) / depth, y0 + (ay * x + by * y) / depth];
@@ -352,10 +369,11 @@
     sy += end * vy;
 
     const offset = exposureShift(before, after, mask), earlierOffset = exposureShift(before, previous, mask);
+    let darkRun = 0, darkEnd = 0;
     let last = 0, supported = 0, lastEvidence = 0, obscured = false, exposedRows = 0;
     for (let along = 2; along <= (high - low) * .9; along += 2) {
       const x = sx + along * vx, y = sy + along * vy;
-      let votes = 0, occlusionVotes = 0;
+      let votes = 0, occlusionVotes = 0, shaftVotes = 0;
       for (let across = -3; across <= 3; across++) {
         const px = Math.round(x - vy * across), py = Math.round(y + vx * across);
         if (px < 0 || px >= width || py < 0 || py * width >= after.length) continue;
@@ -363,7 +381,12 @@
         if (before.flight[i] > 48 && after.flight[i] > 48) occlusionVotes++;
         const change = after[i] - before[i] - offset, earlier = previous[i] - before[i] - earlierOffset;
         if (change * earlier > 0 && Math.min(Math.abs(change), Math.abs(earlier)) >= 15) votes++;
+        if (change < -75 && earlier < -75) shaftVotes++;
       }
+      if (shaftVotes >= 4) {
+        darkRun++;
+        if (darkRun >= 7) darkEnd = along;
+      } else darkRun = 0;
       if (occlusionVotes >= 3) {
         // Another dart can hide the middle of the shaft. Follow its axis
         // through that gap and require visible evidence on the far side.
@@ -375,6 +398,11 @@
         supported++;
         exposedRows++;
       } else if (along - lastEvidence >= 12) break;
+    }
+    if (darkEnd && !obscured && last - darkEnd >= 18) {
+      const end = darkEnd + 3;
+      const pixel = Math.round(sy + vy * end) * width + Math.round(sx + vx * end);
+      if (before.ringColour?.[pixel] && !before.ringColour[Math.round(sy + vy * last) * width + Math.round(sx + vx * last)]) last = end;
     }
     const visibleTip = obscured ? exposedRows >= 3 : supported >= 8;
     return visibleTip && last >= 22 ? [sx + vx * last, sy + vy * last] : null;
