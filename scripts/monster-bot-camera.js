@@ -46,20 +46,26 @@
   function boardCrop(anchors, width, height) {
     const project = fitPerspective(boardAnchors, anchors);
     if (!project) return null;
-    // Include the number ring outside the scoring doubles.
-    const outline = Array.from({ length: 64 }, (_, i) => {
-      const angle = i * Math.PI / 32;
-      return project(1.49 * Math.cos(angle), 1.49 * Math.sin(angle));
-    });
-    if (outline.some(point => !point.every(Number.isFinite))) return null;
-    const [x, y] = project(0, 0);
-    const radius = Math.ceil(Math.max(...outline.map(([px, py]) => Math.hypot(px - x, py - y))));
-    if (!radius || x < 0 || x > width || y < 0 || y > height) return null;
+    // Use the same projected number ring for the guide and the crop.
     const guide = Array.from({ length: 64 }, (_, i) => {
       const angle = i * Math.PI / 32;
       return project(1.30 * Math.cos(angle), 1.30 * Math.sin(angle));
     });
+    if (guide.some(point => !point.every(Number.isFinite))) return null;
+    const xs = guide.map(([x]) => x), ys = guide.map(([, y]) => y);
+    const x = (Math.min(...xs) + Math.max(...xs)) / 2;
+    const y = (Math.min(...ys) + Math.max(...ys)) / 2;
+    const radius = Math.ceil(1.08 * Math.max(...guide.map(([px, py]) => Math.hypot(px - x, py - y))));
+    if (!radius || x < 0 || x > width || y < 0 || y > height) return null;
     return { left: x - radius, top: y - radius, width: radius * 2, height: radius * 2, guide };
+  }
+
+  function boardFitsPreview(anchors, preview, width, height) {
+    const crop = boardCrop(anchors, width, height);
+    if (!crop || !preview) return false;
+    const radius = preview.width / 2;
+    const x = preview.left + radius, y = preview.top + radius;
+    return crop.guide.every(([px, py]) => Math.hypot(px - x, py - y) <= radius);
   }
 
   function scorePoint(x, y) {
@@ -545,7 +551,7 @@
   }
 
   if (typeof module === "object" && module.exports) {
-    module.exports = { analyseBoard, calibrate, scorePoint, isImpact, cameraFrame, findFlightDart, inspectImpact, flightRemoved, scoreCameraTip, boardCrop, repeatsDart, calibrationHasDart, resolveCameraVisit, wireOptions, visibleMiss, cameraTipNeedsReview };
+    module.exports = { analyseBoard, calibrate, scorePoint, isImpact, cameraFrame, findFlightDart, inspectImpact, flightRemoved, scoreCameraTip, boardCrop, repeatsDart, calibrationHasDart, resolveCameraVisit, wireOptions, visibleMiss, cameraTipNeedsReview, boardFitsPreview };
     return;
   }
 
@@ -1009,7 +1015,10 @@
     const change = changedPixels(emptyBoard, current);
     const scored = hits.filter(hit => hit.value || hit.flightPoints);
     const tracked = scored.filter(hit => hit.flightPoints);
-    const boardVisible = ringAgreement(emptyBoard, current) >= .72;
+    const boardVisible = ringAgreement(alignmentFrame || emptyBoard, current) >= .65;
+    const emptyOfFlights = !calibrationHasDart(current, canvas.width, calibrationMask);
+    if (boardVisible && emptyOfFlights && change < mask.length * .19 &&
+        tracked.every(hit => flightRemoved(hit.flightPoints, current, canvas.width, emptyBoard))) return true;
     if (!tracked.length) {
       if (change < Math.max(14, mask.length * .0025)) return true;
       return boardVisible && lastOccupied && change < mask.length * .06 &&
@@ -1029,7 +1038,8 @@
     awaitingClear = false;
     clearFrames = 0;
     submitAt = Infinity;
-    queuedImpact = null;
+    impactScan = queuedImpact = null;
+    recentFrames.length = 0;
     hits = [];
     lastOccupied = null;
     emptyBoard = baseline = frame;
@@ -1110,7 +1120,7 @@
     }
     if (outline) {
       alignmentFailures = 0;
-      const movedPoints = outline.filter(([x, y], i) => Math.hypot(x - points[i][0], y - points[i][1]) > canvas.width * .028).length;
+      const movedPoints = outline.filter(([x, y], i) => Math.hypot(x - points[i][0], y - points[i][1]) > canvas.width * .016).length;
       if (movedPoints < 3) {
         movementSuspected = false;
         shiftedOutline = null;
@@ -1122,9 +1132,32 @@
           Math.hypot(x - shiftedOutline[i][0], y - shiftedOutline[i][1]) <= canvas.width * .016).length < 3) {
         shiftedOutline = outline;
         movementSuspected = true;
+        if (awaitingClear) setStatus("Recalibrating board…");
         return;
       }
-    } else if (++alignmentFailures < 2) return;
+      if (awaitingClear || !hits.length) {
+        const next = calibrate(outline);
+        const nextMask = next && calibrationMask.filter(pixel =>
+          Math.hypot(...next(pixel % canvas.width, Math.floor(pixel / canvas.width))) <= 1.52);
+        if (!nextMask || calibrationHasDart(current, canvas.width, nextMask)) return;
+        if (boardFitsPreview(outline, calibrationCircle, canvas.width, canvas.height)) {
+          points = outline;
+          calibrateBoard();
+          movementSuspected = false;
+          shiftedOutline = null;
+          alignmentFrame = current;
+          armClearedBoard(current);
+          showDetection("Board recalibrated.");
+          return;
+        }
+      } else {
+        showDetection("Board moved. Recalibrating after this visit.");
+        return;
+      }
+    } else {
+      if (++alignmentFailures < 2 || hits.length && !awaitingClear) return;
+      if (calibrationHasDart(current, canvas.width, calibrationMask)) return;
+    }
     moved = true;
     impactScan = null;
     if ((!hits.length || awaitingClear) && !pendingCheckout && pendingCorrection === null) {
@@ -1309,7 +1342,7 @@
         // Live video varies more between frames than a recording. Require
         // repeated evidence of removal and tolerate low-level camera noise.
         const quiet = previousFrame && frameStill(previousFrame, current);
-        const cleared = quiet && boardCleared(current);
+        const cleared = boardCleared(current);
         if (recording && now - recording.lastClearLog >= 400) {
           recording.lastClearLog = now;
           traceCamera("clear check", {
@@ -1320,7 +1353,8 @@
           });
         }
         clearFrames = cleared ? clearFrames + 1 : 0;
-        if (clearFrames >= 2) armClearedBoard(current);
+        if (clearFrames >= 2 && !shiftedOutline) armClearedBoard(current);
+        else if (quiet && shiftedOutline) setStatus("Recalibrating board…");
       } else if (submitAt < Infinity && now >= submitAt && scorer.voiceReady()) {
         const visit = cameraVisit();
         if (visit && !visit.legWon) submitVisit(visit);
@@ -1363,7 +1397,7 @@
           if (result?.tip) {
             const hit = scoreCameraTip(result.tip, transform, emptyBoard, canvas.width, project);
             const boardPoint = transform(...result.tip);
-            hit.uncertain = cameraTipNeedsReview(hit, boardPoint);
+            hit.uncertain = Boolean(shiftedOutline) || cameraTipNeedsReview(hit, boardPoint);
             traceCamera("tip", {
               point: result.tip, boardPoint, label: hit.label, uncertain: Boolean(hit.uncertain)
             });
