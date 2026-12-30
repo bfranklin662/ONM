@@ -503,7 +503,7 @@
   const review = $("botCameraReview"), reviewChoices = $("botCameraReviewChoices");
   let reviewIndex = -1;
   const checkoutDialog = $("botCameraCheckout");
-  let pendingCheckout = null, unconfirmedStart = false;
+  let pendingCheckout = null;
   const hitList = $("botCameraHits"), editor = $("botCameraEditor"), editInput = $("botCameraEditValue");
   const cameraToggle = $("botCameraToggle");
   const impactButton = $("botCameraImpact");
@@ -579,7 +579,7 @@
         if (!impact) background += .04 * (rms - background);
         if (impact && !calibrationOpen && now >= impactReadyAt && now - lastImpact >= 380 &&
             baseline && !awaitingClear && !submissionFailed && pendingCorrection === null &&
-            hits.length < 3 && submitAt === Infinity && scorer.voiceReady() && !moved && editIndex < 0) {
+            hits.length < 3 && submitAt === Infinity && cameraCanCollect() && !moved && editIndex < 0) {
           lastImpact = now;
           const reference = recentFrames.findLast(frame => frame.time <= now - 85)?.image;
           if (impactScan) queuedImpact ??= { time: now, reference };
@@ -624,7 +624,15 @@
   const recordingStatus = $("botCameraRecordingStatus");
   const videoDownload = $("botCameraTestVideo");
   const logDownload = $("botCameraTestLog");
-  let recording, videoURL, logURL;
+  const shareVideo = $("botCameraShareVideo");
+  let recording, videoURL, logURL, shareFile;
+  shareVideo.addEventListener("click", async () => {
+    if (!shareFile) return;
+    try { await navigator.share({ files: [shareFile] }); }
+    catch (error) {
+      if (error.name !== "AbortError") recordingStatus.textContent = "Use Download video and open it from Files.";
+    }
+  });
 
   function traceCamera(event, fields) {
     if (!recording) return;
@@ -673,12 +681,16 @@
         if (videoURL) URL.revokeObjectURL(videoURL);
         if (logURL) URL.revokeObjectURL(logURL);
         const type = recorder.mimeType || session.chunks[0].type || "video/mp4";
-        videoURL = URL.createObjectURL(new Blob(session.chunks, { type }));
+        const videoBlob = new Blob(session.chunks, { type });
+        videoURL = URL.createObjectURL(videoBlob);
         logURL = URL.createObjectURL(new Blob([JSON.stringify({
           dimensions: session.dimensions, microphone: session.microphone, events: session.events
         }, null, 2)], { type: "application/json" }));
         videoDownload.href = videoURL;
         videoDownload.download = type.includes("webm") ? "casual-camera-test.webm" : "casual-camera-test.mp4";
+        shareFile = typeof File === "function" && navigator.canShare && navigator.share
+          ? new File([videoBlob], videoDownload.download, { type }) : null;
+        shareVideo.hidden = !shareFile || !navigator.canShare({ files: [shareFile] });
         logDownload.href = logURL;
         videoDownload.hidden = logDownload.hidden = false;
         recordingStatus.textContent = session.failed ? "Partial test saved on this device." : "Test recorded on this device.";
@@ -693,7 +705,7 @@
         aligned: Boolean(transform), awaitingClear, scores: hits.map(hit => hit.label),
         anchors: points, detectorSize: session.dimensions
       });
-      videoDownload.hidden = logDownload.hidden = true;
+      videoDownload.hidden = logDownload.hidden = shareVideo.hidden = true;
       recordButton.textContent = "Stop recording";
       recordingStatus.textContent = microphoneTracks.length
         ? "Recording camera and microphone for up to 45 seconds."
@@ -730,6 +742,11 @@
     detection.hidden = !message;
   }
 
+  function cameraCanCollect() {
+    // A bot callout can still be playing after the turn has changed.
+    return scorer.canPlay?.() ?? scorer.voiceReady();
+  }
+
   function beginImpact(now, reference) {
     impactScan = { started: now, reference, clearFrames: 0 };
     impactHeard = true;
@@ -751,7 +768,7 @@
       const canRecord = baseline && !calibrationOpen && !awaitingClear && !waitingForTurn && i <= hits.length;
       const canCorrect = hit && awaitingClear && !scorer.voiceCheckoutPending();
       const editable = Boolean(stream && !submissionFailed && !moved && (canRecord || canCorrect));
-      const label = hit ? hit.label : unconfirmedStart && i === 0 ? "?" : "–";
+      const label = hit?.label ?? "–";
       return `<button type="button" data-camera-dart="${i}" aria-label="${hit ? "Edit" : "Enter"} dart ${i + 1}: ${label}" ${editable ? "" : "disabled"}>${label}</button>`;
     }).join("");
     total.textContent = hits.reduce((sum, hit) => sum + hit.value, 0);
@@ -868,7 +885,6 @@
       checkoutDialog.close();
       hits[index] = { ...hits[index], value: null, label: "?", suggestion: 0 };
     }
-    unconfirmedStart = false;
     hits.push(hit);
     if (frame) lastOccupied = baseline = frame;
     updateVisit();
@@ -950,10 +966,9 @@
     submitAt = Infinity;
     queuedImpact = null;
     hits = [];
-    unconfirmedStart = false;
     lastOccupied = null;
     emptyBoard = baseline = frame;
-    waitingForTurn = pendingCorrection !== null || !scorer.voiceReady();
+    waitingForTurn = pendingCorrection !== null || !cameraCanCollect();
     renderHits();
     if (waitingForTurn) {
       setStatus("Board clear. Waiting for your turn…");
@@ -961,6 +976,7 @@
     } else {
       setStatus("Ready. Throw a dart.");
       readyForImpact();
+      impactReadyAt = performance.now();
     }
   }
 
@@ -1178,8 +1194,7 @@
       emptyBoard = baseline = previousFrame = current;
       impactScan = null;
       hits = [];
-      unconfirmedStart = false;
-      waitingForTurn = !scorer.voiceReady();
+        waitingForTurn = !cameraCanCollect();
       showCalibration(false);
       renderHits();
       if (waitingForTurn) setStatus("Board aligned. Waiting for your turn…");
@@ -1232,7 +1247,7 @@
       } else if (submitAt < Infinity && now >= submitAt && scorer.voiceReady()) {
         const visit = cameraVisit();
         if (visit && !visit.legWon) submitVisit(visit);
-      } else if (!awaitingClear && emptyBoard && pendingCorrection === null && scorer.voiceReady()) {
+      } else if (!awaitingClear && emptyBoard && pendingCorrection === null && cameraCanCollect()) {
         const partialClear = !pendingCheckout && hits.length > 0 && hits.length < 3 && !hits.some(hit => hit.value === null) && hits.some(hit => hit.flightPoints) &&
           previousFrame && frameStill(previousFrame, current) && boardCleared(current);
         clearFrames = partialClear ? clearFrames + 1 : 0;
@@ -1247,6 +1262,7 @@
           renderHits();
           setStatus("Ready. Throw a dart.");
           readyForImpact();
+          impactReadyAt = now;
         }
         if (!baseline && stableFrames >= 3 &&
             changedPixels(emptyBoard, current) < Math.max(14, mask.length * .0015)) {
@@ -1293,8 +1309,7 @@
               ? `Dart ${hits.length + 1} · Possible bounce-out. Use Miss to confirm zero.`
               : `Dart ${hits.length + 1} · Impact heard but no score found. Tap ? after your visit.`);
             if (!hits.length && !result.possibleBounce && !result.nearbyFlight) {
-              unconfirmedStart = true;
-              renderHits();
+              showDetection("Sound heard. No dart seen.");
             } else registerDart({ value: null, label: "?", suggestion,
               options: result.possibleBounce ? [{ value: 0, label: "Miss" }] : overlap ? [{ value: overlap.value, label: overlap.label }] : [] }, current);
           }
@@ -1302,7 +1317,7 @@
       }
     }
     if (transform && !baseline && !awaitingClear && !submissionFailed && !hits.length) {
-      if (!scorer.voiceReady()) setStatus("Board aligned. Waiting for your turn…");
+      if (!cameraCanCollect()) setStatus("Board aligned. Waiting for your turn…");
       else if (stableFrames < 3) setStatus("Hold the phone and empty board still…");
     }
     previousFrame = current;
@@ -1419,8 +1434,7 @@
       pendingCorrection = null;
       awaitingClear = Boolean(emptyBoard);
       hits = [];
-      unconfirmedStart = false;
-      lastOccupied = null;
+        lastOccupied = null;
       showSettings(false);
       showDetection("");
       panel.hidden = false;
@@ -1472,7 +1486,6 @@
     clearFrames = 0;
     awaitingClear = submissionFailed = waitingForTurn = false;
     hits = [];
-    unconfirmedStart = false;
     renderHits();
   }
   settingsToggle.addEventListener("click", () => showSettings(settings.hidden));
