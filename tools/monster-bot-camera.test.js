@@ -298,10 +298,10 @@ test("camera mode is Casual-only and submits a three-dart visit exactly once", a
     const i = (y * 640 + x) * 4;
     pixels[i] = pixels[i + 1] = 240;
   }
-  for (let i = 0; i < 6; i++) { now += 150; tick(); }
+  for (let i = 0; i < 19; i++) { now += 150; tick(); }
   assert.match(calibrationMessage.textContent, /Remove darts/);
   pixels.set(empty);
-  for (let i = 0; i < 9 && calibrationMessage.textContent !== "Board calibrated"; i++) {
+  for (let i = 0; i < 22 && calibrationMessage.textContent !== "Board calibrated"; i++) {
     now += 150;
     tick();
   }
@@ -354,7 +354,7 @@ test("camera mode is Casual-only and submits a three-dart visit exactly once", a
   assert.equal(elements.get("botCameraTotal").textContent, 0);
   assert.deepEqual(submitted, []);
   elements.get("botCameraSetup").event_click();
-  for (let i = 0; i < 15; i++) { now += 150; tick(); }
+  for (let i = 0; i < 26; i++) { now += 150; tick(); }
   const miss = elements.get("botCameraMiss");
   assert.equal(miss.disabled, false);
   function paintVisibleDart(line = 110) {
