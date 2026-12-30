@@ -122,6 +122,20 @@ test("ring colour can resolve the number and multiplier on either side of a wire
   assert.equal(scoreCameraTip([10, 10], mapped(.61), empty, width).label, "T1");
 });
 
+test("a solid red treble 20 clears the wire warning only when geometry agrees", () => {
+  const width = 20;
+  const empty = { ringColour: new Int8Array(width * width) };
+  const angle = .40 * Math.PI / 10;
+  const boardPoint = [Math.sin(angle) * .61, -Math.cos(angle) * .61];
+  for (let y = 9; y <= 11; y++) for (let x = 9; x <= 11; x++) empty.ringColour[y * width + x] = 1;
+  const hit = scoreCameraTip([10, 10], () => boardPoint, empty, width);
+  assert.equal(hit.label, "T20");
+  assert.equal(cameraTipNeedsReview(hit, boardPoint), false);
+  empty.ringColour[9 * width + 9] = empty.ringColour[9 * width + 10] = 0;
+  const marginal = scoreCameraTip([10, 10], () => boardPoint, empty, width);
+  assert.equal(cameraTipNeedsReview(marginal, boardPoint), true);
+});
+
 test("the empty-board colour resolves a tip on the treble wire", () => {
   const width = 20;
   const empty = { ringColour: new Int8Array(width * width) };
