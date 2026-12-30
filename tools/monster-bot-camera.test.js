@@ -1,6 +1,6 @@
 const test = require("node:test");
 const assert = require("node:assert/strict");
-const { analyseBoard, calibrate, scorePoint, isImpact, cameraFrame, findFlightDart, flightRemoved, scoreCameraTip, boardCrop, repeatsDart, resolveCameraVisit, wireOptions, visibleMiss, cameraTipNeedsReview } = require("../scripts/monster-bot-camera");
+const { analyseBoard, calibrate, scorePoint, isImpact, cameraFrame, findFlightDart, flightRemoved, scoreCameraTip, boardCrop, repeatsDart, resolveCameraVisit, wireOptions, visibleMiss, cameraTipNeedsReview, boardFitsPreview } = require("../scripts/monster-bot-camera");
 
 test("board calibration maps an angled board to its four reference points", () => {
   const points = [[145, 18], [270, 100], [162, 204], [53, 120]];
@@ -20,6 +20,13 @@ test("the board preview uses a circle and keeps room around the number ring", ()
   assert.equal(crop.top + crop.height / 2, 130);
   assert.ok(crop.width > 280);
 });
+test("the preview accepts small tripod shifts while the number ring remains inside", () => {
+  const anchors = [[250, 70], [380, 200], [250, 330], [120, 200]];
+  const preview = boardCrop(anchors, 640, 480);
+  assert.equal(boardFitsPreview(anchors.map(([x, y]) => [x + 11, y]), preview, 640, 480), true);
+  assert.equal(boardFitsPreview(anchors.map(([x, y]) => [x + 28, y]), preview, 640, 480), false);
+});
+
 test("a confirmed tip can score zero in the board surround", () => {
   assert.equal(visibleMiss([0, 1.15], (x, y) => [x, y]), true);
   assert.equal(visibleMiss([0, .99], (x, y) => [x, y]), false);
@@ -441,7 +448,14 @@ test("camera mode is Casual-only and submits a three-dart visit exactly once", a
   for (let i = 0; i < 4; i++) tick();
   assert.deepEqual(submitted, [totalWithUnknown]);
   pixels.set(empty);
-  for (let i = 0; i < 5; i++) { now += 150; tick(); }
+  for (let i = 0; i < 5; i++) {
+    for (let y = 0; y < 400; y++) for (let x = 0; x < 120; x++) {
+      const offset = (y * 640 + x) * 4;
+      pixels.fill(i % 2 ? 48 : 0, offset, offset + 3);
+    }
+    now += 150;
+    tick();
+  }
   assert.equal(elements.get("botCameraTotal").textContent, 0);
   assert.match(elements.get("botCameraStatus").textContent, /Board clear. Waiting for your turn/);
   assert.equal(miss.disabled, true);
