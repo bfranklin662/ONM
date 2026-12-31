@@ -180,6 +180,73 @@
     return score;
   }
 
+  function refineCameraContact(tip, flightPoints, before, after, previous, board, firstDart) {
+    const { transform, empty, width, project } = board;
+    if (!flightPoints?.length || !project) return tip;
+    const fitted = scoreCameraTip(tip, transform, empty, width, project);
+    const radius = Math.hypot(...transform(...tip));
+    const double = fitted.label.startsWith("D");
+    const inner = firstDart && radius < .21 && /^\d+$/.test(fitted.label) && fitted.label !== "25";
+    if (!double && !inner) return tip;
+
+    const [cx, cy] = axisOf(flightPoints);
+    const distance = Math.hypot(tip[0] - cx, tip[1] - cy);
+    if (distance < 20) return tip;
+    const vx = (tip[0] - cx) / distance, vy = (tip[1] - cy) / distance;
+    const direction = Math.atan2(vy, vx);
+    const mean = values => values.reduce((total, value) => total + value, 0) / values.length;
+    function change(x, y) {
+      const column = Math.round(x), row = Math.round(y);
+      if (column < 0 || column >= width || row < 0 || row * width >= after.length) return 0;
+      const i = row * width + column;
+      const initial = before[i], current = after[i] - initial, prior = previous[i] - initial;
+      if (!(current * prior > 0)) return 0;
+      const range = current > 0 ? 255 - initial : initial;
+      return Math.min(1, Math.min(Math.abs(current), Math.abs(prior)) / Math.max(26, range * .37));
+    }
+    let original, alternative;
+    for (const angle of [direction - .08, direction, direction + .08]) {
+      const dx = Math.cos(angle), dy = Math.sin(angle);
+      for (const along of double ? [-36, -30, -24, -18, -12, -6, 0, 6, 12, 18, 24, 30, 36] : [-12, -8, -4, 0, 4, 8, 12]) {
+        for (const across of [-8, -4, 0, 4, 8]) {
+          const point = [tip[0] + dx * along - dy * across, tip[1] + dy * along + dx * across];
+          const mapped = transform(...point);
+          const hit = scoreCameraTip(point, transform, empty, width, project);
+          const geometry = scorePoint(...mapped);
+          if (hit.uncertain || hit.label !== geometry.label) continue;
+          if (hit.label !== fitted.label) {
+            if (double) {
+              const i = Math.round(point[1]) * width + Math.round(point[0]);
+              if (hit.label !== fitted.label.slice(1) || Math.hypot(...mapped) > .943 || empty[i] < 128) continue;
+            } else {
+              const a = wedges.indexOf(fitted.value), b = wedges.indexOf(hit.value);
+              if (b < 0 || ![1, 19].includes(Math.abs(a - b)) || Math.hypot(...mapped) <= .102) continue;
+              const light = empty[Math.round(point[1]) * width + Math.round(point[0])];
+              if ((b % 2 === 0 && light > 75) || (b % 2 === 1 && light < 140)) continue;
+            }
+          }
+          const sample = (offset, lateral) => change(point[0] + dx * offset - dy * lateral, point[1] + dy * offset + dx * lateral);
+          const middle = offset => Math.max(sample(offset, -1), sample(offset, 0), sample(offset, 1));
+          const contact = mean([-4, -2, 0].map(middle));
+          const trailing = mean([-14, -11, -8, -6].map(middle));
+          const ahead = mean([3, 5, 7, 9].map(middle));
+          const flank = mean([-4, -2, 0].flatMap(offset => [sample(offset, -4), sample(offset, 4)]));
+          const strength = contact + .40 * trailing - .75 * ahead - .55 * flank;
+          const candidate = { point, contact, ahead, strength };
+          if (hit.label === fitted.label) {
+            if (!original || strength > original.strength) original = candidate;
+          } else if (contact > .49 && trailing > .43 && ahead < .31 && (!alternative || strength > alternative.strength)) {
+            alternative = candidate;
+          }
+        }
+      }
+    }
+    if (!original || !alternative) return tip;
+    const gain = alternative.strength - original.strength;
+    return gain > (double ? .18 : .14) ||
+      (inner && gain > .02 && alternative.contact > original.contact + .07) ? alternative.point : tip;
+  }
+
   function analyseBoard(data, width, height) {
     const green = [];
     for (let y = 3; y < height - 3; y++) {
@@ -399,18 +466,26 @@
     const offset = exposureShift(before, after, mask), earlierOffset = exposureShift(before, previous, mask);
     let darkRun = 0, darkEnd = 0;
     let last = 0, supported = 0, lastEvidence = 0, obscured = false, exposedRows = 0;
+    let shaftRun = 0, shaftEnd = 0;
     for (let along = 2; along <= (high - low) * .9; along += 2) {
       const x = sx + along * vx, y = sy + along * vy;
-      let votes = 0, occlusionVotes = 0, shaftVotes = 0;
+      let votes = 0, occlusionVotes = 0, shaftVotes = 0, centreVotes = 0;
       for (let across = -3; across <= 3; across++) {
         const px = Math.round(x - vy * across), py = Math.round(y + vx * across);
         if (px < 0 || px >= width || py < 0 || py * width >= after.length) continue;
         const i = py * width + px;
         if (before.flight[i] > 48 && after.flight[i] > 48) occlusionVotes++;
         const change = after[i] - before[i] - offset, earlier = previous[i] - before[i] - earlierOffset;
-        if (change * earlier > 0 && Math.min(Math.abs(change), Math.abs(earlier)) >= 15) votes++;
+        if (change * earlier > 0 && Math.min(Math.abs(change), Math.abs(earlier)) >= 15) {
+          votes++;
+          if (Math.abs(across) <= 1) centreVotes++;
+        }
         if (change < -75 && earlier < -75) shaftVotes++;
       }
+      if (centreVotes >= 2 && occlusionVotes < 3) {
+        shaftRun++;
+        if (shaftRun >= 4) shaftEnd = along;
+      } else shaftRun = 0;
       if (shaftVotes >= 4) {
         darkRun++;
         if (darkRun >= 7) darkEnd = along;
@@ -431,6 +506,9 @@
       const end = darkEnd + 3;
       const pixel = Math.round(sy + vy * end) * width + Math.round(sx + vx * end);
       if (before.ringColour?.[pixel] && !before.ringColour[Math.round(sy + vy * last) * width + Math.round(sx + vx * last)]) last = end;
+    }
+    if (obscured && exposedRows >= 3 && shaftEnd >= 22 && last - shaftEnd >= 4 && last - shaftEnd <= 10) {
+      last = shaftEnd;
     }
     const visibleTip = obscured ? exposedRows >= 3 : supported >= 8;
     return visibleTip && last >= 22 ? [sx + vx * last, sy + vy * last] : null;
@@ -1408,6 +1486,8 @@
         if (baseline && previousFrame && impactScan) {
           const result = inspectImpact(impactScan, baseline, current, previousFrame, dartMask, canvas.width, now);
           if (result?.tip) {
+            result.tip = refineCameraContact(result.tip, result.flightPoints, baseline, current, previousFrame,
+              { transform, empty: emptyBoard, width: canvas.width, project }, !hits.length);
             const hit = scoreCameraTip(result.tip, transform, emptyBoard, canvas.width, project);
             const boardPoint = transform(...result.tip);
             hit.uncertain = Boolean(shiftedOutline) || cameraTipNeedsReview(hit, boardPoint);
