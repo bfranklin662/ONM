@@ -909,6 +909,53 @@
     return scorer.canPlay?.() ?? scorer.voiceReady();
   }
 
+  const sharedDetector = window.ONMCameraDetector;
+  let sharedBoard, earlierSharedBoard, sharedVisit, sharedTimer, sharedVideoTime;
+  const detectorFrames = [];
+
+  function captureDetectorFrame() {
+    if (!stream || !sharedDetector || video.readyState < 2 || sharedVideoTime === video.currentTime) return;
+    sharedVideoTime = video.currentTime;
+    const time = performance.now();
+    context.drawImage(video, 0, 0, canvas.width, canvas.height);
+    const rgba = context.getImageData(0, 0, canvas.width, canvas.height).data;
+    detectorFrames.push({ time, image: sharedDetector.cameraFrame(rgba) });
+    while (detectorFrames.length && time - detectorFrames[0].time > 1700) detectorFrames.shift();
+  }
+
+  function resetDetectorVisit() {
+    if (!sharedDetector) return;
+    context.drawImage(video, 0, 0, canvas.width, canvas.height);
+    const rgba = context.getImageData(0, 0, canvas.width, canvas.height).data;
+    const freshBoard = sharedDetector.calibrateFrame(rgba, canvas.width, canvas.height);
+    if (freshBoard) {
+      earlierSharedBoard = sharedBoard || freshBoard;
+      sharedBoard = freshBoard;
+    }
+    sharedVisit = sharedDetector.createVisit();
+  }
+
+  function readSharedImpact(scan) {
+    if (!sharedBoard || !sharedVisit) return null;
+    const frameAt = offset => {
+      const target = scan.started + offset;
+      const match = detectorFrames.reduce((nearest, frame) =>
+        !nearest || Math.abs(frame.time - target) < Math.abs(nearest.time - target) ? frame : nearest, null);
+      return match && Math.abs(match.time - target) <= 55 ? match.image : null;
+    };
+    const result = sharedDetector.detect({
+      width: canvas.width, height: canvas.height, active: sharedBoard,
+      fitA: earlierSharedBoard, fitB: sharedBoard, frameAt, visit: sharedVisit
+    });
+    if (result?.label === "Possible bounce-out") {
+      return { value: null, label: "?", options: [{ value: 0, label: "Miss" }], possibleBounce: true };
+    }
+    if (!result?.tip || !result.flightPoints?.length || !/^([TD]?\d+|Bull|Miss)$/.test(result.label)) return null;
+    const score = result.label.match(/^([TD]?)(\d+)$/);
+    const value = score ? Number(score[2]) * ({ T: 3, D: 2 }[score[1]] || 1) : result.label === "Bull" ? 50 : 0;
+    return { ...result, value };
+  }
+
   function beginImpact(now, reference) {
     impactScan = { started: now, reference, clearFrames: 0 };
     impactHeard = true;
@@ -1127,6 +1174,7 @@
 
   function armClearedBoard(frame) {
     awaitingClear = false;
+    resetDetectorVisit();
     clearFrames = 0;
     submitAt = Infinity;
     impactScan = queuedImpact = null;
@@ -1393,6 +1441,7 @@
       }
       // Discard every candidate and comparison frame from setup.
       emptyBoard = baseline = previousFrame = current;
+      resetDetectorVisit();
       impactScan = null;
       hits = [];
         waitingForTurn = !cameraCanCollect();
@@ -1484,6 +1533,23 @@
           }
         }
         if (baseline && previousFrame && impactScan) {
+          if (sharedDetector && now - impactScan.started < 1255) {
+            previousFrame = current;
+            return;
+          }
+          if (sharedDetector && !impactScan.sharedChecked) {
+            impactScan.sharedChecked = true;
+            const shared = readSharedImpact(impactScan);
+            if (shared && !shiftedOutline && !(shared.possibleBounce && pendingCheckout)) {
+              if (shared.possibleBounce) {
+                queuedImpact = null;
+                showDetection(`Dart ${hits.length + 1} · Possible bounce-out. Use Miss to confirm zero.`);
+              }
+              registerDart(shared, current);
+              previousFrame = current;
+              return;
+            }
+          }
           const result = inspectImpact(impactScan, baseline, current, previousFrame, dartMask, canvas.width, now);
           if (result?.tip) {
             result.tip = refineCameraContact(result.tip, result.flightPoints, baseline, current, previousFrame,
@@ -1614,6 +1680,7 @@
       setStatus(transform ? "Waiting for the board to clear…" : "Keep the whole empty board in view, with 20 at the top. Analysing automatically…");
       capture();
       timer = setInterval(capture, 150);
+      if (sharedDetector) sharedTimer = setInterval(captureDetectorFrame, 33);
       if (useImpact) startImpact(captureStream.getAudioTracks());
     } catch {
       if (id !== request) return;
@@ -1686,6 +1753,9 @@
     calibrationCircle = null;
     recentFrames.length = 0;
     queuedImpact = project = null;
+    clearInterval(sharedTimer);
+    sharedTimer = sharedBoard = earlierSharedBoard = sharedVisit = sharedVideoTime = undefined;
+    detectorFrames.length = 0;
     lastOccupied = null;
     transform = alignmentFrame = emptyBoard = baseline = null;
     stableFrames = 0;
